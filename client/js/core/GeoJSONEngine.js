@@ -105,7 +105,9 @@
     const strokeWidth = clampNumber(props['stroke-width'] !== undefined ? props['stroke-width'] : 2.5, 0.5, 20);
 
     return {
-      id: feature.id || `feat_${index}_${Date.now()}`,
+      id: (feature && feature.id !== undefined && feature.id !== null && feature.id !== '')
+        ? feature.id
+        : `feat_${index}_${Date.now()}`,
       index,
       name,
       isoCode,
@@ -279,20 +281,32 @@
     const polygonFeatures = (selectedFeatures || [])
       .filter(f => f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'))
       .map(f => snapFeatureCoordinates(f, snapPrecision))
-      .filter(f => {
-        if (!f || !f.geometry) return false;
+      .map(f => {
+        if (!f || !f.geometry) return null;
         if (f.geometry.type === 'Polygon') {
-          return Array.isArray(f.geometry.coordinates) &&
-            f.geometry.coordinates.length > 0 &&
-            f.geometry.coordinates[0].length >= 4 &&
-            Math.abs(signedRingArea(f.geometry.coordinates[0])) > 1e-9;
+          const validRings = (f.geometry.coordinates || []).filter(
+            r => Array.isArray(r) && r.length >= 4 && Math.abs(signedRingArea(r)) > 1e-9
+          );
+          if (!validRings.length || f.geometry.coordinates[0] !== validRings[0]) return null;
+          return { ...f, geometry: { type: 'Polygon', coordinates: validRings } };
         }
         if (f.geometry.type === 'MultiPolygon') {
-          return Array.isArray(f.geometry.coordinates) &&
-            f.geometry.coordinates.length > 0;
+          const validPolys = (f.geometry.coordinates || [])
+            .map(poly => {
+              if (!Array.isArray(poly) || !poly.length) return null;
+              const validRings = poly.filter(r => Array.isArray(r) && r.length >= 4 && Math.abs(signedRingArea(r)) > 1e-9);
+              if (!validRings.length || poly[0] !== validRings[0]) return null;
+              return validRings;
+            })
+            .filter(Boolean);
+          if (!validPolys.length) return null;
+          return validPolys.length === 1
+            ? { ...f, geometry: { type: 'Polygon', coordinates: validPolys[0] } }
+            : { ...f, geometry: { type: 'MultiPolygon', coordinates: validPolys } };
         }
-        return false;
-      });
+        return null;
+      })
+      .filter(Boolean);
 
     if (polygonFeatures.length === 0) return null;
     if (polygonFeatures.length === 1) {
@@ -554,12 +568,116 @@
     return { lat, lng };
   }
 
+  const OPENGEO_CHOROPLETH_RAMPS = {
+    emerald: ['#ecfdf5', '#6ee7b7', '#10b981', '#047857', '#064e3b'],
+    heat: ['#fef08a', '#facc15', '#f97316', '#ef4444', '#7f1d1d'],
+    ocean: ['#e0f2fe', '#7dd3fc', '#0ea5e9', '#1d4ed8', '#1e3a8a'],
+    viridis: ['#fde725', '#5ec962', '#21918c', '#3b528b', '#440154']
+  };
+
+  function rgbToHex(r, g, b) {
+    const toHex = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  function interpolateRampColor(rampId, t) {
+    const stops = OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald;
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+    if (stops.length === 1) return stops[0];
+    const scaled = clamped * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(scaled));
+    const localT = scaled - idx;
+    const c1 = hexToRgb01(stops[idx]);
+    const c2 = hexToRgb01(stops[idx + 1]);
+    return rgbToHex(
+      (c1[0] + (c2[0] - c1[0]) * localT) * 255,
+      (c1[1] + (c2[1] - c1[1]) * localT) * 255,
+      (c1[2] + (c2[2] - c1[2]) * localT) * 255
+    );
+  }
+
+  function detectNumericProperties(features) {
+    const stats = new Map();
+    const list = Array.isArray(features) ? features : [];
+    for (let i = 0; i < list.length; i++) {
+      const props = list[i] && list[i].properties;
+      if (!props || typeof props !== 'object') continue;
+      for (const key of Object.keys(props)) {
+        const val = props[key];
+        if (val === null || val === '' || typeof val === 'boolean') continue;
+        const num = Number(val);
+        if (!Number.isFinite(num)) continue;
+        let entry = stats.get(key);
+        if (!entry) {
+          entry = { key, min: num, max: num, count: 0 };
+          stats.set(key, entry);
+        }
+        entry.count += 1;
+        if (num < entry.min) entry.min = num;
+        if (num > entry.max) entry.max = num;
+      }
+    }
+    return Array.from(stats.values())
+      .filter(s => s.count >= 2 && s.max > s.min)
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  }
+
+  function computeChoroplethColors(features, propertyKey, rampId = 'emerald', mode = 'linear') {
+    const list = Array.isArray(features) ? features : [];
+    const values = list.map(f => {
+      const raw = f && f.properties ? f.properties[propertyKey] : undefined;
+      if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') return null;
+      const num = Number(raw);
+      return Number.isFinite(num) ? num : null;
+    });
+    const valid = values.filter(v => v !== null);
+    if (!valid.length) {
+      return {
+        propertyKey,
+        rampId,
+        mode,
+        min: 0,
+        max: 0,
+        colors: list.map(() => '#10b981'),
+        stops: OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald
+      };
+    }
+    const sorted = valid.slice().sort((a, b) => a - b);
+    const min = sorted[0];
+    const max = sorted[sorted.length - 1];
+    const span = max - min || 1;
+    const colors = values.map(v => {
+      if (v === null) return '#4b5563';
+      let t;
+      if (mode === 'quantile' && sorted.length > 1) {
+        const rank = sorted.indexOf(v);
+        t = rank / (sorted.length - 1);
+      } else {
+        t = (v - min) / span;
+      }
+      return interpolateRampColor(rampId, t);
+    });
+    return {
+      propertyKey,
+      rampId,
+      mode,
+      min,
+      max,
+      colors,
+      stops: OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald
+    };
+  }
+
   return {
     MAP_SIZE,
     OPENGEO_CURATED_PALETTE,
+    OPENGEO_CHOROPLETH_RAMPS,
     clampNumber,
     normalizeHexColor,
     hexToRgb01,
+    interpolateRampColor,
+    detectNumericProperties,
+    computeChoroplethColors,
     countGeometryVertices,
     resolveFeatureMetadata,
     snapFeatureCoordinates,

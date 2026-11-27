@@ -97,13 +97,24 @@ function runContinentsSuite() {
 
   // Verify opengeoVectorCreateController evaluation in sandboxed context
   const vm = require('vm');
+  const helpersCode = fs.readFileSync(path.join(root, 'host', 'modules', 'helpers.jsx'), 'utf8');
   const mockContext = {
+    $: { _opengeo: {} },
+    Folder: { userData: { fsName: '' } },
+    File: function() {},
+    JSON,
+    Number,
+    String,
+    Math,
+    isFinite,
+    parseInt,
     opengeoVectorNormalizeFeatureId: (v) => String(v || '').replace(/[^A-Za-z0-9._-]/g, '-').substring(0, 160),
     opengeoVectorFeaturePrefix: (id) => 'opengeo:feature:' + String(id || '').replace(/[^A-Za-z0-9._-]/g, '-').substring(0, 160) + ':',
     opengeoVectorEscapeExpressionString: (s) => String(s || ''),
     MarkerValue: function(v) { this.comment = v; }
   };
   vm.createContext(mockContext);
+  vm.runInContext(helpersCode, mockContext);
   const ctrlFuncSnippet = vectorHostCode.slice(
     vectorHostCode.indexOf('function opengeoVectorCreateController'),
     vectorHostCode.indexOf('function opengeoVectorCreateShapeLayer')
@@ -139,6 +150,11 @@ function runContinentsSuite() {
   assert(resultCtrl, 'opengeoVectorCreateController should return controller layer');
   assert(resultCtrl.comment === 'opengeo:feature:continent-AFR:controller', 'Controller comment should match prefix');
   assert(createdExpr && createdExpr.includes('opengeo:feature:continent-AFR:shape'), 'Position expression must reference shape comment correctly');
+
+  const fastCtrl = mockContext.opengeoVectorCreateController(mockOuterComp, 'OpenGeo Map', payload, 'continent-AFR', 'opengeo:feature:continent-AFR:', 'OG - Africa - FILL');
+  assert(fastCtrl, 'opengeoVectorCreateController with primaryShapeLayerName should return controller layer');
+  assert(createdExpr && createdExpr.includes('thisComp.layer("OG - Africa - FILL")'), 'Fast-path expression must reference primary shape layer directly in O(1)');
+  assert(createdExpr && createdExpr.includes('opengeo:feature:continent-AFR:shape'), 'Fast-path expression must retain comment scan fallback for renamed layers');
 
   const vectorStyleCode = fs.readFileSync(path.join(root, 'host', 'modules', 'vector', 'vectorStyleEngine.jsx'), 'utf8');
   assert(vectorStyleCode.includes('Position Offset'), 'vectorStyleEngine.jsx must include Position Offset control');

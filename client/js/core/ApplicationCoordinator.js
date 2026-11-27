@@ -64,9 +64,13 @@ class ApplicationCoordinator {
   _onProvidersUpdated() {
     const app = this.app;
     const select = document.getElementById('tile-source');
-    const sourceKey = select ? select.value : 'esri';
+    const sourceKey = select ? select.value : (app.tileManager ? app.tileManager.source : 'esri');
+    const nextSignature = app.providerManager ? app.providerManager.getSignature(sourceKey) : sourceKey;
+    const prevSignature = app.tileManager ? app.tileManager.sourceSignature : null;
+    if (app.tileManager && app.tileManager.source === sourceKey && prevSignature === nextSignature) {
+      return;
+    }
     this._onSourceChanged(sourceKey);
-    globalEventBus.emit('toast:show', { message: 'Provider settings updated', type: 'success' });
   }
 
   _onSourceChanged(source) {
@@ -121,14 +125,17 @@ class ApplicationCoordinator {
       app.syncEngine.isApplyingAeState = true;
       try {
         const pitch = Math.max(0, Math.min(45, camera.pitch || 0));
+        const rawBearing = Number(camera.bearing) || 0;
+        const bearing = ((rawBearing % 360) + 360) % 360;
         app.session.setCamera({
           lat: camera.lat,
           lng: camera.lng,
           compZoom: camera.zoom,
-          pitch: pitch
+          pitch: pitch,
+          bearing: bearing
         }, { origin: 'ae' });
         if (app.locationHudController) {
-          app.locationHudController.updatePitch(pitch);
+          app.locationHudController.updatePitch(pitch, bearing);
         }
       } finally {
         app.syncEngine.isApplyingAeState = false;

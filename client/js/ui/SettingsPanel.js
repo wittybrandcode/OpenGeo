@@ -114,6 +114,17 @@ class SettingsPanel {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = sourceInfo.attribution || sourceInfo.name;
+    link.addEventListener('click', (event) => {
+      if (typeof CSInterface !== 'undefined') {
+        event.preventDefault();
+        try {
+          const cs = new CSInterface();
+          if (typeof cs.openURLInDefaultBrowser === 'function') {
+            cs.openURLInDefaultBrowser(safeUrl);
+          }
+        } catch (_openErr) {}
+      }
+    });
     element.appendChild(link);
   }
 

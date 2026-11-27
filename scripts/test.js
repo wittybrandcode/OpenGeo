@@ -574,7 +574,8 @@ assertDoesNotThrow(() => {
   const toolbar = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
   const lifecycle = fs.readFileSync(path.resolve(__dirname, '../client/js/core/ApplicationLifecycle.js'), 'utf8');
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
-  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+    fs.readFileSync(path.resolve(__dirname, '../host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   if (!search.includes("search:drawCountryOutline") || !search.includes('identity.drawingIso3') || search.includes('CloudBoundaryService') ||
       search.includes('western\\s+sahara') || !resolver.includes('sourceAttribution') || !resolver.includes('ruleId') ||
       !manager.includes('getCountryOutline') || manager.includes('fetchBoundary') || manager.includes('customFeatures') ||
@@ -1129,6 +1130,70 @@ assertDoesNotThrow(() => {
   }
 }, 'Finalize cancellation aborts downloads, prevents stale commits, and stays silent');
 
+// 19b. TileDownloader.cancelAll() must abort active TileTransport handles and cancel pending retry timers.
+assertAsync(async () => {
+  const tempCache = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-cancel-test-'));
+  let abortedCount = 0;
+  let calls = 0;
+  const sandbox = {
+    console,
+    Buffer,
+    setTimeout,
+    clearTimeout,
+    require,
+    TileTransport: {
+      request: () => {
+        calls++;
+        if (calls === 1) {
+          // Fail first attempt so TileDownloader schedules a retry backoff timer
+          return {
+            promise: Promise.reject(new Error('transient error')),
+            abort: () => { abortedCount++; }
+          };
+        }
+        // Hang second request until aborted
+        return {
+          promise: new Promise((_resolve, reject) => {
+            sandbox.__rejectActive = reject;
+          }),
+          abort: () => {
+            abortedCount++;
+            if (sandbox.__rejectActive) {
+              const err = new Error('Request aborted');
+              err.name = 'AbortError';
+              sandbox.__rejectActive(err);
+            }
+          }
+        };
+      }
+    },
+    module: { exports: {} },
+    exports: {}
+  };
+  try {
+    const OpenGeoNs = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/OpenGeoEngine.js'), 'OpenGeo', sandbox);
+    const engine = new OpenGeoNs.Engine({ cacheDir: tempCache, compWidth: 1920, compHeight: 1080 });
+    const dl = engine._downloader;
+    const pRetryCancel = dl._fetch({ url: 'https://example.test/t1.png', z: 2, x: 1, y: 1, downloadKey: '2/1/1' }, 1);
+    await new Promise((r) => setTimeout(r, 15));
+    dl.cancelAll();
+    const res = await pRetryCancel;
+    if (!res || res.status !== 'cancelled' || dl._retryTimers.size !== 0 || dl._activeRequests.size !== 0) {
+      throw new Error('cancelAll() did not clear retry timer or return cancelled state');
+    }
+    dl._cancelled = false;
+    const pActiveCancel = dl._fetch({ url: 'https://example.test/t2.png', z: 2, x: 2, y: 1, downloadKey: '2/2/1' }, 1);
+    await new Promise((r) => setTimeout(r, 5));
+    dl.cancelAll();
+    const res2 = await pActiveCancel;
+    if (!res2 || res2.status !== 'cancelled' || abortedCount < 1 || dl._activeRequests.size !== 0) {
+      throw new Error('cancelAll() did not abort active TileTransport request handle');
+    }
+  } finally {
+    try { fs.rmSync(tempCache, { recursive: true, force: true, maxRetries: 3 }); } catch (_e) {}
+  }
+}, 'OpenGeoEngine.TileDownloader.cancelAll aborts active handles and cancels retry backoff timers');
+
 // 20. Preview and filesystem-backed engine downloads share the same network
 // transport so timeout/abort/HTTP policy cannot drift between workflows.
 assertDoesNotThrow(() => {
@@ -1556,10 +1621,69 @@ assertDoesNotThrow(() => {
 }, 'Render invalidation is isolated from After Effects composition export');
 
 assertDoesNotThrow(() => {
+  const emitted = [];
+  const sourceChangedCalls = [];
+  const sandbox = {
+    console,
+    document: { getElementById: () => ({ value: 'osm' }) },
+    globalEventBus: { emit: (e, d) => emitted.push({ e, d }) },
+    EventLifecycle: class { subscribe() {} dispose() {} }
+  };
+  const ApplicationCoordinator = loadBrowserClass(path.resolve(__dirname, '../client/js/core/ApplicationCoordinator.js'), 'ApplicationCoordinator', sandbox);
+  const coord = new ApplicationCoordinator({
+    tileManager: { source: 'osm', sourceSignature: 'osm-v1' },
+    providerManager: { getSignature: () => 'osm-v1' },
+    viewport: {}, mapRenderer: {}, syncManager: {}, settingsPanel: {}
+  });
+  coord._onSourceChanged = (k) => sourceChangedCalls.push(k);
+  coord._onProvidersUpdated();
+  if (sourceChangedCalls.length !== 0 || emitted.some(x => x.e === 'toast:show')) {
+    throw new Error('Unchanged provider signature still reloaded tiles or emitted duplicate toast');
+  }
+}, 'ApplicationCoordinator._onProvidersUpdated skips redundant source reload when signature is unchanged');
+
+assertDoesNotThrow(() => {
+  let openedUrl = null;
+  let prevented = false;
+  const created = {};
+  const sandbox = {
+    console,
+    CSInterface: class { openURLInDefaultBrowser(u) { openedUrl = u; } },
+    SecurityPolicy: { normalizeHttpsUrl: (u) => u },
+    document: {
+      documentElement: { classList: { toggle() {} } },
+      getElementById: (id) => (id === 'map-attribution' ? {
+        textContent: '',
+        appendChild(node) { created.link = node; }
+      } : null),
+      querySelectorAll: () => [],
+      createElement: () => {
+        const listeners = {};
+        return {
+          addEventListener: (ev, fn) => { listeners[ev] = fn; },
+          click: () => listeners.click && listeners.click({ preventDefault: () => { prevented = true; } })
+        };
+      }
+    }
+  };
+  const SettingsPanel = loadBrowserClass(path.resolve(__dirname, '../client/js/ui/SettingsPanel.js'), 'SettingsPanel', sandbox);
+  const panel = new SettingsPanel({
+    tileSources: { osm: { name: 'OSM', attribution: 'OSM', attributionUrl: 'https://openstreetmap.org' } }
+  });
+  panel.updateAttribution('osm');
+  created.link.click();
+  if (!prevented || openedUrl !== 'https://openstreetmap.org') {
+    throw new Error('SettingsPanel did not route attribution link click via CSInterface.openURLInDefaultBrowser');
+  }
+}, 'SettingsPanel routes external attribution links through CSInterface.openURLInDefaultBrowser');
+
+assertDoesNotThrow(() => {
   const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/metadataSync.jsx'), 'utf8');
   const dispatcher = fs.readFileSync(path.resolve(__dirname, '../host/modules/bridgeDispatcher.jsx'), 'utf8');
-  if (!host.includes('OPEN_GEO_ACTIVE_STATE_CACHE') || !host.includes('OpenGeo Sync Revision') || !host.includes('"appliedRevision":') ||
-      !host.includes('normalizedRevision = Math.floor(normalizedRevision) % 1000000') || !host.includes('"controllerId":') || !dispatcher.includes('args.revision')) {
+  if (!host.includes('OPEN_GEO_ACTIVE_STATE_CACHE') || !host.includes('OpenGeo Sync Revision') ||
+      !(host.includes('"appliedRevision":') || host.includes('appliedRevision:')) ||
+      !host.includes('normalizedRevision = Math.floor(normalizedRevision) % 1000000') ||
+      !(host.includes('"controllerId":') || host.includes('controllerId:')) || !dispatcher.includes('args.revision')) {
     throw new Error('Host camera state does not persist and acknowledge revisions with cached controller identity');
   }
 }, 'Host camera sync caches controller identity and acknowledges applied revisions');
@@ -1586,8 +1710,11 @@ assertDoesNotThrow(() => {
   const engine = new AESyncEngine({ invoke: async () => null }, { composition: { compId: 1 }, setComposition() {}, mapState: {} });
   engine._revisionClock = 999999;
   if (engine._nextRevision() !== 1) throw new Error('Camera revision did not wrap inside the AE Slider range');
-  engine._cameraWrites.set(42, { lat: 10, lng: 179.999, zoom: 8 });
-  if (!engine._shouldIgnoreAeCamera({ lat: 10, lng: 179.999, zoom: 8 }, 42)) throw new Error('Exact local echo was not suppressed');
+  engine._cameraWrites.set(42, { lat: 10, lng: 179.999, zoom: 8, pitch: 15, bearing: 20 });
+  if (!engine._shouldIgnoreAeCamera({ lat: 10, lng: 179.999, zoom: 8, pitch: 15, bearing: 20 }, 42)) throw new Error('Exact local echo was not suppressed');
+  if (engine._shouldIgnoreAeCamera({ lat: 10, lng: 179.999, zoom: 8, pitch: 30, bearing: 20 }, 42)) throw new Error('A real pitch-only AE move was suppressed as echo');
+  if (engine._shouldIgnoreAeCamera({ lat: 10, lng: 179.999, zoom: 8, pitch: 15, bearing: 95 }, 42)) throw new Error('A real bearing-only AE move was suppressed as echo');
+  if (!engine._lastAeCamState.endsWith('_15')) throw new Error('_lastAeCamState omitted camera.pitch');
   engine._cameraWrites.set(43, { lat: 10, lng: 20, zoom: 8 });
   if (engine._shouldIgnoreAeCamera({ lat: 11, lng: 20, zoom: 8 }, 43)) throw new Error('A legitimate AE move with the same acknowledged revision was suppressed');
   if (engine._shouldIgnoreAeCamera({ lat: 12, lng: 20, zoom: 8 }, 41) !== true) throw new Error('An older in-flight poll was accepted after a newer acknowledgement');
@@ -2286,7 +2413,8 @@ assertAsync(async () => {
 }, 'GeoJSON upload invokes one bounded AE vector import and always cleans its job');
 
 assertDoesNotThrow(() => {
-  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+    fs.readFileSync(path.resolve(__dirname, '../host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   const importSection = host.slice(host.indexOf('function opengeoImportVectorMapFromFile'));
   if (!host.includes('fileBytes: 25 * 1024 * 1024') || !host.includes('features: 500') || !host.includes('points: 100000') ||
       !host.includes('stringLength: 512') || !host.includes('VECTOR_POINT_INVALID') ||
@@ -2730,13 +2858,51 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const compatibility = require(path.resolve(__dirname, 'compatibility-audit.js'));
   const report = compatibility.auditCompatibility();
-  if (report.status !== 'passed' || report.manifest.hostRange !== '[18.4,24.99]' ||
+  if (report.status !== 'passed' || report.manifest.hostRange !== '[18.4,26.99]' ||
       report.manifest.runtimeVersion !== '11.0' || !report.inventory.modernSyntax.optionalChaining ||
       !report.inventory.fallbacks.resizeObserver || !report.inventory.fallbacks.workerOffscreenCanvas ||
-      !report.inventory.fallbacks.xhrTransport || !report.inventory.extendScriptLegacySyntax || report.failures.length) {
+      !report.inventory.fallbacks.xhrTransport || !report.inventory.extendScriptLegacySyntax ||
+      (report.inventory.duplicateHostFunctions && report.inventory.duplicateHostFunctions.length) ||
+      (report.inventory.extendScriptEs3AntiPatterns && report.inventory.extendScriptEs3AntiPatterns.length) ||
+      report.failures.length) {
     throw new Error(`Compatibility contract failed: ${report.failures.join('; ')}`);
   }
+  const syntheticDup = compatibility.findDuplicateHostFunctions([
+    { file: 'host/modules/a.jsx', source: 'function opengeoDup() { return 1; }' },
+    { file: 'host/modules/b.jsx', source: 'function opengeoDup() { return 2; }' }
+  ]);
+  if (!syntheticDup.length || !syntheticDup[0].includes('opengeoDup')) {
+    throw new Error('compatibility-audit did not catch duplicate top-level host function');
+  }
 }, 'CEP compatibility contract matches the manifest, syntax baseline and tested fallbacks');
+
+assertAsync(async () => {
+  let fetchCalls = 0;
+  let lastSignal = null;
+  const sandbox = {
+    console,
+    Map,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    NetworkPolicy: { validateHttpsUrl: u => ({ ok: /^https:\/\//.test(u), url: u }) },
+    document: { getElementById: () => null },
+    globalEventBus: { on: () => () => {}, emit() {} },
+    fetch: async (_url, opts) => {
+      fetchCalls++;
+      lastSignal = opts && opts.signal;
+      if (fetchCalls === 1) return { ok: false, status: 429 };
+      return { ok: true, json: async () => ({ address: { city: 'Algiers', country: 'Algeria' } }) };
+    }
+  };
+  const LocationHudController = loadBrowserClass(path.resolve(__dirname, '../client/js/ui/LocationHudController.js'), 'LocationHudController', sandbox);
+  const hud = new LocationHudController({ mapState: { latitude: 36.75, longitude: 3.05, compZoom: 10 }, viewport: {}, session: {} });
+  await hud._fetchReverseGeocode(36.75, 3.05, 10, '36.75_3.05_10');
+  if (fetchCalls !== 1 || !lastSignal) throw new Error('Initial Nominatim fetch did not pass AbortController signal');
+  // Immediate subsequent call must be skipped due to 429 backoff / 1200ms rate limit
+  await hud._fetchReverseGeocode(36.76, 3.06, 10, '36.76_3.06_10');
+  if (fetchCalls !== 1) throw new Error('LocationHudController did not throttle rapid/429 Nominatim reverse geocode requests');
+}, 'LocationHudController enforces Nominatim rate-limit, 429 backoff, and AbortController timeout');
 
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
@@ -2829,6 +2995,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
   const host = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+  const styleEngine = fs.readFileSync(path.join(root, 'host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   const dispatcher = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
   const manager = fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
@@ -2836,7 +3003,7 @@ assertDoesNotThrow(() => {
   const shapeStart = host.indexOf('function opengeoVectorCreateShapeLayer');
   const labelStart = host.indexOf('function opengeoVectorCreateLabelLayer');
   const controllerSection = host.slice(controllerStart, shapeStart);
-  const shapeSection = host.slice(shapeStart, labelStart);
+  const shapeSection = host.slice(shapeStart, labelStart) + '\n' + styleEngine;
   const migrationStart = host.indexOf('function opengeoNormalizeVectorFeatureControls');
   const listStart = host.indexOf('function opengeoFeatureList');
   const migrationSection = host.slice(migrationStart, listStart);
@@ -3319,6 +3486,7 @@ assertDoesNotThrow(() => {
     app: { project: { activeItem: regularComp } },
     resolveOpenGeoMapComp: candidate => candidate,
     findLayerByComment: () => null,
+    opengeoIsValidObject: o => !!o,
     ensureComp: () => null
   };
   const source = fs.readFileSync(path.resolve(__dirname, '../host/modules/metadataSync.jsx'), 'utf8') +
@@ -3380,6 +3548,7 @@ assertDoesNotThrow(() => {
       return { document: documentMatch ? documentMatch[1] : null };
     },
     opengeoSanitizeIdentity: value => String(value || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_'),
+    opengeoIsValidObject: o => !!o,
     ensureComp: id => Number(id) === comp.id ? comp : null
   };
   const source = fs.readFileSync(path.resolve(__dirname, '../host/modules/projectMapsHost.jsx'), 'utf8') +
@@ -4049,6 +4218,389 @@ assertDoesNotThrow(() => {
     throw new Error('4K composition dimensions are not preserved during trajectory preview build');
   }
 }, '4K composition framing and dimensions are preserved during keyframe trajectory previews and host builds');
+
+assertDoesNotThrow(() => {
+  const createdWorkers = [];
+  class MockWorker {
+    constructor(url) {
+      this.url = url;
+      this.onmessage = null;
+      this.onerror = null;
+      this.terminated = false;
+      createdWorkers.push(this);
+    }
+    postMessage() {}
+    terminate() { this.terminated = true; }
+  }
+  const sandbox = {
+    console,
+    Worker: MockWorker,
+    navigator: { hardwareConcurrency: 4 },
+    window: { Worker: MockWorker, navigator: { hardwareConcurrency: 4 } },
+    OffscreenCanvas: function () {},
+    Map,
+    Set,
+    Promise,
+    Date,
+    Math,
+    Array,
+    setTimeout,
+    clearTimeout,
+    require
+  };
+  sandbox.global = sandbox;
+  sandbox.MegaTileArtifactStore = require(path.resolve(__dirname, '../client/js/engine/MegaTileArtifactStore.js'));
+  const MegaTileStitcher = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/MegaTileStitcher.js'), 'MegaTileStitcher', sandbox);
+  const stitcher = new MegaTileStitcher('/tmp/opengeo-cache', 'comp-1', 'sig-1', {});
+  if (!Array.isArray(stitcher.workers) || stitcher.workers.length !== 3) {
+    throw new Error(`Expected 3 pooled workers for 4 cores, got ${stitcher.workers && stitcher.workers.length}`);
+  }
+  const s1 = stitcher._selectWorkerSlot();
+  s1.activeJobs = 2;
+  const s2 = stitcher._selectWorkerSlot();
+  if (s2 === s1) {
+    throw new Error('_selectWorkerSlot did not pick an idle worker slot over a busy worker');
+  }
+  stitcher.destroy();
+  if (stitcher.workers.length !== 0 || createdWorkers.some(w => !w.terminated)) {
+    throw new Error('MegaTileStitcher.destroy() did not terminate all pooled workers');
+  }
+}, 'Release 1.1 UPG-A2: MegaTileStitcher manages a bounded Worker Pool and terminates all workers on destroy');
+
+assertDoesNotThrow(() => {
+  const ops = { fillRules: [], lineTos: 0, globalAlphas: [] };
+  const viewport = { width: 800, height: 600, zoom: 10, tileSize: 256, centerLat: 0, centerLng: 0 };
+  let items = [{
+    visible: true,
+    previewPayload: {
+      strokeColor: '#ffffff',
+      fillColor: '#10b981',
+      layers: [{
+        isClosed: true,
+        fillOpacity: 0.4,
+        strokeWidth: 2,
+        features: [{
+          rings: [
+            [[-10, -10], [100, -10], [100, 100], [-10, 100], [-10, -10]],
+            [[20, 20], [50, 20], [50, 50], [20, 50], [20, 20]]
+          ]
+        }]
+      }]
+    }
+  }];
+  const sandbox = {
+    console,
+    Math,
+    Array,
+    Object,
+    Number,
+    MercatorProjection: {
+      getWorldSize: () => 256 * Math.pow(2, 10),
+      latLngToWorldPoint: () => ({ x: 0, y: 0 })
+    },
+    performance: { now: () => 1000 },
+    requestAnimationFrame: () => 1,
+    globalEventBus: { on: () => () => {}, emit: () => {} }
+  };
+  const FeatureOverlayLayer = loadBrowserClass(path.resolve(__dirname, '../client/js/overlays/FeatureOverlayLayer.js'), 'FeatureOverlayLayer', sandbox);
+  const overlay = new FeatureOverlayLayer(viewport, { list: () => items });
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() { ops.lineTos++; },
+    closePath() {},
+    fill(rule) { ops.fillRules.push(rule || 'nonzero'); },
+    stroke() {},
+    arc() {},
+    fillText() {},
+    set globalAlpha(v) { ops.globalAlphas.push(v); },
+    get globalAlpha() { return 1; }
+  };
+  overlay.render(ctx);
+  if (ops.fillRules.length !== 1 || ops.fillRules[0] !== 'evenodd') {
+    throw new Error(`Expected single fill('evenodd') per polygon feature, got ${JSON.stringify(ops.fillRules)}`);
+  }
+  const prevLineTos = ops.lineTos;
+  items = [{
+    visible: true,
+    previewPayload: {
+      layers: [{
+        isClosed: true,
+        fillOpacity: 0.4,
+        features: [{ rings: [[[2000, 2000], [2100, 2000], [2100, 2100], [2000, 2000]]] }]
+      }]
+    }
+  }];
+  overlay.render(ctx);
+  if (ops.lineTos !== prevLineTos) {
+    throw new Error('Offscreen polygon feature was not culled by viewport bounding box check');
+  }
+}, 'Release 1.1 UPG-A3: FeatureOverlayLayer uses single evenodd compound path for holes and culls offscreen features');
+
+assertDoesNotThrow(() => {
+  let fakeNow = 1000;
+  let rafScheduled = 0;
+  const sandbox = {
+    console,
+    Map,
+    Set,
+    Math,
+    Number,
+    Date: { now: () => fakeNow },
+    performance: { now: () => fakeNow },
+    requestAnimationFrame: (cb) => { rafScheduled++; return rafScheduled; },
+    globalEventBus: { on: () => () => {}, emit: () => {} },
+    TileGrid: { getVisibleTiles: viewport => viewport.tiles },
+    TileDownloader: class {
+      addTile() {}
+      cancelTile() {}
+      cancelAll() {}
+      reset() {}
+      getStats() { return { errors: 0 }; }
+    },
+    ImageBitmap: function () {}
+  };
+  sandbox.TileAddress = loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/TileAddress.js'), 'TileAddress', sandbox);
+  sandbox.CachePolicy = loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/CachePolicy.js'), 'CachePolicy', sandbox);
+  sandbox.MemoryCache = loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/MemoryCache.js'), 'MemoryCache', sandbox);
+  const TileManager = loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/TileManager.js'), 'TileManager', sandbox);
+  const MapRenderer = loadBrowserClass(path.resolve(__dirname, '../client/js/map/MapRenderer.js'), 'MapRenderer', sandbox);
+  const tm = new TileManager({ source: 'osm', sourceSignature: 'osm-v1' });
+  const tileSpec = { x: 0, tileX: 0, y: 0, z: 2, screenX: 0, screenY: 0, drawSize: 256, distance: 0 };
+  tm.downloader.addTile = () => {};
+  tm.update({ tiles: [tileSpec] }, () => ['https://example.test/2/0/0.png']);
+  const key = sandbox.MemoryCache.computeKey(0, 0, 2, 'osm-v1');
+  const activeEntry = tm._activeTiles.get(key);
+  activeEntry.parentBitmap = { width: 256, height: 256, id: 'parent' };
+  activeEntry.parentCropX = 0;
+  activeEntry.parentCropY = 0;
+  activeEntry.parentCropSize = 128;
+  tm.cache.get = k => (k === key ? { width: 256, height: 256, id: 'child' } : null);
+  tm._onTileReceived(key);
+  if (!activeEntry.crossfadeParent || activeEntry.crossfadeParent.arrivedAt !== 1000) {
+    throw new Error('TileManager did not preserve crossfadeParent metadata on child tile arrival');
+  }
+  const alphas = [];
+  let savedAlpha = 1;
+  const ctx = {
+    fillStyle: '#000',
+    fillRect() {},
+    clearRect() {},
+    setTransform() {},
+    save() {},
+    restore() {},
+    drawImage() {},
+    set globalAlpha(v) { savedAlpha = v; alphas.push(Number(v.toFixed(2))); },
+    get globalAlpha() { return savedAlpha; }
+  };
+  fakeNow = 1060; // halfway through 120ms crossfade
+  const renderer = new MapRenderer();
+  renderer.canvas = { width: 256, height: 256, getContext: () => ctx };
+  renderer.ctx = ctx;
+  renderer.width = 256;
+  renderer.height = 256;
+  renderer.render([activeEntry], []);
+  if (!alphas.includes(0.5) || rafScheduled === 0) {
+    throw new Error(`Expected 0.5 alpha blend and continuation rAF at 60ms, got alphas=${JSON.stringify(alphas)}, raf=${rafScheduled}`);
+  }
+}, 'Release 1.1 UPG-A3: TileManager and MapRenderer render smooth 120ms parent-to-child tile crossfade');
+
+assertDoesNotThrow(() => {
+  const sandbox = {
+    console,
+    require,
+    Set,
+    Map,
+    Math,
+    Date,
+    Buffer,
+    Uint8Array,
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    window: {},
+    XMLHttpRequest: function () {}
+  };
+  const OpenGeo = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/OpenGeoEngine.js'), 'OpenGeo', sandbox);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-lru-'));
+  try {
+    for (let i = 0; i < 4; i++) {
+      const fp = path.join(tmpDir, `tile_${i}.png`);
+      fs.writeFileSync(fp, Buffer.alloc(600, i));
+      const ts = new Date(10000 + i * 5000);
+      fs.utimesSync(fp, ts, ts);
+    }
+    const before = OpenGeo.Engine.getDiskCacheStats(tmpDir);
+    if (before.files !== 4 || before.bytes !== 2400) {
+      throw new Error(`Unexpected disk cache stats before eviction: ${JSON.stringify(before)}`);
+    }
+    const evict = OpenGeo.Engine._enforceDiskCacheBudget(tmpDir, 2000); // target 85% = 1700 -> evicts 2 oldest (2400 -> 1800 -> 1200)
+    if (evict.evicted !== 2 || evict.totalBytes !== 1200) {
+      throw new Error(`Unexpected LRU eviction result: ${JSON.stringify(evict)}`);
+    }
+    if (fs.existsSync(path.join(tmpDir, 'tile_0.png')) || fs.existsSync(path.join(tmpDir, 'tile_1.png')) ||
+        !fs.existsSync(path.join(tmpDir, 'tile_2.png')) || !fs.existsSync(path.join(tmpDir, 'tile_3.png'))) {
+      throw new Error('LRU eviction did not preserve newest tiles and remove oldest tiles');
+    }
+    const cleared = OpenGeo.Engine.clearDiskCache(tmpDir);
+    const after = OpenGeo.Engine.getDiskCacheStats(tmpDir);
+    if (cleared.files !== 2 || after.files !== 0 || after.bytes !== 0) {
+      throw new Error(`clearDiskCache did not empty cache cleanly: cleared=${JSON.stringify(cleared)}, after=${JSON.stringify(after)}`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
+  const toolbarJs = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
+  if (!indexHtml.includes('id="disk-cache-usage"') || !indexHtml.includes('id="clear-tile-cache-btn"') ||
+      !toolbarJs.includes('clear-tile-cache-btn') || !toolbarJs.includes('opengeo_tile_cache_limit_mb')) {
+    throw new Error('Disk cache inspector UI controls or ToolbarController bindings are missing');
+  }
+}, 'Release 1.1 UPG-D1: OpenGeoEngine enforces bounded LRU disk cache with 85% hysteresis and settings UI controls');
+
+assertAsync(async () => {
+  const viewport = { width: 800, height: 600, zoom: 10, tileSize: 256, centerLat: 0, centerLng: 0 };
+  const items = [{
+    id: 'country-TEST',
+    name: 'Test Nation',
+    type: 'country',
+    visible: true,
+    hostPresent: true,
+    previewPayload: {
+      featureId: 'country-TEST',
+      strokeWidth: 2,
+      strokeColor: [1, 1, 1, 1],
+      fillColor: [0.1, 0.7, 0.5, 1],
+      layers: [{
+        isClosed: true,
+        fillOpacity: 75,
+        features: [{
+          rings: [[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]]
+        }]
+      }]
+    }
+  }];
+  const sandbox = {
+    console, Map, Array, Object, Number, String, Date, Math, JSON, Error,
+    MercatorProjection: { getWorldSize: () => 262144, latLngToWorldPoint: () => ({ x: 0, y: 0 }), worldPointToLatLng: () => ({ lat: 0, lng: 0 }) },
+    globalEventBus: { on: () => () => {}, emit: () => {} },
+    require
+  };
+  const FeatureOverlayLayer = loadBrowserClass(path.resolve(__dirname, '../client/js/overlays/FeatureOverlayLayer.js'), 'FeatureOverlayLayer', sandbox);
+  const FeatureRegistry = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureRegistry.js'), 'FeatureRegistry', sandbox);
+  const FeatureManager = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureManager.js'), 'FeatureManager', sandbox);
+
+  const registry = new FeatureRegistry();
+  registry.upsert(items[0]);
+  const overlay = new FeatureOverlayLayer(viewport, registry);
+  // Screen center is (400, 300); ring covers world [0..100, 0..100] around center => screen [400..500, 300..400]
+  const hit = overlay.hitTest(450, 350);
+  if (!hit || hit.id !== 'country-TEST') {
+    throw new Error(`Expected hitTest(450, 350) to select country-TEST, got ${JSON.stringify(hit)}`);
+  }
+  const miss = overlay.hitTest(10, 10);
+  if (miss !== null) {
+    throw new Error(`Expected hitTest(10, 10) to miss, got ${JSON.stringify(miss)}`);
+  }
+
+  const bridgeCalls = [];
+  const fm = new FeatureManager({
+    activeCompId: 'comp-1',
+    aeBridge: { invoke: async (cmd, args) => { bridgeCalls.push({ cmd, args }); return { updated: 1 }; } },
+    _scheduleMetadataSave() {}
+  }, registry);
+  await fm.updateFeatureStyle('country-TEST', {
+    fillColor: [1, 0, 0, 1],
+    fillOpacity: 40,
+    strokeWidth: 5,
+    animateReveal: true,
+    revealDuration: 3
+  });
+  const call = bridgeCalls.find(c => c.cmd === 'feature.updateStyle');
+  const updatedItem = registry.get('country-TEST');
+  if (!call || !updatedItem || updatedItem.previewPayload.strokeWidth !== 5 || updatedItem.previewPayload.fillOpacity !== 40) {
+    throw new Error('updateFeatureStyle did not dispatch feature.updateStyle or update live previewPayload');
+  }
+  const dispatcher = fs.readFileSync(path.resolve(__dirname, '../host/modules/bridgeDispatcher.jsx'), 'utf8');
+  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  if (!dispatcher.includes("'feature.updateStyle'") || !vectorHost.includes('function opengeoFeatureUpdateStyle')) {
+    throw new Error('Host bridgeDispatcher or vectorHost missing opengeoFeatureUpdateStyle endpoint');
+  }
+}, 'Release 1.3 UPG-C1: Canvas Hit-Testing selects features and Live Style Inspector syncs preview and AE controls');
+
+assertDoesNotThrow(() => {
+  const sandbox = { console, Math, Number, String, Array, Error, isFinite };
+  const GeoRouteMath = loadBrowserClass(path.resolve(__dirname, '../client/js/core/geometry/GeoRouteMath.js'), 'GeoRouteMath', sandbox);
+  // Tokyo (139.65E) -> San Francisco (-122.42W) crossing the Pacific +-180 antimeridian
+  const pts = GeoRouteMath.greatCirclePoints(35.6762, 139.6503, 37.7749, -122.4194, 64);
+  if (pts.length !== 65) throw new Error(`Expected 65 SLERP points, got ${pts.length}`);
+  for (let i = 1; i < pts.length; i++) {
+    if (Math.abs(pts[i].lng - pts[i - 1].lng) > 20) {
+      throw new Error(`Antimeridian SLERP jump detected at step ${i}: ${pts[i - 1].lng} -> ${pts[i].lng}`);
+    }
+  }
+  const payload = GeoRouteMath.buildRoutePayload({
+    name: 'Pacific Flight',
+    startLat: 35.6762,
+    startLng: 139.6503,
+    endLat: 37.7749,
+    endLng: -122.4194,
+    zArchElevation: 200,
+    trackPathNull: true,
+    animateReveal: true
+  });
+  if (!payload || payload.layers[0].isClosed !== false || payload.zArchElevation !== 200 || payload.trackPathNull !== true) {
+    throw new Error('GeoRouteMath.buildRoutePayload produced invalid route payload contract');
+  }
+  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  if (!vectorHost.includes('pointOnPath(pct)') || !vectorHost.includes('trackPathNull')) {
+    throw new Error('vectorHost missing Trim Reveal or 3D Path Tracker Null support');
+  }
+}, 'Release 1.3 UPG-C2: GeoRouteMath SLERP routes unwrap cleanly across antimeridian and build 3D tracked AE paths');
+
+assertDoesNotThrow(() => {
+  const GeoJSONEngine = require(path.resolve(__dirname, '../client/js/core/GeoJSONEngine.js'));
+  const sampleFeatures = [
+    { type: 'Feature', properties: { name: 'Low', population: 100 }, geometry: { type: 'Point', coordinates: [0, 0] } },
+    { type: 'Feature', properties: { name: 'Mid', population: 500 }, geometry: { type: 'Point', coordinates: [1, 1] } },
+    { type: 'Feature', properties: { name: 'High', population: 1000 }, geometry: { type: 'Point', coordinates: [2, 2] } }
+  ];
+  const detected = GeoJSONEngine.detectNumericProperties(sampleFeatures);
+  if (!detected.length || detected[0].key !== 'population' || detected[0].min !== 100 || detected[0].max !== 1000) {
+    throw new Error(`Unexpected numeric property detection: ${JSON.stringify(detected)}`);
+  }
+  const ramp = GeoJSONEngine.computeChoroplethColors(sampleFeatures, 'population', 'heat', 'linear');
+  if (!ramp.colors || ramp.colors.length !== 3 || !/^#[0-9a-f]{6}$/i.test(ramp.colors[0]) || ramp.colors[0] === ramp.colors[2]) {
+    throw new Error(`Choropleth color ramp failed: ${JSON.stringify(ramp)}`);
+  }
+  const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
+  if (!html.includes('id="geojson-choropleth-bar"') || !html.includes('id="geojson-choropleth-prop"')) {
+    throw new Error('Choropleth UI controls are missing from client/index.html');
+  }
+}, 'Release 1.3 UPG-C3: GeoJSONEngine detects numeric properties and computes Choropleth color ramps');
+
+assertDoesNotThrow(() => {
+  const sandbox = {
+    console, Map, Set, Array, Object, Number, String, Date, Math, JSON, Error,
+    MercatorProjection: { latLngToWorldPoint: (la, ln) => ({ x: ((ln + 180) / 360) * 262144, y: 131072 }) },
+    globalEventBus: { on: () => () => {}, emit: () => {} },
+    require
+  };
+  const FeatureRegistry = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureRegistry.js'), 'FeatureRegistry', sandbox);
+  const FeatureManager = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureManager.js'), 'FeatureManager', sandbox);
+  const registry = new FeatureRegistry();
+  const fm = new FeatureManager({ _scheduleMetadataSave() {} }, registry);
+  const pin = fm.registerPin({ featureId: 'pin-paris-1', name: 'Paris HQ', lat: 48.8566, lng: 2.3522, color: '#e74c3c', altitude: 150, pinLayerId: '77' });
+  const stored = registry.get('pin-paris-1');
+  if (!pin || !stored || stored.type !== 'pin' || stored.name !== 'Paris HQ' || !stored.hostPresent) {
+    throw new Error(`Spatial pin was not registered properly in FeatureRegistry: ${JSON.stringify(stored)}`);
+  }
+  const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
+  const pinHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8');
+  if (!html.includes('id="pin-altitude-input"') || !pinHost.includes('opengeo:pin_child:')) {
+    throw new Error('Spatial Pin Altitude Z UI or host pin child tagging is missing');
+  }
+}, 'Release 1.3 UPG-D2: Spatial Pins sync with FeatureRegistry and support custom Altitude Z elevation');
 
 // Summary
 Promise.all(pendingAsyncTests).then(() => {

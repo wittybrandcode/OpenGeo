@@ -3,6 +3,14 @@ class FeatureOverlayLayer {
   constructor(viewport, registry) {
     this.viewport = viewport;
     this.registry = registry;
+    this.selectedFeatureId = null;
+  }
+
+  setSelectedFeatureId(id) {
+    this.selectedFeatureId = id ? String(id) : null;
+    if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
+      globalEventBus.emit('overlay:changed');
+    }
   }
 
   render(ctx) {
@@ -11,43 +19,151 @@ class FeatureOverlayLayer {
     for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
       const item = items[itemIndex];
       if (!item.visible || !item.previewPayload) continue;
-      this._renderPayload(ctx, item.previewPayload);
+      this._renderPayload(ctx, item.previewPayload, item);
     }
   }
 
-  _renderPayload(ctx, payload) {
+  _renderPayload(ctx, payload, item) {
     const layers = payload.layers || [];
-    const stroke = this._cssColor(payload.strokeColor, '#ffffff', 1);
-    const fill = this._cssColor(payload.fillColor || payload.strokeColor, '#10b981', 1);
+    const defaultStroke = this._cssColor(payload.strokeColor, '#ffffff', 1);
+    const defaultFill = this._cssColor(payload.fillColor || payload.strokeColor, '#10b981', 1);
+    const isSelected = !!(this.selectedFeatureId && item && item.id === this.selectedFeatureId);
+    const vw = Number(this.viewport.width) || 0;
+    const vh = Number(this.viewport.height) || 0;
     for (let layerIndex = 0; layerIndex < layers.length; layerIndex++) {
       const definition = layers[layerIndex] || {};
       const closed = definition.isClosed !== false;
+      const fill = this._cssColor(definition.fillColor, defaultFill, 1);
+      const stroke = this._cssColor(definition.strokeColor, defaultStroke, 1);
       const features = definition.features || [];
       for (let featureIndex = 0; featureIndex < features.length; featureIndex++) {
         const rings = features[featureIndex].rings || [];
+        const screenRings = [];
+        let fMinX = Infinity, fMaxX = -Infinity, fMinY = Infinity, fMaxY = -Infinity;
         for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
           const points = this._toScreenPath(rings[ringIndex]);
           if (points.length < (closed ? 3 : 2)) continue;
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(points[0].x, points[0].y);
-          for (let pointIndex = 1; pointIndex < points.length; pointIndex++) ctx.lineTo(points[pointIndex].x, points[pointIndex].y);
+          screenRings.push(points);
+          for (let pIdx = 0; pIdx < points.length; pIdx++) {
+            const pt = points[pIdx];
+            if (pt.x < fMinX) fMinX = pt.x;
+            if (pt.x > fMaxX) fMaxX = pt.x;
+            if (pt.y < fMinY) fMinY = pt.y;
+            if (pt.y > fMaxY) fMaxY = pt.y;
+          }
+        }
+        if (!screenRings.length) continue;
+        // Fast viewport bounding-box culling when viewport dimensions are positive
+        if (vw > 0 && vh > 0 && (fMaxX < 0 || fMinX > vw || fMaxY < 0 || fMinY > vh)) {
+          continue;
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        for (let rIdx = 0; rIdx < screenRings.length; rIdx++) {
+          const pts = screenRings[rIdx];
+          ctx.moveTo(pts[0].x, pts[0].y);
+          let lastX = pts[0].x;
+          let lastY = pts[0].y;
+          for (let pointIndex = 1; pointIndex < pts.length; pointIndex++) {
+            const cur = pts[pointIndex];
+            if (pointIndex < pts.length - 1 && Math.abs(cur.x - lastX) < 0.75 && Math.abs(cur.y - lastY) < 0.75) {
+              continue;
+            }
+            ctx.lineTo(cur.x, cur.y);
+            lastX = cur.x;
+            lastY = cur.y;
+          }
           if (closed) ctx.closePath();
-          if (closed && Number(definition.fillOpacity) > 0) {
-            ctx.globalAlpha = Math.max(0, Math.min(1, Number(definition.fillOpacity) / 100));
-            ctx.fillStyle = fill;
-            ctx.fill();
+        }
+        if (closed && Number(definition.fillOpacity) > 0) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, Number(definition.fillOpacity) / 100));
+          ctx.fillStyle = fill;
+          ctx.fill('evenodd');
+        }
+        if (definition.strokeOpacity !== 0 || isSelected) {
+          ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(definition.strokeOpacity === undefined ? 100 : definition.strokeOpacity) / 100));
+          ctx.strokeStyle = isSelected ? '#38bdf8' : stroke;
+          ctx.lineWidth = Math.max(1.25, Math.min(6, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  hitTest(screenX, screenY, maxLineDistancePx = 8) {
+    if (!this.viewport || !this.registry || !Number.isFinite(screenX) || !Number.isFinite(screenY)) return null;
+    const items = this.registry.list();
+    for (let itemIndex = items.length - 1; itemIndex >= 0; itemIndex--) {
+      const item = items[itemIndex];
+      if (!item || !item.visible || !item.previewPayload) continue;
+      const layers = item.previewPayload.layers || [];
+      for (let layerIndex = layers.length - 1; layerIndex >= 0; layerIndex--) {
+        const definition = layers[layerIndex] || {};
+        const closed = definition.isClosed !== false;
+        const features = definition.features || [];
+        for (let fIdx = 0; fIdx < features.length; fIdx++) {
+          const rings = features[fIdx].rings || [];
+          const screenRings = [];
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+            const pts = this._toScreenPath(rings[rIdx]);
+            if (pts.length < (closed ? 3 : 2)) continue;
+            for (let p = 0; p < pts.length; p++) {
+              if (pts[p].x < minX) minX = pts[p].x;
+              if (pts[p].y < minY) minY = pts[p].y;
+              if (pts[p].x > maxX) maxX = pts[p].x;
+              if (pts[p].y > maxY) maxY = pts[p].y;
+            }
+            screenRings.push(pts);
           }
-          if (definition.strokeOpacity !== 0) {
-            ctx.globalAlpha = Math.max(0, Math.min(1, Number(definition.strokeOpacity === undefined ? 100 : definition.strokeOpacity) / 100));
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = Math.max(1.25, Math.min(4, Number(payload.strokeWidth) || 2));
-            ctx.stroke();
+          if (!screenRings.length) continue;
+          const pad = closed ? 2 : maxLineDistancePx;
+          if (screenX < minX - pad || screenX > maxX + pad || screenY < minY - pad || screenY > maxY + pad) continue;
+          if (closed) {
+            let inside = false;
+            for (let rIdx = 0; rIdx < screenRings.length; rIdx++) {
+              if (this._pointInPolygon(screenX, screenY, screenRings[rIdx])) inside = !inside;
+            }
+            if (inside) return { id: item.id, name: item.name, type: item.type };
+          } else {
+            for (let rIdx = 0; rIdx < screenRings.length; rIdx++) {
+              if (this._pointNearPolyline(screenX, screenY, screenRings[rIdx], maxLineDistancePx)) {
+                return { id: item.id, name: item.name, type: item.type };
+              }
+            }
           }
-          ctx.restore();
         }
       }
     }
+    return null;
+  }
+
+  _pointInPolygon(x, y, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i].x, yi = pts[i].y;
+      const xj = pts[j].x, yj = pts[j].y;
+      const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  _pointNearPolyline(px, py, pts, thresholdPx) {
+    const maxSq = thresholdPx * thresholdPx;
+    for (let i = 1; i < pts.length; i++) {
+      const ax = pts[i - 1].x, ay = pts[i - 1].y;
+      const bx = pts[i].x, by = pts[i].y;
+      const dx = bx - ax, dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0;
+      const cx = ax + t * dx, cy = ay + t * dy;
+      const distSq = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+      if (distSq <= maxSq) return true;
+    }
+    return false;
   }
 
   _toScreenPath(ring) {

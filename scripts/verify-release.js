@@ -86,6 +86,7 @@ for (const endpoint of legacyEndpoints) {
 }
 
 if (!fs.existsSync(path.join(stageDir, 'client', 'lib', 'lucide.min.js'))) fail('Staged Lucide bundle is missing.');
+runNode(['scripts/baseline-manifest.js', 'verify']);
 runNode(['scripts/artifact-manifest.js']);
 runNode(['scripts/artifact-manifest.js', '--verify']);
 if (failed) process.exit(1);

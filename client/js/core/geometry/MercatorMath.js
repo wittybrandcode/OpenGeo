@@ -114,6 +114,17 @@ class MercatorMath {
     if (!first || !second) return false;
     const zoomTolerance = options.zoomTolerance === undefined ? 0.001 : options.zoomTolerance;
     if (Math.abs((Number(first.zoom) || 0) - (Number(second.zoom) || 0)) > zoomTolerance) return false;
+    if (first.pitch !== undefined && second.pitch !== undefined) {
+      const pitchTolerance = options.pitchTolerance === undefined ? 0.1 : options.pitchTolerance;
+      if (Math.abs((Number(first.pitch) || 0) - (Number(second.pitch) || 0)) > pitchTolerance) return false;
+    }
+    if (first.bearing !== undefined && second.bearing !== undefined) {
+      const bearingTolerance = options.bearingTolerance === undefined ? 0.5 : options.bearingTolerance;
+      const b1 = (((Number(first.bearing) || 0) % 360) + 360) % 360;
+      const b2 = (((Number(second.bearing) || 0) % 360) + 360) % 360;
+      const rawDiff = Math.abs(b1 - b2);
+      if (Math.min(rawDiff, 360 - rawDiff) > bearingTolerance) return false;
+    }
     const pixelTolerance = options.pixelTolerance === undefined ? 0.5 : options.pixelTolerance;
     const zoom = Math.max(Number(first.zoom) || 0, Number(second.zoom) || 0);
     return this.cameraPixelDistance(first, second, zoom, options.tileSize || 256) <= pixelTolerance;

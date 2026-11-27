@@ -8,26 +8,33 @@ class CoveragePlanner {
     const count = Math.pow(2, tileZoom);
     const center = MercatorProjection.latLngToWorldPoint(viewport.centerLat, viewport.centerLng, tileZoom, viewport.tileSize);
     const pitch = Number(viewport.pitch || (viewport.mapState && viewport.mapState.pitch) || 0);
+    const bearing = Number(viewport.bearing || (viewport.mapState && viewport.mapState.bearing) || 0);
     const pitchRad = (Math.max(0, Math.min(45, pitch)) * Math.PI) / 180;
     // Frustum and camera motion overscan: anticipate rapid pan/inertia and 3D horizon perspective
     const overscanScale = pitch > 0 ? 1 + 1.5 * Math.sin(pitchRad) : 1;
     const overscanY = pitch > 0 ? Math.max(overscanScale * 1.5, (1 / Math.cos(pitchRad)) * 1.6, 2.8) : 1;
     const overscanX = pitch > 0 ? Math.max(overscanScale * 1.3, 2.2) : 1;
-    const halfWidth = (viewport.width / (2 * tileScale)) * overscanX;
-    const halfHeight = (viewport.height / (2 * tileScale)) * overscanY;
+    const rawHalfWidth = (viewport.width / (2 * tileScale)) * overscanX;
+    const rawHalfHeight = (viewport.height / (2 * tileScale)) * overscanY;
+    const rotatedBounds = (typeof FrustumMath !== 'undefined' && FrustumMath.calculateRotatedCoverageBounds)
+      ? FrustumMath.calculateRotatedCoverageBounds(rawHalfWidth, rawHalfHeight, pitch, bearing)
+      : { halfWidth: rawHalfWidth, halfHeight: rawHalfHeight };
+    const halfWidth = rotatedBounds.halfWidth;
+    const halfHeight = rotatedBounds.halfHeight;
     
     // Gutter buffers: delegate to FrustumMath with safe fallback
     const overscan = (typeof FrustumMath !== 'undefined' && FrustumMath.calculatePitchOverscan)
-      ? FrustumMath.calculatePitchOverscan(pitch)
+      ? FrustumMath.calculatePitchOverscan(pitch, bearing)
       : { gutterX: pitch > 0 ? 3 : 1, gutterY: pitch > 0 ? 3 : 1, horizonGutter: pitch > 0 ? 4 : 0 };
-    const gutterX = overscan.gutterX;
+    const hasBearing = Math.abs(((bearing % 360) + 360) % 360) > 0.1;
+    const gutterX = overscan.gutterX + (hasBearing && pitch > 0 ? overscan.horizonGutter : 0);
     const gutterY = overscan.gutterY;
     const horizonGutter = overscan.horizonGutter;
     
     const minX = Math.floor((center.x - halfWidth) / viewport.tileSize) - gutterX;
     const maxX = Math.floor((center.x + halfWidth) / viewport.tileSize) + gutterX;
     const minY = Math.max(0, Math.floor((center.y - halfHeight) / viewport.tileSize) - (gutterY + horizonGutter));
-    const maxY = Math.min(count - 1, Math.floor((center.y + halfHeight) / viewport.tileSize) + gutterY);
+    const maxY = Math.min(count - 1, Math.floor((center.y + halfHeight) / viewport.tileSize) + (gutterY + (hasBearing ? horizonGutter : 0)));
     const centerScreenX = viewport.width / 2;
     const centerScreenY = viewport.height / 2;
     const tiles = [];
@@ -61,24 +68,31 @@ class CoveragePlanner {
     // clamping it to 1 expands a z-2 viewport by 4x on each axis.
     const sourcePixelsPerCompPixel = Math.pow(2, downloadZoom - camera.zoom);
     const pitch = Number(camera.pitch || options.pitch || 0);
+    const bearing = Number(camera.bearing || options.bearing || 0);
     const pitchRad = (Math.max(0, Math.min(45, pitch)) * Math.PI) / 180;
     const overscanY = pitch > 0 ? (1 / Math.cos(pitchRad)) * 1.35 : 1;
     const overscanX = pitch > 0 ? 1 + Math.sin(pitchRad) * 0.8 : 1;
-    const halfWidth = (options.width / 2) * sourcePixelsPerCompPixel * overscanX;
-    const halfHeight = (options.height / 2) * sourcePixelsPerCompPixel * overscanY;
+    const rawHalfWidth = (options.width / 2) * sourcePixelsPerCompPixel * overscanX;
+    const rawHalfHeight = (options.height / 2) * sourcePixelsPerCompPixel * overscanY;
+    const rotatedBounds = (typeof FrustumMath !== 'undefined' && FrustumMath.calculateRotatedCoverageBounds)
+      ? FrustumMath.calculateRotatedCoverageBounds(rawHalfWidth, rawHalfHeight, pitch, bearing)
+      : { halfWidth: rawHalfWidth, halfHeight: rawHalfHeight };
+    const halfWidth = rotatedBounds.halfWidth;
+    const halfHeight = rotatedBounds.halfHeight;
     const requestedGutter = Number(options.gutterTiles);
     const gutterTiles = Number.isFinite(requestedGutter)
       ? Math.max(0, Math.min(4, Math.floor(requestedGutter)))
       : 1;
     const horizonGutter = (pitch > 0)
       ? ((typeof FrustumMath !== 'undefined' && FrustumMath.calculatePitchOverscan)
-          ? FrustumMath.calculatePitchOverscan(pitch).horizonGutter
+          ? FrustumMath.calculatePitchOverscan(pitch, bearing).horizonGutter
           : 3)
       : 0;
-    let minX = Math.floor((center.x - halfWidth) / tileSize) - gutterTiles;
-    let maxX = Math.floor((center.x + halfWidth) / tileSize) + gutterTiles;
+    const hasBearing = Math.abs(((bearing % 360) + 360) % 360) > 0.1;
+    let minX = Math.floor((center.x - halfWidth) / tileSize) - (gutterTiles + (hasBearing && pitch > 0 ? horizonGutter : 0));
+    let maxX = Math.floor((center.x + halfWidth) / tileSize) + (gutterTiles + (hasBearing && pitch > 0 ? horizonGutter : 0));
     let minY = Math.max(0, Math.floor((center.y - halfHeight) / tileSize) - (gutterTiles + horizonGutter));
-    let maxY = Math.min(count - 1, Math.floor((center.y + halfHeight) / tileSize) + gutterTiles);
+    let maxY = Math.min(count - 1, Math.floor((center.y + halfHeight) / tileSize) + (gutterTiles + (hasBearing ? horizonGutter : 0)));
     // Alignment is an explicit export policy, never a download default. The
     // stitcher can pack sparse groups with transparent cells after download.
     if (downloadZoom >= 2 && options.alignMegaTiles === true) {

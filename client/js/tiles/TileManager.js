@@ -95,11 +95,14 @@ class TileManager {
       this._assignParentFallback(entry);
       
       // Queue the actual tile download
-      entry.loading = true;
       const urls = tileUrlsProvider(this.source, t.x, t.y, t.z);
       if (urls && urls.length > 0) {
+        entry.loading = true;
         const priority = t.distance < 3 ? 0 : (t.distance < 6 ? 1 : 2);
         this.downloader.addTile(cacheKey, urls, priority);
+      } else {
+        entry.loading = false;
+        entry.error = new Error('Tile provider URL unavailable');
       }
     }
     
@@ -174,9 +177,19 @@ class TileManager {
   _onTileReceived(cacheKey) {
     const bitmap = this.cache.get(cacheKey);
     if (!bitmap) return;
+    const now = Date.now();
     let updated = 0;
     for (const entry of this._activeTiles.values()) {
       if (entry.cacheKey !== cacheKey) continue;
+      if (entry.parentBitmap && !entry.loaded) {
+        entry.crossfadeParent = {
+          bitmap: entry.parentBitmap,
+          cropX: entry.parentCropX,
+          cropY: entry.parentCropY,
+          cropSize: entry.parentCropSize,
+          arrivedAt: now
+        };
+      }
       entry.loaded = true;
       entry.bitmap = bitmap;
       entry.loading = false;
@@ -184,7 +197,11 @@ class TileManager {
       updated++;
     }
     if (updated) {
-      this._loadedCount += updated;
+      let loadedCount = 0;
+      for (const activeEntry of this._activeTiles.values()) {
+        if (activeEntry.loaded) loadedCount++;
+      }
+      this._loadedCount = loadedCount;
       if (typeof globalEventBus !== 'undefined') globalEventBus.emit('tiles:renderReady', this.getTilesForRender());
     }
   }

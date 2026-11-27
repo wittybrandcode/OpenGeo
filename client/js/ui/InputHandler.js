@@ -41,6 +41,8 @@ class InputHandler {
   _onPointerDown(e) {
     e.preventDefault();
     this.dragging = true;
+    this._dragMoved = false;
+    this._downPoint = { x: e.clientX, y: e.clientY };
     this.isTilt = (e.button === 2) || (e.shiftKey && e.button === 0);
     this.lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
     this.velBuffer = [];
@@ -68,12 +70,19 @@ class InputHandler {
     const now = Date.now();
     const dx = e.clientX - this.lastPointer.x;
     const dy = e.clientY - this.lastPointer.y;
+    if (this._downPoint && (Math.abs(e.clientX - this._downPoint.x) > 4 || Math.abs(e.clientY - this._downPoint.y) > 4)) {
+      this._dragMoved = true;
+    }
     const dt = Math.max(1, now - this.lastPointer.t);
 
     if (this.isTilt) {
       const currentPitch = this.viewport.pitch || 0;
       const newPitch = Math.max(0, Math.min(45, currentPitch - dy * 0.4));
       this.viewport.setPitch(newPitch);
+      if (Math.abs(dx) > 0 && typeof this.viewport.setBearing === 'function') {
+        const currentBearing = this.viewport.bearing || 0;
+        this.viewport.setBearing(currentBearing + dx * 0.45);
+      }
       this.lastPointer = { x: e.clientX, y: e.clientY, t: now };
       return;
     }
@@ -91,14 +100,19 @@ class InputHandler {
 
   _onPointerUp(e) {
     if (!this.dragging) return;
+    const isCleanClick = !this._dragMoved && !this.isTilt && e && e.button === 0;
     if (!this.isTilt) {
       this._flushPan();
-      this._startInertia();
+      if (!isCleanClick) this._startInertia();
     }
     this.dragging = false;
     this.isTilt = false;
     this.lastPointer = null;
+    this._downPoint = null;
     this.canvas.style.cursor = 'grab';
+    if (isCleanClick && typeof this.onCanvasClick === 'function') {
+      this.onCanvasClick(this._getScreenPoint(e));
+    }
   }
 
   _onPointerCancel(e) {

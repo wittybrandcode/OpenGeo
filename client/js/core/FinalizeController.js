@@ -17,6 +17,7 @@ class FinalizeController {
     this._runId = 0;
     this._operationGeneration = null;
     this._downloadSession = null;
+    this._activeStitcher = null;
     this._commitState = 'idle';
     this._activeTransaction = null;
     this._cancelledRunId = null;
@@ -68,6 +69,7 @@ class FinalizeController {
       transaction = {
         runId,
         snapshot,
+        projectPath,
         revisionId: this._safeIdentity(snapshot.operationId),
         compId: activeCompId,
         revisionDir: null,
@@ -81,6 +83,7 @@ class FinalizeController {
       // 2. Planning Phase
       if (this.fsm && this.fsm.canTransition('PLANNING')) this.fsm.transition('PLANNING');
       const { trajectory, plan } = await this.scanTimeline(activeCompId, snapshot);
+      transaction.trajectory = trajectory;
       this._assertCurrentRun(runId, activeCompId, documentId, snapshot);
 
       if (plan.length === 0) {
@@ -132,38 +135,9 @@ class FinalizeController {
         throw commitError;
       }
       transaction.state = 'committed';
-      this.app.session.setFinalized(true, {
-        camera: {
-          lat: snapshot.camera.lat,
-          lng: snapshot.camera.lng,
-          zoom: snapshot.camera.compZoom
-        }
-      });
-      const metadataSaved = commitResult.metadataApplied === true ||
-        await this.app.metadataManager.saveSnapshotToComp(
-          activeCompId, snapshot, true, transaction.revisionId
-        );
-      if (!metadataSaved) {
-        globalEventBus.emit('toast:show', {
-          message: 'Finalize committed, but metadata persistence needs attention.',
-          type: 'warning', duration: 6000
-        });
-      }
-      this.app.session.completeOperation('finalize', operationGeneration);
-      // T5: Only cleanup previous revision after commit is confirmed
-      if (this._commitState === 'committed') {
-        this._cleanupPreviousRevision(projectPath, snapshot.documentId, commitResult.previousRevision, transaction.revisionId);
-      }
-      transaction.revisionDir = null;
-      if (this.fsm && this.fsm.canTransition('FINALIZED')) this.fsm.transition('FINALIZED');
-      this.closeProgressUI();
+      this._commitState = 'committed';
+      await this._applyCommittedFinalizeState(transaction, commitResult, assets);
       globalEventBus.emit('toast:show', { message: 'Finalize completed successfully!', type: 'success' });
-
-      // Automatic high-res thumbnail & PNG sequence capture upon finalize completion
-      this._lastFinalizeAssets = assets;
-      this._autoCaptureThumbnail(activeCompId, snapshot, trajectory).catch(err => {
-        console.warn('[FinalizeController] Auto-thumbnail capture skipped:', err && err.message);
-      });
       if (this.app && this.app.dialog && typeof this.app.dialog.alert === 'function') {
         const totalTiles = plan ? plan.length : (stitched && stitched.tiles ? stitched.tiles.length : 0);
         const megaTilesCount = stitched && stitched.tiles ? stitched.tiles.length : 0;
@@ -189,21 +163,7 @@ class FinalizeController {
             reconciliation.activeRevision === transaction.revisionId) {
           transaction.state = 'committed';
           this._commitState = 'committed';
-          this.app.session.setFinalized(true, {
-            camera: {
-              lat: transaction.snapshot.camera.lat,
-              lng: transaction.snapshot.camera.lng,
-              zoom: transaction.snapshot.camera.compZoom
-            }
-          });
-          if (reconciliation.metadataApplied !== true) {
-            await this.app.metadataManager.saveSnapshotToComp(
-              transaction.compId, transaction.snapshot, true, transaction.revisionId
-            );
-          }
-          this.app.session.completeOperation('finalize', operationGeneration);
-          transaction.revisionDir = null;
-          this.closeProgressUI();
+          await this._applyCommittedFinalizeState(transaction, reconciliation, this._lastFinalizeAssets);
           if (this.app && this.app.dialog && typeof this.app.dialog.alert === 'function') {
             this.app.dialog.alert({
               title: 'Finalize Complete',
@@ -271,6 +231,10 @@ class FinalizeController {
     this._operationGeneration = null;
     if (this._downloadSession) this._downloadSession.cancel();
     this._downloadSession = null;
+    if (this._activeStitcher) {
+      try { this._activeStitcher.destroy(); } catch (_stitcherDestroyErr) { /* stitcher destroy fallback */ }
+      this._activeStitcher = null;
+    }
     if (transaction) {
       transaction.cancelRequested = true;
       transaction.state = 'cancelled-before-commit';
@@ -557,8 +521,14 @@ class FinalizeController {
         operationId: transaction.revisionId
       }
     );
+    this._activeStitcher = stitcher;
     try {
       const tiles = await stitcher.stitchHierarchical(assets, (done, total) => {
+        if (transaction && transaction.cancelRequested) {
+          const cancelError = new Error('Finalize operation was cancelled.');
+          cancelError.code = 'OPEN_GEO_FINALIZE_CANCELLED';
+          throw cancelError;
+        }
         const pct = Math.round((done / total) * 100);
         globalEventBus.emit('ui:download_modal', {
           show: true,
@@ -589,7 +559,15 @@ class FinalizeController {
         throw new Error('MegaTile coverage validation failed. No AE mutation was performed.');
       }
       return { tiles, coverage, revisionDir };
+    } catch (stitchError) {
+      if (transaction && transaction.cancelRequested) {
+        const cancelError = new Error('Finalize operation was cancelled.');
+        cancelError.code = 'OPEN_GEO_FINALIZE_CANCELLED';
+        throw cancelError;
+      }
+      throw stitchError;
     } finally {
+      if (this._activeStitcher === stitcher) this._activeStitcher = null;
       stitcher.destroy();
     }
   }
@@ -805,6 +783,40 @@ class FinalizeController {
         throw error;
       }
     }
+  }
+
+  async _applyCommittedFinalizeState(transaction, commitResult, assets) {
+    const snapshot = transaction.snapshot;
+    const activeCompId = transaction.compId;
+    this.app.session.setFinalized(true, {
+      camera: {
+        lat: snapshot.camera.lat,
+        lng: snapshot.camera.lng,
+        zoom: snapshot.camera.compZoom
+      }
+    });
+    const metadataSaved = (commitResult && commitResult.metadataApplied === true) ||
+      await this.app.metadataManager.saveSnapshotToComp(
+        activeCompId, snapshot, true, transaction.revisionId
+      );
+    if (!metadataSaved) {
+      globalEventBus.emit('toast:show', {
+        message: 'Finalize committed, but metadata persistence needs attention.',
+        type: 'warning', duration: 6000
+      });
+    }
+    this.app.session.completeOperation('finalize', snapshot.generation);
+    if (this._commitState === 'committed' && transaction.projectPath && commitResult) {
+      this._cleanupPreviousRevision(transaction.projectPath, snapshot.documentId, commitResult.previousRevision, transaction.revisionId);
+    }
+    transaction.revisionDir = null;
+    if (this.fsm && this.fsm.canTransition('FINALIZED')) this.fsm.transition('FINALIZED');
+    this.closeProgressUI();
+    if (assets) this._lastFinalizeAssets = assets;
+    const trajectory = transaction.trajectory;
+    this._autoCaptureThumbnail(activeCompId, snapshot, trajectory).catch(err => {
+      console.warn('[FinalizeController] Auto-thumbnail capture skipped:', err && err.message);
+    });
   }
 
   _safeIdentity(value) {
@@ -1033,6 +1045,10 @@ class FinalizeController {
     if (this.isFinalizing) this.cancel();
     if (this._downloadSession) this._downloadSession.cancel();
     this._downloadSession = null;
+    if (this._activeStitcher) {
+      try { this._activeStitcher.destroy(); } catch (_stitcherDestroyErr) { /* stitcher destroy fallback */ }
+      this._activeStitcher = null;
+    }
   }
 
 }

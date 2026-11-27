@@ -69,7 +69,8 @@ function opengeoImportCompositionTiles(mapComp, mapPivot, folders, tiles, data, 
     );
     footageItem.comment = opengeoOwnershipComment(data.documentId || 'legacy', ownershipRole, revision, tileOwnershipExtra);
     tileLayer.comment = opengeoOwnershipComment(data.documentId || 'legacy', ownershipRole, revision, tileOwnershipExtra);
-    tileLayer.property('Anchor Point').setValue([tileGeometry.gutterPixels, tileGeometry.gutterPixels, 0]);
+    var anchorVal = (tileGeometry.anchorOffset !== undefined) ? tileGeometry.anchorOffset : tileGeometry.gutterPixels;
+    tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0]);
     tileLayer.parent = mapPivot;
     tileLayer.property('Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
     // The client writes a one-pixel edge-extruded gutter. It overlaps only

@@ -9,7 +9,7 @@
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
-      <Host Name="AEFT" Version="[18.4,24.99]" />
+      <Host Name="AEFT" Version="[18.4,26.99]" />
     </HostList>
     <LocaleList>
       <Locale Code="All" />

@@ -280,7 +280,7 @@ function opengeoEnsureMapBed(mapComp, mapPivot, documentId, revision, sourceKey)
     bedLayer.comment = opengeoOwnershipComment(documentId || 'legacy', 'map-bed', revision || 'active');
     bedLayer.property('Anchor Point').setValue([0, 0, 0]);
     bedLayer.parent = mapPivot;
-    bedLayer.property('Position').setValue([-MAP_SIZE, -MAP_SIZE, 0]);
+    bedLayer.property('Position').setValue([-MAP_SIZE, -MAP_SIZE, 1]);
     var bedScale = ((MAP_SIZE * 3) / 2048) * 100;
     bedLayer.property('Scale').setValue([bedScale, bedScale, 100]);
     if (typeof bedLayer.moveToEnd === 'function') bedLayer.moveToEnd();
@@ -290,6 +290,87 @@ function opengeoEnsureMapBed(mapComp, mapPivot, documentId, revision, sourceKey)
   }
 }
 
+function opengeoBuildCameraFollowExpression(options) {
+  var opts = options || {};
+  var latVar = opts.latVar || 'latEff';
+  var lonVar = opts.lonVar || 'lonEff';
+  var zoomVar = opts.zoomVar || 'zoomEff';
+  var timeVar = opts.timeVar || 'myTime';
+  var mapSizeLiteral = String(opts.mapSizeValue || MAP_SIZE || 262144);
+  return (
+    '    var mapSize = ' + mapSizeLiteral + ';\n' +
+    '    function latLonToWorld(lt, ln) {\n' +
+    '      var safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lt) || 0));\n' +
+    '      var rad = safeLat * 0.017453292519943295;\n' +
+    '      var mN = Math.log(Math.tan(0.7853981633974483 + rad * 0.5));\n' +
+    '      var normLon = ((((Number(ln) || 0) + 180) % 360 + 360) % 360) - 180;\n' +
+    '      var wx = ((normLon + 180) / 360) * mapSize;\n' +
+    '      var wy = ((1 - mN * 0.3183098861837907) * 0.5) * mapSize;\n' +
+    '      return [wx, wy];\n' +
+    '    }\n' +
+    '    var currentZoom = ' + zoomVar + ' ? ' + zoomVar + '.valueAtTime(' + timeVar + ') : 0;\n' +
+    '    var worldPos = null;\n' +
+    '    if (' + zoomVar + ' && ' + zoomVar + '.numKeys > 1) {\n' +
+    '      var nkIdx = ' + zoomVar + '.nearestKey(' + timeVar + ').index;\n' +
+    '      var k1 = null, k2 = null;\n' +
+    '      if (' + zoomVar + '.key(nkIdx).time <= ' + timeVar + ') {\n' +
+    '        k1 = ' + zoomVar + '.key(nkIdx);\n' +
+    '        k2 = (nkIdx < ' + zoomVar + '.numKeys) ? ' + zoomVar + '.key(nkIdx + 1) : null;\n' +
+    '      } else {\n' +
+    '        k1 = (nkIdx > 1) ? ' + zoomVar + '.key(nkIdx - 1) : null;\n' +
+    '        k2 = ' + zoomVar + '.key(nkIdx);\n' +
+    '      }\n' +
+    '      if (k1 && k2 && k2.time > k1.time) {\n' +
+    '        var t1 = k1.time;\n' +
+    '        var t2 = k2.time;\n' +
+    '        var subProps = [' + latVar + ', ' + lonVar + '];\n' +
+    '        for (var sp = 0; sp < subProps.length; sp++) {\n' +
+    '          var sProp = subProps[sp];\n' +
+    '          if (sProp && sProp.numKeys > 0) {\n' +
+    '            for (var sk = 1; sk <= sProp.numKeys; sk++) {\n' +
+    '              var st = sProp.key(sk).time;\n' +
+    '              if (st > t1 && st <= ' + timeVar + ') t1 = st;\n' +
+    '              if (st >= ' + timeVar + ' && st < t2) t2 = st;\n' +
+    '            }\n' +
+    '          }\n' +
+    '        }\n' +
+    '        if (t2 > t1) {\n' +
+    '          var z1 = ' + zoomVar + '.valueAtTime(t1);\n' +
+    '          var z2 = ' + zoomVar + '.valueAtTime(t2);\n' +
+    '          var w1 = latLonToWorld(' + latVar + ' ? ' + latVar + '.valueAtTime(t1) : 0, ' + lonVar + ' ? ' + lonVar + '.valueAtTime(t1) : 0);\n' +
+    '          var w2 = latLonToWorld(' + latVar + ' ? ' + latVar + '.valueAtTime(t2) : 0, ' + lonVar + ' ? ' + lonVar + '.valueAtTime(t2) : 0);\n' +
+    '          var dx = w2[0] - w1[0];\n' +
+    '          if (dx > mapSize / 2) dx -= mapSize;\n' +
+    '          else if (dx < -mapSize / 2) dx += mapSize;\n' +
+    '          var dy = w2[1] - w1[1];\n' +
+    '          var curScale = Math.pow(2, currentZoom);\n' +
+    '          var dz = z2 - z1;\n' +
+    '          if (Math.abs(dz) > 0.2) {\n' +
+    '            var uZoom = Math.max(0, Math.min(1, (currentZoom - z1) / dz));\n' +
+    '            if (dz > 0) {\n' +
+    '              var s1 = Math.pow(2, z1);\n' +
+    '              var fIn = (s1 / curScale) * (1 - uZoom);\n' +
+    '              worldPos = [w2[0] - dx * fIn, w2[1] - dy * fIn];\n' +
+    '            } else {\n' +
+    '              var s2 = Math.pow(2, z2);\n' +
+    '              var fOut = (s2 / curScale) * uZoom;\n' +
+    '              worldPos = [w1[0] + dx * fOut, w1[1] + dy * fOut];\n' +
+    '            }\n' +
+    '          } else {\n' +
+    '            var uTime = Math.max(0, Math.min(1, (' + timeVar + ' - t1) / (t2 - t1)));\n' +
+    '            worldPos = [w1[0] + dx * uTime, w1[1] + dy * uTime];\n' +
+    '          }\n' +
+    '        }\n' +
+    '      }\n' +
+    '    }\n' +
+    '    if (!worldPos) {\n' +
+    '      var rawLat = ' + latVar + ' ? ' + latVar + '.valueAtTime(' + timeVar + ') : 0;\n' +
+    '      var rawLon = ' + lonVar + ' ? ' + lonVar + '.valueAtTime(' + timeVar + ') : 0;\n' +
+    '      worldPos = latLonToWorld(rawLat, rawLon);\n' +
+    '    }\n'
+  );
+}
+
 // Register helpers on $._opengeo namespace
 $._opengeo.helpers = {
   hLog: hLog,
@@ -297,6 +378,7 @@ $._opengeo.helpers = {
   withUndoGroup: withUndoGroup,
   opengeoIsManagedPayloadFile: opengeoIsManagedPayloadFile,
   opengeoIsValidObject: opengeoIsValidObject,
+  opengeoBuildCameraFollowExpression: opengeoBuildCameraFollowExpression,
   ensureComp: ensureComp,
   findLayerByName: findLayerByName,
   hasEffect: hasEffect,

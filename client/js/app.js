@@ -94,6 +94,19 @@ class App {
     
     // UI modules
     this.inputHandler = new InputHandler(canvas, this.viewport);
+    this.inputHandler.onCanvasClick = (pt) => {
+      if (!this.featureOverlayLayer || typeof this.featureOverlayLayer.hitTest !== 'function') return;
+      const hit = this.featureOverlayLayer.hitTest(pt.x, pt.y);
+      if (hit) {
+        this.featureOverlayLayer.setSelectedFeatureId(hit.id);
+        globalEventBus.emit('ui:status', { message: `Selected layer: ${hit.name}`, isError: false });
+        if (this.layersPanel && typeof this.layersPanel.highlightRow === 'function') {
+          this.layersPanel.highlightRow(hit.id);
+        }
+      } else if (this.featureOverlayLayer.selectedFeatureId) {
+        this.featureOverlayLayer.setSelectedFeatureId(null);
+      }
+    };
     this.searchPanel = new SearchPanel('search-input', 'search-results', this.viewport, this.geographyIdentityResolver);
     this.settingsPanel = new SettingsPanel(this.config, this.providerManager);
     this.toast = new Toast();

@@ -5,12 +5,18 @@ class GeoJSONValidator {
       maxFeatures: 5000,
       maxPoints: 100000,
       maxDepth: 12,
-      maxStringLength: 512
+      maxStringLength: 512,
+      maxMetadataStringLength: 16384
     }, limits);
   }
 
   parse(input, options = {}) {
-    const sourceBytes = Number(options.sourceBytes) || (typeof input === 'string' ? input.length : 0);
+    const computedBytes = typeof input === 'string'
+      ? (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.utf8Bytes === 'function'
+        ? NetworkPolicy.utf8Bytes(input)
+        : (typeof Buffer !== 'undefined' ? Buffer.byteLength(input, 'utf8') : input.length))
+      : 0;
+    const sourceBytes = Number(options.sourceBytes) || computedBytes;
     if (sourceBytes > this.limits.maxBytes) return this._failure('GEOJSON_TOO_LARGE', `GeoJSON exceeds the ${this._formatMb(this.limits.maxBytes)} MB limit.`);
     let data = input;
     if (typeof input === 'string') {
@@ -97,7 +103,8 @@ class GeoJSONValidator {
   _validateMetadata(value, depth, stats) {
     this._checkDepth(depth, stats);
     if (typeof value === 'string') {
-      if (value.length > this.limits.maxStringLength) this._throw('GEOJSON_STRING_LIMIT', `GeoJSON text exceeds ${this.limits.maxStringLength} characters.`);
+      const metadataLimit = this.limits.maxMetadataStringLength || 16384;
+      if (value.length > metadataLimit) this._throw('GEOJSON_STRING_LIMIT', `GeoJSON text exceeds ${metadataLimit} characters.`);
       return;
     }
     if (!value || typeof value !== 'object') return;

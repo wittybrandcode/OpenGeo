@@ -13,50 +13,87 @@ class MegaTileStitcher {
       tileMatrix: options.tileMatrix || 'webMercator'
     });
     
-    // Worker Lifecycle Management (Singleton per instance)
+    // Worker Pool Lifecycle Management (bounded concurrency across 2-4 workers)
     this.supportsWorker = typeof window.Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
+    this.workers = [];
+    this.worker = null;
+    this.jobQueue = new Map();
+    this.jobCounter = 0;
+    const hwConcurrency = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
+      ? navigator.hardwareConcurrency
+      : 4;
+    this.workerPoolSize = options.workerPoolSize || Math.min(4, Math.max(2, hwConcurrency - 1));
     if (this.supportsWorker) {
-      this.worker = new Worker('js/engine/stitcherWorker.js?v=6');
-      this.jobQueue = new Map();
-      this.jobCounter = 0;
-      
-      this.worker.onmessage = (e) => {
-        const { id, status, buffer, error } = e.data;
-        const job = this.jobQueue.get(id);
-        if (job) {
-          if (status === 'success') {
-            this._publishWorkerResult(job, e.data).then(job.resolve, job.reject).finally(() => {
-              this.jobQueue.delete(id);
-            });
-          } else {
-            console.error("[MegaTileStitcher] Worker Error:", error);
-            this.jobQueue.delete(id);
-            const workerError = new Error(error || 'MegaTile worker failed');
-            workerError.code = e.data.code || 'MEGATILE_WORKER_FAILED';
-            job.reject(workerError);
-          }
-        }
-      };
-      
-      this.worker.onerror = (err) => {
-        console.error("[MegaTileStitcher] Worker unhandled error:", err);
-        // Reject all pending jobs
-        for (const [id, job] of this.jobQueue.entries()) {
-          job.reject(new Error("Worker crashed"));
-        }
-        this.jobQueue.clear();
-      };
+      for (let wIdx = 0; wIdx < this.workerPoolSize; wIdx++) {
+        const w = this._createPooledWorker(wIdx);
+        this.workers.push(w);
+      }
+      this.worker = this.workers[0] ? this.workers[0].instance : null;
     }
+  }
+
+  _createPooledWorker(workerIndex) {
+    const instance = new Worker('js/engine/stitcherWorker.js?v=6');
+    const slot = { instance, index: workerIndex, activeJobs: 0 };
+
+    instance.onmessage = (e) => {
+      const { id, status, error } = e.data;
+      const job = this.jobQueue.get(id);
+      if (job) {
+        slot.activeJobs = Math.max(0, slot.activeJobs - 1);
+        if (status === 'success') {
+          this._publishWorkerResult(job, e.data).then(job.resolve, job.reject).finally(() => {
+            this.jobQueue.delete(id);
+          });
+        } else {
+          console.error('[MegaTileStitcher] Worker Error:', error);
+          this.jobQueue.delete(id);
+          const workerError = new Error(error || 'MegaTile worker failed');
+          workerError.code = e.data.code || 'MEGATILE_WORKER_FAILED';
+          job.reject(workerError);
+        }
+      }
+    };
+
+    instance.onerror = (err) => {
+      console.error('[MegaTileStitcher] Worker unhandled error:', err);
+      for (const [id, job] of this.jobQueue.entries()) {
+        if (job.workerIndex === workerIndex) {
+          this.jobQueue.delete(id);
+          job.reject(new Error('Worker crashed'));
+        }
+      }
+      slot.activeJobs = 0;
+    };
+
+    return slot;
+  }
+
+  _selectWorkerSlot() {
+    if (!this.workers || !this.workers.length) return null;
+    let best = this.workers[0];
+    for (let i = 1; i < this.workers.length; i++) {
+      if (this.workers[i].activeJobs < best.activeJobs) {
+        best = this.workers[i];
+      }
+    }
+    return best;
   }
 
   destroy() {
     this._destroyed = true;
-    if (this.worker) {
+    if (this.workers && this.workers.length) {
+      for (const slot of this.workers) {
+        try { slot.instance.terminate(); } catch (_termErr) {}
+      }
+      this.workers = [];
+      this.worker = null;
+    } else if (this.worker) {
       this.worker.terminate();
       this.worker = null;
-      for (const job of this.jobQueue.values()) job.reject(new Error('MegaTile stitcher was disposed'));
-      this.jobQueue.clear();
     }
+    for (const job of this.jobQueue.values()) job.reject(new Error('MegaTile stitcher was disposed'));
+    this.jobQueue.clear();
   }
 
   getCoverageReport() {
@@ -132,6 +169,30 @@ class MegaTileStitcher {
       group.children, tile.x, tile.y, sourceTileSize, sourceTileSize, outputPath
     );
     return this._megaAsset(group, sourceTileSize, stitchedPath);
+  }
+
+  async _stitchGroupOrFallback(group, blockFactor, sourceTileSize, allOutputTiles) {
+    const canvasSize = blockFactor * sourceTileSize;
+    const megaFilePath = `${this.cacheDir}/mega${canvasSize}_${this.compId}_${this.cacheSignature}_${group.z}_${group.x}_${group.y}.png`;
+    try {
+      const stitchedPath = await this._stitchCanvas(
+        group.children, group.x * blockFactor, group.y * blockFactor, canvasSize, sourceTileSize, megaFilePath
+      );
+      if (stitchedPath) {
+        allOutputTiles.push(this._megaAsset(group, canvasSize, stitchedPath));
+        return;
+      }
+    } catch (error) {
+      const fatalCodes = new Set([
+        'MEGATILE_CANCELLED',
+        'MEGATILE_FINALIZE_TARGET_CONFLICT',
+        'MEGATILE_FINALIZE_SINGLE_FLIGHT_CONFLICT'
+      ]);
+      if (this._destroyed || (error && fatalCodes.has(error.code))) throw error;
+    }
+    for (const child of group.children) {
+      allOutputTiles.push(this._baseAsset(child, sourceTileSize));
+    }
   }
 
   _readFileAsync(filePath) {
@@ -210,23 +271,21 @@ class MegaTileStitcher {
       }
 
       const z3Groups = z3GroupsByZ[baseZ];
+      const concurrency = (this.supportsWorker && this.workers.length > 1) ? this.workers.length : 1;
+      const groupKeys = Object.keys(z3Groups);
+      let nextIdx = 0;
 
-      for (const key of Object.keys(z3Groups)) {
+      const processGroup = async (key) => {
+        if (this._destroyed) {
+          const cancelled = new Error('MegaTile stitcher was disposed.');
+          cancelled.code = 'MEGATILE_CANCELLED';
+          throw cancelled;
+        }
         const z3Group = z3Groups[key];
 
-        if (z3Group.children.length >= 8) {
-          // Pack into 8x8 blocks
-          const canvasSize = 8 * sourceTileSize;
-          const megaFilePath = `${this.cacheDir}/mega${canvasSize}_${this.compId}_${this.cacheSignature}_${z3Group.z}_${z3Group.x}_${z3Group.y}.png`;
-          const stitchedPath = await this._stitchCanvas(z3Group.children, z3Group.x * 8, z3Group.y * 8, canvasSize, sourceTileSize, megaFilePath);
-          if (stitchedPath) {
-            allOutputTiles.push(this._megaAsset(z3Group, canvasSize, stitchedPath));
-          } else {
-            // Fallback: if stitching failed, return original base tiles
-            for (const child of z3Group.children) {
-              allOutputTiles.push(this._baseAsset(child, sourceTileSize));
-            }
-          }
+        if (z3Group.children.length === 64) {
+          // Pack into 8x8 blocks (100% full, zero empty cells)
+          await this._stitchGroupOrFallback(z3Group, 8, sourceTileSize, allOutputTiles);
         } else {
           // Group by Z-2 (4x4 blocks -> 1024px)
           const z2Groups = {};
@@ -240,19 +299,10 @@ class MegaTileStitcher {
 
           for (const z2Key of Object.keys(z2Groups)) {
             const z2Group = z2Groups[z2Key];
-            
-            if (z2Group.children.length >= 3) {
-              // Pack into 4x4 blocks
-              const canvasSize = 4 * sourceTileSize;
-              const megaFilePath = `${this.cacheDir}/mega${canvasSize}_${this.compId}_${this.cacheSignature}_${z2Group.z}_${z2Group.x}_${z2Group.y}.png`;
-              const stitchedPath = await this._stitchCanvas(z2Group.children, z2Group.x * 4, z2Group.y * 4, canvasSize, sourceTileSize, megaFilePath);
-              if (stitchedPath) {
-                allOutputTiles.push(this._megaAsset(z2Group, canvasSize, stitchedPath));
-              } else {
-                for (const child of z2Group.children) {
-                  allOutputTiles.push(this._baseAsset(child, sourceTileSize));
-                }
-              }
+
+            if (z2Group.children.length === 16) {
+              // Pack into 4x4 blocks (100% full, zero empty cells)
+              await this._stitchGroupOrFallback(z2Group, 4, sourceTileSize, allOutputTiles);
             } else {
               // Group by Z-1 (2x2 blocks -> 512px)
               const z1Groups = {};
@@ -266,21 +316,11 @@ class MegaTileStitcher {
 
               for (const z1Key of Object.keys(z1Groups)) {
                 const z1Group = z1Groups[z1Key];
-                if (z1Group.children.length >= 2) {
-                  // Pack into 2x2 blocks
-                  const canvasSize = 2 * sourceTileSize;
-                  const megaFilePath = `${this.cacheDir}/mega${canvasSize}_${this.compId}_${this.cacheSignature}_${z1Group.z}_${z1Group.x}_${z1Group.y}.png`;
-                  const stitchedPath = await this._stitchCanvas(z1Group.children, z1Group.x * 2, z1Group.y * 2, canvasSize, sourceTileSize, megaFilePath);
-                  if (stitchedPath) {
-                    allOutputTiles.push(this._megaAsset(z1Group, canvasSize, stitchedPath));
-                  } else {
-                    for (const child of z1Group.children) {
-                      allOutputTiles.push(this._baseAsset(child, sourceTileSize));
-                    }
-                  }
+                if (z1Group.children.length === 4) {
+                  // Pack into 2x2 blocks (100% full, zero empty cells)
+                  await this._stitchGroupOrFallback(z1Group, 2, sourceTileSize, allOutputTiles);
                 } else {
-                  // A single source tile still needs an edge-extruded
-                  // derivative; raw 256px footage has no safe sampling border.
+                  // Incomplete groups are stitched as 100% solid individual tiles with 1px extruded gutter
                   for (const t of z1Group.children) {
                     try {
                       allOutputTiles.push(await this._stitchBaseTile(t, sourceTileSize));
@@ -296,9 +336,18 @@ class MegaTileStitcher {
 
         done++;
         if (onProgress) onProgress(done, totalGroups);
-      }
+      };
+
+      const runners = Array.from({ length: Math.min(concurrency, Math.max(1, groupKeys.length)) }, async () => {
+        while (nextIdx < groupKeys.length) {
+          const idx = nextIdx++;
+          await processGroup(groupKeys[idx]);
+        }
+      });
+      await Promise.all(runners);
     }
 
+    allOutputTiles.sort((a, b) => ((a.z - b.z) || (a.y - b.y) || (a.x - b.x)));
     return allOutputTiles;
   }
 
@@ -369,10 +418,12 @@ class MegaTileStitcher {
         return reject(error);
       }
 
-      // Worker Route
-      if (this.supportsWorker && this.worker) {
+      // Worker Pool Route
+      const workerSlot = this.supportsWorker ? this._selectWorkerSlot() : null;
+      if (workerSlot && workerSlot.instance) {
         const jobId = ++this.jobCounter;
-        this.jobQueue.set(jobId, { resolve, reject, spec });
+        workerSlot.activeJobs += 1;
+        this.jobQueue.set(jobId, { resolve, reject, spec, workerIndex: workerSlot.index });
         
         // Child bytes were read and SHA-256 fingerprinted before the cache
         // decision. Reuse those exact bytes for the Worker to avoid a TOCTOU
@@ -396,7 +447,7 @@ class MegaTileStitcher {
               transferables.push(arrayBuffer);
             }
             
-            this.worker.postMessage({
+            workerSlot.instance.postMessage({
               id: jobId,
               children: loadedChildren,
               originalExpectedCount: spec.originalExpectedCount,
@@ -411,6 +462,7 @@ class MegaTileStitcher {
             
           } catch (err) {
             console.error("[MegaTileStitcher] Error reading files for worker:", err);
+            workerSlot.activeJobs = Math.max(0, workerSlot.activeJobs - 1);
             this.jobQueue.delete(jobId);
             reject(err);
           }

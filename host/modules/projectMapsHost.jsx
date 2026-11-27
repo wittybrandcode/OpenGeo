@@ -5,16 +5,6 @@
 var $ = typeof $ !== 'undefined' ? $ : {};
 $._opengeo = $._opengeo || {};
 
-function opengeoIsValidObject(obj) {
-  if (!obj) return false;
-  try {
-    var test = obj.name;
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 function opengeoProjectThumbnailInfo(documentId) {
   try {
     if (!app.project || !app.project.file) return null;
@@ -380,10 +370,14 @@ function opengeoDuplicateProjectMap(compId, documentId) {
 
       // 5. Replace nested pre-comp layer source in newOuterComp
       var newControllerLayer = null;
+      var oldMapcompName = sourceMapComp ? String(sourceMapComp.name || '') : '';
       for (var oIdx = 1; oIdx <= newOuterComp.numLayers; oIdx++) {
         try {
           var oLayer = newOuterComp.layer(oIdx);
           if (oLayer && oLayer.source && oLayer.source.id === sourceMapComp.id) {
+            if (oLayer.name) {
+              oldMapcompName = String(oLayer.name);
+            }
             oLayer.replaceSource(newMapComp, false);
             oLayer.name = newMapcompName;
             oLayer.comment = opengeoOwnershipComment(newDocumentId, 'controller', null);
@@ -397,7 +391,47 @@ function opengeoDuplicateProjectMap(compId, documentId) {
       if (!newControllerLayer) {
         newControllerLayer = findLayerByComment(newOuterComp, 'opengeo:controller');
         if (newControllerLayer) {
+          if (!oldMapcompName && newControllerLayer.name) {
+            oldMapcompName = String(newControllerLayer.name);
+          }
           newControllerLayer.comment = opengeoOwnershipComment(newDocumentId, 'controller', null);
+        }
+      }
+
+      // 5b. Rebind vector feature and spatial pin expressions to duplicated controller name
+      var targetCtrlName = newControllerLayer && newControllerLayer.name ? String(newControllerLayer.name) : newMapcompName;
+      if (oldMapcompName && targetCtrlName && oldMapcompName !== targetCtrlName) {
+        var oldDouble = '"' + oldMapcompName.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+        var newDouble = '"' + targetCtrlName.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+        var oldSingle = '\'' + oldMapcompName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
+        var newSingle = '\'' + targetCtrlName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
+        var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation'];
+        for (var dIdx = 1; dIdx <= newOuterComp.numLayers; dIdx++) {
+          try {
+            var depLayer = newOuterComp.layer(dIdx);
+            var depComment = depLayer ? String(depLayer.comment || '') : '';
+            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0) {
+              var trGroup = null;
+              try { trGroup = depLayer.property('Transform'); } catch (trErr) {}
+              for (var ep = 0; ep < exprPropNames.length; ep++) {
+                var pObj = null;
+                try {
+                  var cand = trGroup ? trGroup.property(exprPropNames[ep]) : null;
+                  pObj = (cand && cand.expression && typeof cand.expression === 'string')
+                    ? cand
+                    : depLayer.property(exprPropNames[ep]);
+                } catch (pFindErr) {}
+                if (pObj && pObj.expression && typeof pObj.expression === 'string') {
+                  var updatedExpr = pObj.expression.split(oldDouble).join(newDouble).split(oldSingle).join(newSingle);
+                  if (updatedExpr !== pObj.expression) {
+                    pObj.expression = updatedExpr;
+                  }
+                }
+              }
+            }
+          } catch (depErr) {
+            /* feature/pin expression rebind fallback */
+          }
         }
       }
 
@@ -446,7 +480,8 @@ function opengeoDuplicateProjectMap(compId, documentId) {
             '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
             '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
             '  }\n' +
-            '  var poi = pointOfInterest;\n' +
+            '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
+            '  try { poi = pointOfInterest; } catch(poiErr) { /* fallback POI */ }\n' +
             '  [poi[0], poi[1] + d * Math.sin(rad), -d * Math.cos(rad)];\n' +
             '}\n';
         }

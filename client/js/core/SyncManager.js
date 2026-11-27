@@ -295,7 +295,9 @@ class SyncManager {
       frames.push({
         lat: snapshot.camera.lat,
         lon: snapshot.camera.lon,
-        zoom: snapshot.camera.zoom
+        zoom: snapshot.camera.zoom,
+        pitch: snapshot.camera.pitch || 0,
+        bearing: snapshot.camera.bearing || 0
       });
       if (frames.length < 2) {
         this.app.session.failOperation('preview', previewGeneration, 'PREVIEW_INSUFFICIENT_FRAMES');
@@ -483,7 +485,10 @@ class SyncManager {
         camera: Object.assign({}, syncResult.camera, {
           pitch: Number.isFinite(syncResult.camera && syncResult.camera.pitch)
             ? syncResult.camera.pitch
-            : ((snapshot.camera && snapshot.camera.pitch) || (this.app.mapState && this.app.mapState.pitch) || 0)
+            : ((snapshot.camera && snapshot.camera.pitch) || (this.app.mapState && this.app.mapState.pitch) || 0),
+          bearing: Number.isFinite(syncResult.camera && syncResult.camera.bearing)
+            ? syncResult.camera.bearing
+            : ((snapshot.camera && snapshot.camera.bearing) || (this.app.mapState && this.app.mapState.bearing) || 0)
         }),
         compSettings: snapshot.compSettings || (snapshot.composition ? {
           width: snapshot.composition.width,

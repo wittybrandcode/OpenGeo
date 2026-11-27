@@ -70,12 +70,34 @@ class MapRenderer {
         return;
       }
 
-      // Draw tiles (with 0.5px subpixel dilation to eliminate canvas antialiasing hairline seams)
+      // Draw tiles (with 0.5px subpixel dilation and smooth crossfade over parent fallback)
+      const now = Date.now();
+      let needsFadeTick = false;
       for (const tile of tiles) {
         const renderSize = tile.drawSize + 0.5;
         if (tile.bitmap) {
-          // Full-resolution tile available
-          this.ctx.drawImage(tile.bitmap, tile.screenX, tile.screenY, renderSize, renderSize);
+          const fade = tile.crossfadeParent;
+          const elapsed = fade ? (now - fade.arrivedAt) : 120;
+          if (fade && fade.bitmap && elapsed < 120) {
+            try {
+              this.ctx.drawImage(
+                fade.bitmap,
+                fade.cropX, fade.cropY,
+                fade.cropSize, fade.cropSize,
+                tile.screenX, tile.screenY,
+                renderSize, renderSize
+              );
+            } catch (_parentErr) {}
+            const alpha = Math.max(0.05, Math.min(1, elapsed / 120));
+            this.ctx.save();
+            this.ctx.globalAlpha = alpha;
+            this.ctx.drawImage(tile.bitmap, tile.screenX, tile.screenY, renderSize, renderSize);
+            this.ctx.restore();
+            needsFadeTick = true;
+          } else {
+            if (fade) tile.crossfadeParent = null;
+            this.ctx.drawImage(tile.bitmap, tile.screenX, tile.screenY, renderSize, renderSize);
+          }
         } else if (tile.parentBitmap && tile.parentCropSize > 0) {
           // Parent-tile scaled fallback: crop the sub-quadrant and draw scaled
           try {
@@ -103,6 +125,14 @@ class MapRenderer {
       // Draw overlays (GeoJSON, Markers)
       for (const overlay of overlays) {
         overlay.render(this.ctx);
+      }
+
+      if (needsFadeTick && !this._fadeRafPending && typeof requestAnimationFrame === 'function' && typeof globalEventBus !== 'undefined') {
+        this._fadeRafPending = true;
+        requestAnimationFrame(() => {
+          this._fadeRafPending = false;
+          globalEventBus.emit('overlay:changed');
+        });
       }
 
     } catch (e) {

@@ -60,6 +60,11 @@
       this._elements.optLabels = document.getElementById('geojson-opt-labels');
       this._elements.optFitCamera = document.getElementById('geojson-opt-fit-camera');
       this._elements.optSimplify = document.getElementById('geojson-opt-simplify');
+      this._elements.choroplethBar = document.getElementById('geojson-choropleth-bar');
+      this._elements.choroplethProp = document.getElementById('geojson-choropleth-prop');
+      this._elements.choroplethRamp = document.getElementById('geojson-choropleth-ramp');
+      this._elements.choroplethMode = document.getElementById('geojson-choropleth-mode');
+      this._elements.choroplethLegend = document.getElementById('geojson-choropleth-legend');
       this._elements.footerStatus = document.getElementById('geojson-footer-status');
 
       this._bindEvents();
@@ -95,6 +100,9 @@
       if (el.filterInput) {
         el.filterInput.addEventListener('input', (e) => this._filterFeatures(e.target.value));
       }
+      if (el.choroplethProp) el.choroplethProp.addEventListener('change', () => this._applyChoroplethRamp());
+      if (el.choroplethRamp) el.choroplethRamp.addEventListener('change', () => this._applyChoroplethRamp());
+      if (el.choroplethMode) el.choroplethMode.addEventListener('change', () => this._applyChoroplethRamp());
     }
 
     setMode(mode) {
@@ -166,6 +174,7 @@
       }
 
       this.setMode('separate');
+      this._populateChoroplethControls(rawFeatures);
       this._renderRows();
       this._updateStats();
 
@@ -395,6 +404,58 @@
         .replace(/"/g, '&quot;');
     }
 
+    _populateChoroplethControls(rawFeatures) {
+      const bar = this._elements.choroplethBar;
+      const propSel = this._elements.choroplethProp;
+      const legendEl = this._elements.choroplethLegend;
+      this._choroplethSummary = null;
+      if (!bar || !propSel) return;
+      while (propSel.firstChild) propSel.removeChild(propSel.firstChild);
+      const noneOpt = document.createElement('option');
+      noneOpt.value = '';
+      noneOpt.textContent = 'None (Custom Colors)';
+      propSel.appendChild(noneOpt);
+      const numericProps = (this.engine && typeof this.engine.detectNumericProperties === 'function')
+        ? this.engine.detectNumericProperties(rawFeatures)
+        : [];
+      if (!numericProps.length) {
+        bar.style.display = 'none';
+        if (legendEl) legendEl.textContent = '';
+        return;
+      }
+      numericProps.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.key;
+        opt.textContent = `${p.key} (${p.min}..${p.max})`;
+        propSel.appendChild(opt);
+      });
+      bar.style.display = 'flex';
+      if (legendEl) legendEl.textContent = 'Select numeric property to shade';
+    }
+
+    _applyChoroplethRamp() {
+      const propSel = this._elements.choroplethProp;
+      const rampSel = this._elements.choroplethRamp;
+      const modeSel = this._elements.choroplethMode;
+      const legendEl = this._elements.choroplethLegend;
+      const propKey = propSel ? propSel.value : '';
+      if (!propKey || !this.engine || typeof this.engine.computeChoroplethColors !== 'function') {
+        this._choroplethSummary = null;
+        if (legendEl) legendEl.textContent = '';
+        return;
+      }
+      const rawFeatures = this.features.map(f => f.rawFeature);
+      const rampId = (rampSel && rampSel.value) || 'emerald';
+      const mode = (modeSel && modeSel.value) || 'linear';
+      const result = this.engine.computeChoroplethColors(rawFeatures, propKey, rampId, mode);
+      for (let i = 0; i < this.features.length && i < result.colors.length; i++) {
+        this.features[i].fillColor = result.colors[i];
+      }
+      this._choroplethSummary = result;
+      if (legendEl) legendEl.textContent = `${result.min.toLocaleString()} -> ${result.max.toLocaleString()}`;
+      this._renderRows();
+    }
+
     async _handleImport() {
       const selected = this.features.filter(f => f.selected);
       if (selected.length === 0) return;
@@ -408,6 +469,7 @@
         fileInfo: this.fileInfo,
         selectedFeatures: selected.map(s => s.rawFeature),
         featureMetas: selected,
+        choropleth: this._choroplethSummary || null,
         createLabels,
         fitCamera,
         autoSimplify,

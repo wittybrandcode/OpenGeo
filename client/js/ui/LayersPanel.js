@@ -35,6 +35,22 @@ class LayersPanel {
     this._selectedIds = new Set();
     this._selectedMergeColor = '#10b981';
     this._paletteColors = ['#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#ef4444', '#06b6d4', '#84cc16'];
+    this._activeStyleFeatureId = null;
+
+    // Style modal elements (UPG-C1)
+    this.styleModal = typeof document !== 'undefined' ? document.getElementById('vector-style-modal') : null;
+    this.styleModalClose = typeof document !== 'undefined' ? document.getElementById('style-modal-close') : null;
+    this.styleCancelBtn = typeof document !== 'undefined' ? document.getElementById('style-modal-cancel') : null;
+    this.styleApplyBtn = typeof document !== 'undefined' ? document.getElementById('style-modal-apply') : null;
+    this.styleLayerNameEl = typeof document !== 'undefined' ? document.getElementById('style-modal-layer-name') : null;
+    this.styleFillColor = typeof document !== 'undefined' ? document.getElementById('style-fill-color') : null;
+    this.styleFillOpacity = typeof document !== 'undefined' ? document.getElementById('style-fill-opacity') : null;
+    this.styleStrokeColor = typeof document !== 'undefined' ? document.getElementById('style-stroke-color') : null;
+    this.styleStrokeWidth = typeof document !== 'undefined' ? document.getElementById('style-stroke-width') : null;
+    this.styleAltitudeZ = typeof document !== 'undefined' ? document.getElementById('style-altitude-z') : null;
+    this.styleShowLabel = typeof document !== 'undefined' ? document.getElementById('style-show-label') : null;
+    this.styleAnimateReveal = typeof document !== 'undefined' ? document.getElementById('style-animate-reveal') : null;
+    this.styleRevealDuration = typeof document !== 'undefined' ? document.getElementById('style-reveal-duration') : null;
 
     this._onToggle = () => this.toggle();
     this._onClose = () => this.close();
@@ -42,6 +58,8 @@ class LayersPanel {
     this._onOpenMerge = () => this._openMergeModal();
     this._onCloseMerge = () => this._closeMergeModal();
     this._onConfirmMerge = () => this._executeMerge();
+    this._onCloseStyle = () => this._closeStyleModal();
+    this._onApplyStyle = () => this._executeStyleUpdate();
 
     if (this.toggleButton) this.toggleButton.addEventListener('click', this._onToggle);
     if (this.headerToggleButton) this.headerToggleButton.addEventListener('click', this._onToggle);
@@ -51,6 +69,9 @@ class LayersPanel {
     if (this.mergeModalClose) this.mergeModalClose.addEventListener('click', this._onCloseMerge);
     if (this.mergeCancelBtn) this.mergeCancelBtn.addEventListener('click', this._onCloseMerge);
     if (this.mergeConfirmBtn) this.mergeConfirmBtn.addEventListener('click', this._onConfirmMerge);
+    if (this.styleModalClose) this.styleModalClose.addEventListener('click', this._onCloseStyle);
+    if (this.styleCancelBtn) this.styleCancelBtn.addEventListener('click', this._onCloseStyle);
+    if (this.styleApplyBtn) this.styleApplyBtn.addEventListener('click', this._onApplyStyle);
 
     this._unsubscribe = (app && app.featureRegistry)
       ? app.featureRegistry.onChange(items => this.render(items))
@@ -75,6 +96,9 @@ class LayersPanel {
     if (this.mergeModalClose) this.mergeModalClose.removeEventListener('click', this._onCloseMerge);
     if (this.mergeCancelBtn) this.mergeCancelBtn.removeEventListener('click', this._onCloseMerge);
     if (this.mergeConfirmBtn) this.mergeConfirmBtn.removeEventListener('click', this._onConfirmMerge);
+    if (this.styleModalClose) this.styleModalClose.removeEventListener('click', this._onCloseStyle);
+    if (this.styleCancelBtn) this.styleCancelBtn.removeEventListener('click', this._onCloseStyle);
+    if (this.styleApplyBtn) this.styleApplyBtn.removeEventListener('click', this._onApplyStyle);
     if (typeof this._unsubscribe === 'function') {
       this._unsubscribe();
       this._unsubscribe = null;
@@ -198,6 +222,13 @@ class LayersPanel {
     const focus = this._button('crosshair', 'Focus in preview');
     focus.addEventListener('click', () => this.app.featureManager.focusFeature(item.id));
 
+    // Edit Style (UPG-C1)
+    let editStyle = null;
+    if (item.type !== 'pin') {
+      editStyle = this._button('sliders-horizontal', 'Edit style, label & reveal animation');
+      editStyle.addEventListener('click', () => this._openStyleModal(item));
+    }
+
     // Send to AE if preview-only
     let send = null;
     if (!item.hostPresent && this.app.activeCompId) {
@@ -224,6 +255,7 @@ class LayersPanel {
     row.appendChild(swatch);
     row.appendChild(body);
     row.appendChild(focus);
+    if (editStyle) row.appendChild(editStyle);
     if (send) row.appendChild(send);
     row.appendChild(remove);
 
@@ -345,6 +377,82 @@ class LayersPanel {
       if (this.mergeConfirmBtn) this.mergeConfirmBtn.disabled = false;
       if (this.mergeConfirmBtnText) this.mergeConfirmBtnText.textContent = 'Merge & Draw in AE';
       if (this.featureRegistry) this.render(this.featureRegistry.list());
+    }
+  }
+
+  highlightRow(id) {
+    if (!this.listElement) return;
+    const rows = this.listElement.querySelectorAll('.feature-layer-row');
+    rows.forEach(r => {
+      if (r.dataset.featureId === id) {
+        r.style.background = 'rgba(56, 189, 248, 0.14)';
+        if (typeof r.scrollIntoView === 'function') r.scrollIntoView({ block: 'nearest' });
+      } else {
+        r.style.background = '';
+      }
+    });
+  }
+
+  _rgbArrayToHex(arr, fallback) {
+    if (!Array.isArray(arr) || arr.length < 3) return fallback;
+    const toHex = v => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, '0');
+    return `#${toHex(arr[0])}${toHex(arr[1])}${toHex(arr[2])}`;
+  }
+
+  _hexToRgbArray(hex) {
+    const clean = String(hex || '#10b981').replace('#', '').trim();
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) return [0.06, 0.72, 0.5, 1];
+    return [
+      parseInt(clean.slice(0, 2), 16) / 255,
+      parseInt(clean.slice(2, 4), 16) / 255,
+      parseInt(clean.slice(4, 6), 16) / 255,
+      1.0
+    ];
+  }
+
+  _openStyleModal(item) {
+    if (!this.styleModal || !item) return;
+    this._activeStyleFeatureId = item.id;
+    const payload = item.previewPayload || {};
+    const firstLayer = Array.isArray(payload.layers) && payload.layers[0] ? payload.layers[0] : {};
+    if (this.styleLayerNameEl) this.styleLayerNameEl.textContent = item.name || item.id;
+    if (this.styleFillColor) this.styleFillColor.value = this._rgbArrayToHex(firstLayer.fillColor || payload.fillColor, '#10b981');
+    if (this.styleStrokeColor) this.styleStrokeColor.value = this._rgbArrayToHex(firstLayer.strokeColor || payload.strokeColor, '#ffffff');
+    if (this.styleFillOpacity) this.styleFillOpacity.value = String(firstLayer.fillOpacity !== undefined ? firstLayer.fillOpacity : (payload.fillOpacity !== undefined ? payload.fillOpacity : 75));
+    if (this.styleStrokeWidth) this.styleStrokeWidth.value = String(payload.strokeWidth !== undefined ? payload.strokeWidth : 3);
+    if (this.styleAltitudeZ) this.styleAltitudeZ.value = '0';
+    if (this.styleShowLabel) this.styleShowLabel.checked = true;
+    if (this.styleAnimateReveal) this.styleAnimateReveal.checked = false;
+    this.styleModal.style.display = 'flex';
+    this.styleModal.classList.add('visible');
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.styleModal }), 0);
+  }
+
+  _closeStyleModal() {
+    if (this.styleModal) {
+      this.styleModal.style.display = 'none';
+      this.styleModal.classList.remove('visible');
+    }
+    this._activeStyleFeatureId = null;
+  }
+
+  async _executeStyleUpdate() {
+    if (!this._activeStyleFeatureId || !this.app.featureManager) return;
+    const id = this._activeStyleFeatureId;
+    const style = {
+      fillColor: this._hexToRgbArray(this.styleFillColor ? this.styleFillColor.value : '#10b981'),
+      fillOpacity: this.styleFillOpacity ? Number(this.styleFillOpacity.value) : 75,
+      strokeColor: this._hexToRgbArray(this.styleStrokeColor ? this.styleStrokeColor.value : '#ffffff'),
+      strokeWidth: this.styleStrokeWidth ? Number(this.styleStrokeWidth.value) : 3,
+      altitude: this.styleAltitudeZ ? Number(this.styleAltitudeZ.value) || 0 : 0,
+      showLabel: this.styleShowLabel ? this.styleShowLabel.checked : true,
+      animateReveal: this.styleAnimateReveal ? this.styleAnimateReveal.checked : false,
+      revealDuration: this.styleRevealDuration ? Number(this.styleRevealDuration.value) || 2 : 2
+    };
+    await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
+    this._closeStyleModal();
+    if (typeof globalEventBus !== 'undefined') {
+      globalEventBus.emit('toast:show', { message: 'Vector style updated.', type: 'success', duration: 2200 });
     }
   }
 

@@ -18,6 +18,9 @@ class OsmBoundaryService {
     this.geoDataRepository = geoDataRepository || null;
     this.MAP_SIZE = 262144;
     this.MAX_POINTS = 3500; // Safe ceiling for After Effects Shape Layers to prevent freezing
+    this.MAX_DISK_CACHE_BYTES = 8 * 1024 * 1024;
+    this.MAX_DISK_CACHE_FILES = 20;
+    this._diskCacheDir = null;
     this._memoryCache = new Map();
     this._rawGeometryCache = new Map();
   }
@@ -58,7 +61,7 @@ class OsmBoundaryService {
     return projected;
   }
 
-  extractOuterRings(geojsonGeometry) {
+  extractOuterRings(geojsonGeometry, decimate = true) {
     if (!geojsonGeometry || !geojsonGeometry.coordinates) return [];
     const type = geojsonGeometry.type;
     const rings = [];
@@ -77,7 +80,7 @@ class OsmBoundaryService {
         }
       }
     }
-    return this.decimateRings(rings);
+    return decimate ? this.decimateRings(rings) : rings;
   }
 
   decimateRings(outerRings, maxLimit) {
@@ -169,22 +172,16 @@ class OsmBoundaryService {
       const cachedRaw = this._rawGeometryCache.get(iso3);
       const res = this._buildResultFromRaw(iso3, countryName, cachedRaw.meta, cachedRaw.allRings, targetZoom);
       this._memoryCache.set(cacheKey, res);
+      this._writeDiskCache(cacheKey, res);
       return res;
     }
 
-    // Check persistent storage cache if localStorage is available
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const cachedRaw = localStorage.getItem(`opengeo_osm_country_${cacheKey}`);
-        if (cachedRaw) {
-          const parsed = JSON.parse(cachedRaw);
-          if (parsed && parsed.ok && Array.isArray(parsed.features)) {
-            this._memoryCache.set(cacheKey, parsed);
-            return parsed;
-          }
-        }
-      }
-    } catch (_storageErr) {}
+    // Check persistent bounded disk cache if Node fs is available
+    const diskCached = this._readDiskCache(cacheKey);
+    if (diskCached) {
+      this._memoryCache.set(cacheKey, diskCached);
+      return diskCached;
+    }
 
     // Query GeoBoundaries gbOpen High-Resolution OSM-Derived Boundaries
     const apiUrl = `https://www.geoboundaries.org/api/current/gbOpen/${encodeURIComponent(iso3)}/ADM0/`;
@@ -251,21 +248,21 @@ class OsmBoundaryService {
         return { ok: false, message: `Failed to load boundary geometry for ${iso3}.`, fallbackRequired: true };
       }
 
-      // Extract geometry from FeatureCollection or Feature or Geometry
+      // Extract full un-decimated outer rings so _rawGeometryCache retains detail for zoom-ins
       const allRings = [];
       if (geojsonData.type === 'FeatureCollection' && Array.isArray(geojsonData.features)) {
         for (let fi = 0; fi < geojsonData.features.length; fi++) {
           const feat = geojsonData.features[fi];
           if (feat && feat.geometry) {
-            const rings = this.extractOuterRings(feat.geometry);
+            const rings = this.extractOuterRings(feat.geometry, false);
             for (let ri = 0; ri < rings.length; ri++) allRings.push(rings[ri]);
           }
         }
       } else if (geojsonData.type === 'Feature' && geojsonData.geometry) {
-        const rings = this.extractOuterRings(geojsonData.geometry);
+        const rings = this.extractOuterRings(geojsonData.geometry, false);
         for (let ri = 0; ri < rings.length; ri++) allRings.push(rings[ri]);
       } else if (geojsonData.type === 'Polygon' || geojsonData.type === 'MultiPolygon') {
-        const rings = this.extractOuterRings(geojsonData);
+        const rings = this.extractOuterRings(geojsonData, false);
         for (let ri = 0; ri < rings.length; ri++) allRings.push(rings[ri]);
       }
 
@@ -281,12 +278,8 @@ class OsmBoundaryService {
       // Store in memory cache
       this._memoryCache.set(cacheKey, result);
 
-      // Store in persistent cache (capped size)
-      try {
-        if (typeof localStorage !== 'undefined' && JSON.stringify(result).length < 2 * 1024 * 1024) {
-          localStorage.setItem(`opengeo_osm_country_${cacheKey}`, JSON.stringify(result));
-        }
-      } catch (_saveErr) {}
+      // Store in bounded managed disk cache
+      this._writeDiskCache(cacheKey, result);
 
       return result;
 
@@ -363,19 +356,118 @@ class OsmBoundaryService {
     return JSON.parse(text);
   }
 
+  _getNodeModules() {
+    if (typeof require !== 'function') return null;
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const os = require('os');
+      if (!fs || !path || !os) return null;
+      return { fs, path, os };
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  _sanitizeCacheKey(cacheKey) {
+    return String(cacheKey || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
+  }
+
+  _getDiskCacheDir(node) {
+    if (!node) return null;
+    let dir = this._diskCacheDir;
+    if (!dir) {
+      const env = typeof process !== 'undefined' && process && process.env ? process.env : {};
+      const baseDir = env.APPDATA || env.LOCALAPPDATA || env.XDG_CONFIG_HOME || (typeof node.os.homedir === 'function' ? node.os.homedir() : node.os.tmpdir()) || node.os.tmpdir();
+      dir = node.path.join(baseDir, 'OpenGeo', 'osm-cache');
+      this._diskCacheDir = dir;
+    }
+    try {
+      if (!node.fs.existsSync(dir)) {
+        node.fs.mkdirSync(dir, { recursive: true });
+      }
+      return dir;
+    } catch (_dirErr) {
+      return null;
+    }
+  }
+
+  _readDiskCache(cacheKey) {
+    const node = this._getNodeModules();
+    const dir = this._getDiskCacheDir(node);
+    if (!node || !dir) return null;
+    const filePath = node.path.join(dir, `${this._sanitizeCacheKey(cacheKey)}.json`);
+    try {
+      if (!node.fs.existsSync(filePath)) return null;
+      const raw = node.fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ok && Array.isArray(parsed.features)) {
+        try {
+          const now = new Date();
+          node.fs.utimesSync(filePath, now, now);
+        } catch (_utimeErr) {}
+        return parsed;
+      }
+    } catch (_readErr) {}
+    return null;
+  }
+
+  _writeDiskCache(cacheKey, result) {
+    const node = this._getNodeModules();
+    const dir = this._getDiskCacheDir(node);
+    if (!node || !dir) return;
+    try {
+      const serialized = JSON.stringify(result);
+      if (Buffer.byteLength(serialized, 'utf8') >= 2 * 1024 * 1024) return;
+      const filePath = node.path.join(dir, `${this._sanitizeCacheKey(cacheKey)}.json`);
+      node.fs.writeFileSync(filePath, serialized, 'utf8');
+      this._enforceDiskCacheBudget(node, dir);
+    } catch (_writeErr) {}
+  }
+
+  _enforceDiskCacheBudget(node, dir) {
+    try {
+      const entries = node.fs.readdirSync(dir)
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => {
+          const fullPath = node.path.join(dir, name);
+          const stat = node.fs.statSync(fullPath);
+          return {
+            fullPath,
+            size: stat.size || 0,
+            mtimeMs: typeof stat.mtimeMs === 'number' ? stat.mtimeMs : (stat.mtime ? stat.mtime.getTime() : 0)
+          };
+        })
+        .sort((a, b) => a.mtimeMs - b.mtimeMs);
+
+      let totalBytes = entries.reduce((sum, item) => sum + item.size, 0);
+      while (entries.length > this.MAX_DISK_CACHE_FILES || totalBytes > this.MAX_DISK_CACHE_BYTES) {
+        const oldest = entries.shift();
+        if (!oldest) break;
+        try { node.fs.unlinkSync(oldest.fullPath); } catch (_unlinkErr) {}
+        totalBytes -= oldest.size;
+      }
+    } catch (_budgetErr) {}
+  }
+
+  _clearDiskCache() {
+    const node = this._getNodeModules();
+    const dir = this._getDiskCacheDir(node);
+    if (!node || !dir) return;
+    try {
+      const entries = node.fs.readdirSync(dir);
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i].endsWith('.json')) {
+          try { node.fs.unlinkSync(node.path.join(dir, entries[i])); } catch (_unlinkErr) {}
+        }
+      }
+    } catch (_clearErr) {}
+  }
+
   clearCache() {
     this._memoryCache.clear();
     this._rawGeometryCache.clear();
-    try {
-      if (typeof localStorage !== 'undefined') {
-        const keysToRemove = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && k.startsWith('opengeo_osm_country_')) keysToRemove.push(k);
-        }
-        keysToRemove.forEach(k => localStorage.removeItem(k));
-      }
-    } catch (_e) {}
+    this._clearDiskCache();
   }
 }
 

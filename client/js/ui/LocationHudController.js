@@ -88,13 +88,47 @@ class LocationHudController {
       });
     }
 
-    // Compass click resets to standard center/north
+    // Compass click resets bearing to North (0 deg); horizontal drag scrubs bearing (0-360 deg)
     if (this.compassEl) {
-      this.compassEl.addEventListener('click', () => {
-        if (this.app.viewport) {
-          this.app.viewport.setCenter(this.app.viewport.centerLat, this.app.viewport.centerLng);
+      let compassDragging = false;
+      let compassMoved = false;
+      let startX = 0;
+      let startBearing = 0;
+
+      const onCompassMove = (e) => {
+        if (!compassDragging || !this.app.viewport || typeof this.app.viewport.setBearing !== 'function') return;
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) > 2) compassMoved = true;
+        const nextBearing = startBearing + dx * 0.8;
+        this.app.viewport.setBearing(nextBearing);
+        this.updateBearing(this.app.viewport.bearing);
+      };
+
+      const onCompassUp = () => {
+        if (!compassDragging) return;
+        compassDragging = false;
+        this.compassEl.classList.remove('active');
+        window.removeEventListener('pointermove', onCompassMove);
+        window.removeEventListener('pointerup', onCompassUp);
+        if (!compassMoved && this.app.viewport) {
+          if (typeof this.app.viewport.setBearing === 'function') {
+            this.app.viewport.setBearing(0);
+          }
+          this.updateBearing(0);
           this.update();
         }
+      };
+
+      this.compassEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        compassDragging = true;
+        compassMoved = false;
+        startX = e.clientX;
+        startBearing = (this.app.viewport && this.app.viewport.bearing) || 0;
+        this.compassEl.classList.add('active');
+        window.addEventListener('pointermove', onCompassMove);
+        window.addEventListener('pointerup', onCompassUp);
       });
     }
 
@@ -141,33 +175,54 @@ class LocationHudController {
     const lng = this.app.viewport.centerLng;
     const zoom = this.app.viewport.zoom;
     const pitch = this.app.viewport.pitch || 0;
+    const bearing = this.app.viewport.bearing || 0;
 
     this.updateScaleBar(lat, zoom);
     this.updateLocationIdentity(lat, lng, zoom);
     this.updateFramingBadge();
     this.updateEstimate();
-    this.updatePitch(pitch);
+    this.updatePitch(pitch, bearing);
+    this.updateBearing(bearing);
   }
 
   /**
-   * Updates 3D pitch numeric readout, applies Frustum-compensated edge-to-edge
-   * perspective tilt centered on the canvas, eliminating top clipping and side cutoffs.
+   * Updates 3D pitch & bearing readouts and applies edge-to-edge perspective + Z rotation.
    */
-  updatePitch(pitch) {
+  updateBearing(bearing) {
+    const raw = Number(bearing !== undefined ? bearing : ((this.app.viewport && this.app.viewport.bearing) || 0)) || 0;
+    const b = ((raw % 360) + 360) % 360;
+    if (this.compassEl) {
+      const needle = this.compassEl.querySelector('.compass-needle');
+      if (needle) needle.style.transform = `rotate(${-b}deg)`;
+      const label = this.compassEl.querySelector('.compass-label');
+      if (label) {
+        const rounded = Math.round(b) % 360;
+        label.textContent = rounded === 0 ? 'N' : `${rounded}°`;
+      }
+    }
+    this.updatePitch(this.app.viewport ? this.app.viewport.pitch : 0, b);
+  }
+
+  updatePitch(pitch, bearingOverride) {
     if (this.pitchValueEl) {
       const rounded = Math.round(pitch || 0);
       this.pitchValueEl.textContent = `${rounded}°`;
     }
     const canvas = document.getElementById('map-canvas');
     const p = Math.max(0, Math.min(45, pitch || 0));
+    const rawB = bearingOverride !== undefined
+      ? bearingOverride
+      : ((this.app.viewport && this.app.viewport.bearing) || (this.app.mapState && this.app.mapState.bearing) || 0);
+    const b = ((Number(rawB) || 0) % 360 + 360) % 360;
     if (canvas) {
       const mapContainer = canvas.parentElement;
-      if (p > 0) {
-        // Frustum matching: maintain strict 1:1 geographic scale at canvas center
-        // to match After Effects 3D Camera point of interest without artificial zoom
+      if (p > 0 || Math.abs(b) > 0.05) {
+        // Frustum matching: maintain 1:1 center scale with optional overscanScale
         const overscanScale = 1.0;
         canvas.style.transformOrigin = 'center center';
-        canvas.style.transform = `translate(-50%, -50%) rotateX(${p}deg)`;
+        canvas.style.transform = overscanScale !== 1.0
+          ? `translate(-50%, -50%) scale(${overscanScale}) rotateX(${p}deg) rotateZ(${-b}deg)`
+          : `translate(-50%, -50%) rotateX(${p}deg) rotateZ(${-b}deg)`;
         if (mapContainer && this.app.mapState && this.app.mapState.compWidth > 0 && this.app.mapState.frameWidth > 0) {
           const compW = this.app.mapState.compWidth;
           const compH = this.app.mapState.compHeight || 1080;
@@ -296,16 +351,39 @@ class LocationHudController {
   }
 
   async _fetchReverseGeocode(lat, lng, zoom, cacheKey) {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('opengeo_reverse_geocode') === 'false') {
+        return;
+      }
+    } catch (_prefErr) {}
+
+    const now = Date.now();
+    if (this._geocodeBackoffUntil && now < this._geocodeBackoffUntil) return;
+    if (this._lastGeocodeAt && (now - this._lastGeocodeAt) < 1200) return;
+
     if (this._activeAbortController) {
       this._activeAbortController.abort();
     }
     this._activeAbortController = new AbortController();
     const signal = this._activeAbortController.signal;
+    const timeoutId = setTimeout(() => {
+      if (this._activeAbortController) this._activeAbortController.abort();
+    }, 5000);
 
     try {
       const queryZoom = Math.min(18, Math.max(3, Math.round(zoom)));
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}&zoom=${queryZoom}&addressdetails=1`;
-      const res = await fetch(url, { signal, headers: { 'Accept': 'application/json' } });
+      const netCheck = typeof NetworkPolicy !== 'undefined'
+        ? NetworkPolicy.validateHttpsUrl(url)
+        : { ok: /^https:\/\//i.test(url), url };
+      if (!netCheck.ok) return;
+
+      this._lastGeocodeAt = now;
+      const res = await fetch(netCheck.url, { signal, headers: { 'Accept': 'application/json' } });
+      if (res.status === 429) {
+        this._geocodeBackoffUntil = Date.now() + 30000;
+        return;
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (!data) return;
@@ -339,6 +417,7 @@ class LocationHudController {
     } catch (e) {
       // Graceful ignore aborts or network limits
     } finally {
+      clearTimeout(timeoutId);
       this._activeAbortController = null;
     }
   }

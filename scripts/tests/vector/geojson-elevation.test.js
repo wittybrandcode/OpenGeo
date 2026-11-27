@@ -387,6 +387,88 @@ runTest('Unified Bloc with singleShape dissolves shared border into exactly one 
   assert.strictEqual(payload.layers[0].features.length, 1);
   // With singleShape: true, exactly one ring (Path 1) is created, retaining the dissolved mainland
   assert.strictEqual(payload.layers[0].features[0].rings.length, 1, 'Must have exactly 1 shape ring in AE');
+
+  // With preserveIslands: true, islands remain inside the unified layer
+  const islandPayload = manager._buildGeoJSONPayload(validation, 'merged-islands.geojson', {
+    importConfig: Object.assign({}, importConfig, { preserveIslands: true })
+  });
+  assert(islandPayload.layers[0].features[0].rings.length > 1, 'preserveIslands retains detached islands inside unified bloc');
+});
+
+// 13. FeatureManager hole grouping, label antimeridian alignment, GeoJSON id=0, and dispose cleanup
+runTest('FeatureManager groups inner holes into outer Polygon instead of turning holes solid', () => {
+  const FeatureRegistry = require(path.resolve(__dirname, '../../../client/js/core/FeatureRegistry.js'));
+  const FeatureManager = require(path.resolve(__dirname, '../../../client/js/core/FeatureManager.js'));
+  const manager = new FeatureManager({ session: {}, jobManager: null }, new FeatureRegistry());
+
+  const outer = [
+    GeoJSONEngine.latLngToWorldPoint(30, 0),
+    GeoJSONEngine.latLngToWorldPoint(30, 4),
+    GeoJSONEngine.latLngToWorldPoint(34, 4),
+    GeoJSONEngine.latLngToWorldPoint(34, 0)
+  ];
+  outer.push(outer[0]);
+  const hole = [
+    GeoJSONEngine.latLngToWorldPoint(31, 1),
+    GeoJSONEngine.latLngToWorldPoint(31, 3),
+    GeoJSONEngine.latLngToWorldPoint(33, 3),
+    GeoJSONEngine.latLngToWorldPoint(33, 1)
+  ];
+  hole.push(hole[0]);
+
+  const geoFeats = manager.payloadToGeoJSONFeatures({
+    displayName: 'With Lake',
+    layers: [{ features: [{ name: 'Country', rings: [outer, hole] }] }]
+  });
+  assert.strictEqual(geoFeats.length, 1, 'Single Polygon feature preserved with hole');
+  assert.strictEqual(geoFeats[0].geometry.type, 'Polygon');
+  assert.strictEqual(geoFeats[0].geometry.coordinates.length, 2, 'Outer + inner hole rings grouped together');
+});
+
+runTest('VectorMapManager aligns GeoJSON labels across antimeridian and unsubscribes continent draw on dispose()', () => {
+  const prevBus = global.globalEventBus;
+  const unsubs = [];
+  global.globalEventBus = {
+    on: (ev) => {
+      let active = true;
+      const fn = () => { active = false; unsubs.push(ev); };
+      return fn;
+    }
+  };
+  try {
+    const manager = new VectorMapManager({ mapState: { longitude: 179 } });
+    const ptWestHemisphere = { lon: -179, lat: 10 };
+    const lbl = manager._buildGeoJSONLabel('Fiji', ptWestHemisphere);
+    assert(lbl && lbl.point[0] > 260000, `Label shifted near camera across +180° seam (got x=${lbl && lbl.point[0]})`);
+    manager.dispose();
+    assert(unsubs.includes('search:drawContinentOutline'), 'dispose() must unsubscribe search:drawContinentOutline');
+  } finally {
+    global.globalEventBus = prevBus;
+  }
+});
+
+runTest('GeoJSONEngine preserves numeric id=0 and filters degenerate MultiPolygon sub-polygons', () => {
+  const metaZero = GeoJSONEngine.resolveFeatureMetadata({
+    id: 0,
+    type: 'Feature',
+    properties: { name: 'Origin' },
+    geometry: { type: 'Point', coordinates: [0, 0] }
+  }, 0);
+  assert.strictEqual(metaZero.id, 0, 'Feature id=0 must be preserved instead of replaced');
+
+  const multi = {
+    type: 'Feature',
+    properties: { name: 'Mixed Multi' },
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: [
+        [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+        [[[5, 5], [5.00001, 5], [5, 5.00001], [5, 5]]]
+      ]
+    }
+  };
+  const cleaned = GeoJSONEngine.mergeFeaturesAsUnifiedBloc([multi], { snapPrecision: 1e-3 });
+  assert(cleaned && cleaned.geometry && cleaned.geometry.type === 'Polygon', 'Degenerate tiny MultiPolygon part filtered safely');
 });
 
 console.log('====================================');

@@ -6,16 +6,6 @@
 var $ = typeof $ !== 'undefined' ? $ : {};
 $._opengeo = $._opengeo || {};
 
-function opengeoIsValidObject(obj) {
-  if (!obj) return false;
-  try {
-    var test = obj.name;
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
 function opengeoSanitizeIdentity(value) {
   return String(value || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
@@ -107,14 +97,18 @@ function opengeoCommitPreviewRevision(mapComp, folders, documentId, revision, re
       stageLayer.comment = opengeoOwnershipComment(documentId, 'preview', revision, stageExtra);
       if (stageLayer.source) stageLayer.source.comment = opengeoOwnershipComment(documentId, 'preview', revision, stageExtra);
       stageLayer.enabled = true;
-      if (replaceFinal !== true && typeof stageLayer.moveToEnd === 'function') {
+      promoted++;
+    }
+    if (replaceFinal !== true) {
+      for (var sIdx = 0; sIdx < stagingLayers.length; sIdx++) {
         try {
-          stageLayer.moveToEnd();
+          if (typeof stagingLayers[sIdx].moveToEnd === 'function') {
+            stagingLayers[sIdx].moveToEnd();
+          }
         } catch (ignoreMove) {
           /* moveToEnd layer order fallback */
         }
       }
-      promoted++;
     }
     if (typeof findLayerByName === 'function') {
       var existingBed = findLayerByName(mapComp, 'OpenGeo Map Bed');
@@ -305,7 +299,8 @@ function opengeoPrepareCompositionRevision(jsonData) {
         );
         footageItem.comment = opengeoOwnershipComment(documentId, 'final-staging', operationId, tileOwnershipExtra);
         tileLayer.comment = opengeoOwnershipComment(documentId, 'final-staging', operationId, tileOwnershipExtra);
-        tileLayer.property('Anchor Point').setValue([tileGeometry.gutterPixels, tileGeometry.gutterPixels, 0]);
+        var anchorVal = (tileGeometry.anchorOffset !== undefined) ? tileGeometry.anchorOffset : tileGeometry.gutterPixels;
+        tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0]);
         tileLayer.parent = mapPivot;
         tileLayer.property('Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
         // Edge extrusion is baked into the source asset; do not scale tile
@@ -579,10 +574,10 @@ function opengeoCommitCompositionRevision(args) {
             assetOwnership.revision === operationId;
           var isOldOwned = assetOwnership.document === documentId && !isCurrent;
           var isLegacyOwned = asset.comment === 'opengeo:document:' + documentId;
-          if (isOldOwned || isLegacyOwned) asset.remove();
+          if ((isOldOwned || isLegacyOwned) && (typeof opengeoIsAssetSharedOutsideComp !== 'function' || !opengeoIsAssetSharedOutsideComp(asset, resolved.mapComp))) asset.remove();
         } catch (assetCleanupError) { result.warnings.push('OLD_ASSET_CLEANUP_FAILED'); }
       }
-      opengeoRemoveDocumentAssets(folders.previewTiles, 'opengeo:document:' + documentId);
+      opengeoRemoveDocumentAssets(folders.previewTiles, 'opengeo:document:' + documentId, resolved.mapComp);
 
       try { resolved.containingComp.openInViewer(); } catch (viewerError) { result.warnings.push('VIEWER_OPEN_WARNING'); }
       result.ok = true;

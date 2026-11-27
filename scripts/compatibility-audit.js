@@ -33,6 +33,39 @@ function walk(directory, predicate) {
   return files;
 }
 
+function findDuplicateHostFunctions(hostFileSources) {
+  const declarations = new Map();
+  const duplicates = [];
+  const fnPattern = /(?:^|\n)\s*function\s+([A-Za-z_$][\w$]*)\s*\(/g;
+  for (const { file, source } of hostFileSources) {
+    const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    let match;
+    while ((match = fnPattern.exec(stripped)) !== null) {
+      const fnName = match[1];
+      if (!declarations.has(fnName)) declarations.set(fnName, []);
+      declarations.get(fnName).push(file);
+    }
+  }
+  for (const [fnName, owners] of declarations.entries()) {
+    if (owners.length > 1) {
+      duplicates.push(`${fnName} (${owners.join(', ')})`);
+    }
+  }
+  return duplicates;
+}
+
+function findEs3AntiPatterns(hostCode) {
+  const issues = [];
+  const codeNoStrings = hostCode
+    .replace(/'(?:\\.|[^'\\])*'/g, "''")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+  if (/\bObject\.keys\s*\(/.test(codeNoStrings)) issues.push('Object.keys() is ES5, not ES3');
+  if (/\.(?:forEach|map|filter|some|every|reduce)\s*\(/.test(codeNoStrings)) issues.push('ES5 Array iteration method in host JSX');
+  if (/\.\s*(?:trim|startsWith|endsWith|includes)\s*\(/.test(codeNoStrings)) issues.push('ES5/ES6 String helper in host JSX');
+  if (/,\s*[}\]]/.test(codeNoStrings)) issues.push('Trailing comma in object/array literal breaks ES3');
+  return issues;
+}
+
 function sourceInventory(projectRoot = root) {
   const clientRoot = path.join(projectRoot, 'client');
   const jsFiles = walk(clientRoot, file => file.endsWith('.js'));
@@ -46,8 +79,14 @@ function sourceInventory(projectRoot = root) {
     read('client/js/tiles/TileTransport.js'),
     read('client/js/ui/SearchPanel.js')
   ].join('\n');
-  const hostSource = hostFiles.map(file => fs.readFileSync(file, 'utf8')).join('\n');
+  const hostFileSources = hostFiles.map(file => ({
+    file: path.relative(projectRoot, file).replace(/\\/g, '/'),
+    source: fs.readFileSync(file, 'utf8')
+  }));
+  const hostSource = hostFileSources.map(item => item.source).join('\n');
   const hostCode = hostSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const duplicateHostFunctions = findDuplicateHostFunctions(hostFileSources);
+  const extendScriptEs3AntiPatterns = findEs3AntiPatterns(hostCode);
   return {
     javascriptFiles: jsFiles.length,
     extendScriptFiles: hostFiles.length,
@@ -64,7 +103,9 @@ function sourceInventory(projectRoot = root) {
         /Main Thread Fallback/.test(stitcher),
       xhrTransport: /XMLHttpRequest/.test(networkFiles)
     },
-    extendScriptLegacySyntax: !/(^|[^.$\w])(let|const|class)\s|=>|`/.test(hostCode)
+    extendScriptLegacySyntax: !/(^|[^.$\w])(let|const|class)\s|=>|`/.test(hostCode),
+    duplicateHostFunctions,
+    extendScriptEs3AntiPatterns
   };
 }
 
@@ -90,6 +131,12 @@ function auditCompatibility(options = {}) {
     if (!available) failures.push(`Required compatibility fallback is missing: ${feature}.`);
   }
   if (!inventory.extendScriptLegacySyntax) failures.push('Host JSX contains syntax outside the legacy ExtendScript baseline.');
+  if (inventory.duplicateHostFunctions && inventory.duplicateHostFunctions.length) {
+    failures.push(`Duplicate global ExtendScript functions detected: ${inventory.duplicateHostFunctions.join('; ')}.`);
+  }
+  if (inventory.extendScriptEs3AntiPatterns && inventory.extendScriptEs3AntiPatterns.length) {
+    failures.push(`ExtendScript ES3 compatibility issue(s): ${inventory.extendScriptEs3AntiPatterns.join('; ')}.`);
+  }
   const allowedNodeBuiltins = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process']);
   const unexpectedBuiltins = inventory.nodeBuiltins.filter(moduleName => !allowedNodeBuiltins.has(moduleName));
   if (unexpectedBuiltins.length) failures.push(`Unexpected client Node modules: ${unexpectedBuiltins.join(', ')}.`);
@@ -136,4 +183,11 @@ if (require.main === module) {
   }
 }
 
-module.exports = { auditCompatibility, parseManifest, sourceInventory, writeReport };
+module.exports = {
+  auditCompatibility,
+  findDuplicateHostFunctions,
+  findEs3AntiPatterns,
+  parseManifest,
+  sourceInventory,
+  writeReport
+};

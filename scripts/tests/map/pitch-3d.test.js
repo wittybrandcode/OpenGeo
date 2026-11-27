@@ -154,12 +154,12 @@ assert(compositionRigCode.includes("pitchCtrl.name = 'Pitch'") || compositionRig
 assert(compositionRigCode.includes('pitchProperty'), 'compositionRig synchronizes pitch property safely without overwriting keyframes');
 
 const metadataSyncCode = fs.readFileSync(path.join(projectRoot, 'host/modules/metadataSync.jsx'), 'utf8');
-assert(metadataSyncCode.includes('"pitch":'), 'metadataSync returns pitch in camera state JSON');
+assert(metadataSyncCode.includes('"pitch":') || metadataSyncCode.includes('pitch: pitch'), 'metadataSync returns pitch in camera state JSON');
 assert(metadataSyncCode.includes('opengeoUpdateCamera'), 'metadataSync updates pitch in opengeoUpdateCamera');
 
 const trajectoryScannerCode = fs.readFileSync(path.join(projectRoot, 'host/modules/trajectoryScanner.jsx'), 'utf8');
-assert(trajectoryScannerCode.includes('"pitch":'), 'trajectoryScanner samples pitch in timeline trajectory');
-assert(trajectoryScannerCode.includes('opengeoAddKeyframe(compId, lat, lon, zoom, pitch)'), 'trajectoryScanner supports pitch in opengeoAddKeyframe');
+assert(trajectoryScannerCode.includes('"pitch":') || trajectoryScannerCode.includes('pitch: pitch'), 'trajectoryScanner samples pitch in timeline trajectory');
+assert(trajectoryScannerCode.includes('opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing)'), 'trajectoryScanner supports pitch and bearing in opengeoAddKeyframe');
 
 const compBuilderCode = fs.readFileSync(path.join(projectRoot, 'host/modules/compBuilder.jsx'), 'utf8');
 assert(compBuilderCode.includes('mapPivot.threeDLayer = true;'), 'compBuilder sets mapPivot.threeDLayer = true for 3D coordinate space');
@@ -186,6 +186,40 @@ assert(spatialPinCode.includes('options.autoOrient !== false'), 'spatialPinHost 
 assert(spatialPinCode.includes('-(alt !== 0 ? alt : 2)'), 'spatialPinHost offsets pin to Z = -2 to eliminate Z-fighting on 3D ground plane');
 
 assert(metadataSyncCode.includes('opengeo:feature:'), 'metadataSync auto-upgrades existing vector features in open comps to 3D');
+
+// ----------------------------------------------------
+// 6. Release 1.2 (UPG-B1 & UPG-B2): Bearing 3D Orbit & Keyframe Easing Studio
+// ----------------------------------------------------
+console.log('\n--- 6. Release 1.2 Bearing & Keyframe Easing Studio Tests ---');
+assert(mapState.getBearing() === 0, 'Initial MapState bearing is 0 degrees');
+mapState.setBearing(405);
+assert(mapState.getBearing() === 45, 'setBearing(405) wraps cleanly to 45 degrees');
+mapState.setBearing(-30);
+assert(mapState.getBearing() === 330, 'setBearing(-30) wraps cleanly to 330 degrees');
+
+const FrustumMath = loadBrowserClass('client/js/core/geometry/FrustumMath.js', 'FrustumMath');
+const rotZero = FrustumMath.calculateRotatedCoverageBounds(400, 300, 0, 0);
+const rot45 = FrustumMath.calculateRotatedCoverageBounds(400, 300, 0, 45);
+assert(rotZero.halfWidth === 400 && rotZero.halfHeight === 300, 'calculateRotatedCoverageBounds preserves extents at 0 bearing');
+assert(rot45.halfWidth > 400 && rot45.halfHeight > 300, 'calculateRotatedCoverageBounds expands AABB extents under bearing rotation');
+
+const rotatedPlan = CoveragePlanner.planViewport({
+  centerLat: 24.7136,
+  centerLng: 46.6753,
+  zoom: 10,
+  pitch: 30,
+  bearing: 45,
+  width: 800,
+  height: 600,
+  tileSize: 256
+});
+assert(rotatedPlan.length >= tiltedPlan.length, `Rotated tilted plan (${rotatedPlan.length}) covers corners across 45deg bearing`);
+
+assert(compositionRigCode.includes('opengeoEnsureCameraOrbitNull') && compositionRigCode.includes("bearingCtrl.name = 'Bearing'"), 'compositionRig wires Bearing effect and Camera Orbit Null rig');
+assert(hudControllerCode.includes('rotateZ') && hudControllerCode.includes('updateBearing'), 'LocationHudController applies rotateZ transforms and bearing readout');
+assert(bridgeDispatcherCode.includes("'trajectory.syncEasing'"), 'bridgeDispatcher exposes trajectory.syncEasing endpoint');
+assert(trajectoryScannerCode.includes("type === 'CINEMATIC'"), 'trajectoryScanner supports CINEMATIC 75% keyframe easing preset');
+assert(html.includes('id="keyframe-easing-preset"') && html.includes('id="keyframe-easing-apply-btn"'), 'index.html exposes Keyframe Easing Studio selector and Apply button');
 
 console.log('====================================');
 console.log(`3D Pitch Tests: Passed: ${passed} | Failed: ${failed}`);

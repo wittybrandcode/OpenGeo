@@ -16,9 +16,9 @@
   <a href="https://github.com/wittybrandcode/OpenGeo/releases"><img src="https://img.shields.io/badge/version-1.0.3-39b54a?style=for-the-badge" alt="Version 1.0.3"></a>
   <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="License MIT">
   <img src="https://img.shields.io/badge/cost-100%25%20Free%20Forever-brightgreen?style=for-the-badge" alt="100% Free">
-  <img src="https://img.shields.io/badge/After%20Effects-2022--2025%2B-9999ff?style=for-the-badge" alt="After Effects 2022-2025+">
+  <img src="https://img.shields.io/badge/After%20Effects-2022--2026%2B-9999ff?style=for-the-badge" alt="After Effects 2022-2026+">
   <img src="https://img.shields.io/badge/CEP-10%2B%20%7C%2011%2B%20%7C%2012%2B-orange?style=for-the-badge" alt="Adobe CEP">
-  <img src="https://img.shields.io/badge/tests-162%2F162%20passed%20(100%25)-success?style=for-the-badge" alt="Tests">
+  <img src="https://img.shields.io/badge/QA%20Suites-20%2F20%20passed%20(100%25)-success?style=for-the-badge" alt="QA Suites">
 </p>
 
 ---
@@ -144,7 +144,7 @@ OpenGeo is built with an enterprise-grade dual-runtime architecture:
 
 ## 🔒 System Requirements
 
-* **Host Application:** Adobe After Effects 2022, 2023, 2024, or 2025+
+* **Host Application:** Adobe After Effects 2022–2026+ (`18.4–26.99`)
 * **Operating System:** Windows 10/11 (64-bit) or macOS 12+ (Apple Silicon & Intel)
 * **Internet Connection:** Required for live satellite and street tile fetching (cached tiles work offline)
 * **Renderer Support:** Compatible with Classic 3D and Advanced 3D render engines

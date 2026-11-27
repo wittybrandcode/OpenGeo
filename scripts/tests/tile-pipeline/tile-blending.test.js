@@ -232,8 +232,8 @@ runTest('TB.7: FinalizeController packages zoomTransitions into host payload', (
 runTest('TB.8: trajectoryScanner serializes time property in frame samples', () => {
   const scannerCode = fs.readFileSync(sourcePath('host/modules/trajectoryScanner.jsx'), 'utf8');
 
-  assert(scannerCode.includes('"time":\' + sampleTime'), 'trajectoryScanner must include sampleTime');
-  assert(scannerCode.includes('"time":\' + end'), 'trajectoryScanner must include end time on trailing sample');
+  assert(scannerCode.includes('"time":\' + sampleTime') || scannerCode.includes('time: sampleTime'), 'trajectoryScanner must include sampleTime');
+  assert(scannerCode.includes('"time":\' + end') || scannerCode.includes('time: end'), 'trajectoryScanner must include end time on trailing sample');
 });
 
 // ----------------------------------------------------------------------------
@@ -257,12 +257,20 @@ runTest('TB.10: ExtendScript modules preserve exact content scale and offset onl
   const helpersCode = fs.readFileSync(sourcePath('host/modules/helpers.jsx'), 'utf8');
   assert(helpersCode.includes('function opengeoResolveTileGeometry'), 'helpers.jsx must centralize content/gutter geometry');
   assert(helpersCode.includes('contentPixels + (requestedGutter * 2) <= sourcePixels'), 'gutter must fit within the source footage');
-  assert(transactionCode.includes("tileLayer.property('Anchor Point').setValue([tileGeometry.gutterPixels, tileGeometry.gutterPixels, 0])"), 'compositionTransaction.jsx must offset the anchor by the baked gutter');
-  assert(tilesCode.includes("tileLayer.property('Anchor Point').setValue([tileGeometry.gutterPixels, tileGeometry.gutterPixels, 0])"), 'compositionTiles.jsx must offset the anchor by the baked gutter');
+  assert(transactionCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTransaction.jsx must apply tileGeometry.anchorOffset');
+  assert(tilesCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTiles.jsx must apply tileGeometry.anchorOffset');
   assert(transactionCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTransaction.jsx must use exact content scale');
   assert(tilesCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTiles.jsx must use exact content scale');
   assert(!transactionCode.includes('paddedScale'), 'compositionTransaction.jsx must not geometrically stretch tiles');
   assert(!tilesCode.includes('paddedScale'), 'compositionTiles.jsx must not geometrically stretch tiles');
+
+  const helpersSandbox = { parseInt, Number, Math };
+  vm.runInNewContext(helpersCode + '\nthis.__resolveGeom = opengeoResolveTileGeometry;', helpersSandbox, { filename: sourcePath('host/modules/helpers.jsx') });
+  const extrudedGeom = helpersSandbox.__resolveGeom({ contentPixelSize: 256, gutterPixels: 1 }, { width: 258 }, 1024);
+  assert.strictEqual(extrudedGeom.anchorOffset, 1, 'Extruded MegaTiles must anchor at gutterPixels=1');
+  assert.strictEqual(extrudedGeom.exactScale, 400, 'Extruded MegaTiles must keep strict 1:1 cartographic scale');
+  const fallbackGeom = helpersSandbox.__resolveGeom({ contentPixelSize: 256, gutterPixels: 0 }, { width: 256 }, 1024);
+  assert.strictEqual(fallbackGeom.anchorOffset, -0.25, '0-gutter fallback tiles must center the 0.5-texel overlap via anchorOffset=-0.25');
 });
 
 // ----------------------------------------------------------------------------
@@ -289,13 +297,151 @@ runTest('TB.11: MegaTile artifact contract preserves content size and adds a one
   assert(workerCode.includes('new OffscreenCanvas(size + (edge * 2), size + (edge * 2))'), 'Worker output must include the gutter dimensions');
 });
 
+// ----------------------------------------------------------------------------
+// TB.12: Preview commit preserves zoom stack order above OpenGeo Map Bed
+// ----------------------------------------------------------------------------
+runTest('TB.12: opengeoCommitPreviewRevision preserves stack order when moving preview layers below final', () => {
+  const transactionCode = fs.readFileSync(sourcePath('host/modules/compositionTransaction.jsx'), 'utf8');
+  const helpersCode = fs.readFileSync(sourcePath('host/modules/helpers.jsx'), 'utf8');
+  const sandbox = { String, parseInt, JSON, Array, Error, Number, Math };
+  vm.runInNewContext(
+    helpersCode + '\n' + transactionCode + '\nthis.__commitPreview = opengeoCommitPreviewRevision;',
+    sandbox,
+    { filename: sourcePath('host/modules/compositionTransaction.jsx') }
+  );
 
-console.log('====================================');
-console.log(`Results: ${passed} Passed | ${failed} Failed`);
-console.log('====================================');
+  const layers = [];
+  const makeLayer = (name, comment, enabled) => {
+    const layer = {
+      name,
+      comment,
+      enabled,
+      source: { comment },
+      moveToEnd() {
+        const idx = layers.indexOf(layer);
+        if (idx >= 0) {
+          layers.splice(idx, 1);
+          layers.push(layer);
+        }
+      },
+      remove() {
+        const idx = layers.indexOf(layer);
+        if (idx >= 0) layers.splice(idx, 1);
+      }
+    };
+    return layer;
+  };
+  const finalLayer = makeLayer('final_0', 'opengeo:v2;document=doc;role=final-active;revision=f1;placement=p0', true);
+  const hiZoomStage = makeLayer('preview_hi', 'opengeo:v2;document=doc;role=preview-staging;revision=r2;placement=hi;tileZoom=8', false);
+  const loZoomStage = makeLayer('preview_lo', 'opengeo:v2;document=doc;role=preview-staging;revision=r2;placement=lo;tileZoom=6', false);
+  const bedLayer = makeLayer('OpenGeo Map Bed', 'opengeo:v2;document=doc;role=map-bed;revision=f1', true);
+  layers.push(hiZoomStage, loZoomStage, finalLayer, bedLayer);
 
-if (failed > 0) {
-  process.exit(1);
-} else {
-  console.log('ALL TILE BLENDING TESTS PASSED!');
-}
+  const comp = {
+    get numLayers() { return layers.length; },
+    layer(i) { return layers[i - 1]; }
+  };
+
+  const promoted = sandbox.__commitPreview(comp, {}, 'doc', 'r2', false, 2);
+  assert.strictEqual(promoted, 2, 'Both preview layers must be promoted');
+  assert.deepStrictEqual(
+    layers.map(l => l.name),
+    ['final_0', 'preview_hi', 'preview_lo', 'OpenGeo Map Bed'],
+    'Final layer stays on top, preview high-zoom stays above preview low-zoom, and Map Bed remains at the bottom'
+  );
+});
+
+// ----------------------------------------------------------------------------
+// TB.13: Static-zoom pan still receives continuous z-2 base pyramid coverage
+// ----------------------------------------------------------------------------
+runTest('TB.13: TilePlanner includes z-2 base coverage for constant-zoom pans when includeBaseCoverage=true', () => {
+  const sandbox = {};
+  loadBrowserClass('client/js/map/MercatorProjection.js', 'MercatorProjection', sandbox);
+  loadBrowserClass('client/js/tiles/TileAddress.js', 'TileAddress', sandbox);
+  loadBrowserClass('client/js/tiles/PlacementExpander.js', 'PlacementExpander', sandbox);
+  loadBrowserClass('client/js/tiles/CoveragePlanner.js', 'CoveragePlanner', sandbox);
+  const TilePlanner = loadBrowserClass('client/js/engine/TilePlanner.js', 'TilePlanner', sandbox);
+
+  const planner = new TilePlanner({
+    _buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
+  });
+
+  const plan = planner.createPlan([
+    { lat: 36.75, lon: 3.05, zoom: 8.0, time: 0.0 },
+    { lat: 36.85, lon: 3.15, zoom: 8.0, time: 0.5 }
+  ], {
+    qualityOffset: 0,
+    sourceTileSize: 256,
+    maxSourceZoom: 19,
+    sourceKey: 'esri',
+    fetchWidth: 1920,
+    fetchHeight: 1080,
+    gutterTiles: 1,
+    includeBaseCoverage: true,
+    blendDuration: 0.25
+  });
+
+  const zooms = new Set(plan.placements.map(p => p.z));
+  assert(zooms.has(8), 'Plan must include active zoom 8 tiles');
+  assert(zooms.has(6), 'Plan must include z-2 (zoom 6) base coverage tiles even when zoom is constant');
+});
+
+// ----------------------------------------------------------------------------
+// TB.14: MegaTileStitcher falls back cleanly when a block stitch rejects
+// ----------------------------------------------------------------------------
+(async () => {
+  try {
+    const sandbox = {
+      MegaTileArtifactStore,
+      Buffer,
+      require
+    };
+    const MegaTileStitcher = loadBrowserClass('client/js/engine/MegaTileStitcher.js', 'MegaTileStitcher', sandbox);
+    const stitcher = new MegaTileStitcher('C:/tmp/cache', 'comp1', 'sig1');
+
+    const group = {
+      z: 3, x: 0, y: 0,
+      children: [
+        { z: 4, x: 0, y: 0, placementKey: 'p/4/0/0', filePath: 'a.png' },
+        { z: 4, x: 1, y: 0, placementKey: 'p/4/1/0', filePath: 'b.png' },
+        { z: 4, x: 0, y: 1, placementKey: 'p/4/0/1', filePath: 'c.png' },
+        { z: 4, x: 1, y: 1, placementKey: 'p/4/1/1', filePath: 'd.png' }
+      ]
+    };
+    stitcher._stitchCanvas = () => Promise.reject(new Error('Simulated canvas failure'));
+    const output = [];
+    await stitcher._stitchGroupOrFallback(group, 2, 256, output);
+    assert.strictEqual(output.length, 4, 'Non-fatal block stitch failure must fall back to 4 base tile assets');
+    assert(output.every(item => item.gutterPixels === 0 && item.contentPixelSize === 256), 'Fallback assets must retain gutterPixels=0');
+
+    stitcher._stitchCanvas = () => {
+      const err = new Error('Cancelled');
+      err.code = 'MEGATILE_CANCELLED';
+      return Promise.reject(err);
+    };
+    let threwFatal = false;
+    try {
+      await stitcher._stitchGroupOrFallback(group, 2, 256, []);
+    } catch (err) {
+      threwFatal = err && err.code === 'MEGATILE_CANCELLED';
+    }
+    assert(threwFatal, 'Fatal cancellation error must rethrow');
+
+    console.log('  ✅ [PASS] TB.14: MegaTileStitcher _stitchGroupOrFallback recovers non-fatal stitch rejections and preserves fatal cancellations');
+    passed++;
+  } catch (err) {
+    console.error('  ❌ [FAIL] TB.14: MegaTileStitcher _stitchGroupOrFallback recovers non-fatal stitch rejections and preserves fatal cancellations');
+    console.error(`     Error: ${err.message}`);
+    failed++;
+  }
+
+  console.log('====================================');
+  console.log(`Results: ${passed} Passed | ${failed} Failed`);
+  console.log('====================================');
+
+  if (failed > 0) {
+    process.exit(1);
+  } else {
+    console.log('ALL TILE BLENDING TESTS PASSED!');
+  }
+})();

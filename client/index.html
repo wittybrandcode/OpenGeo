@@ -151,8 +151,8 @@
           <span class="pitch-value-display" id="pitch-value-display">0°</span>
         </div>
 
-        <!-- North Compass Indicator -->
-        <div class="map-compass" id="map-compass" title="North orientation (Click to reset)">
+        <!-- North Compass & 3D Bearing Controller -->
+        <div class="map-compass" id="map-compass" title="Compass / 3D Bearing (Drag horizontally to rotate, click to reset North)">
           <div class="compass-needle"></div>
           <span class="compass-label">N</span>
         </div>
@@ -243,6 +243,19 @@
           <i data-lucide="circle"></i>
           <span id="keyframe-record-label">Record</span>
         </button>
+        <div class="easing-studio-group" id="easing-studio-group" style="display:inline-flex;align-items:center;gap:2px;">
+          <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset" style="height:26px;font-size:10px;padding:0 4px;background:var(--bg-elevated,#1b1f27);color:var(--text-primary,#e2e8f0);border:1px solid var(--border-color,rgba(255,255,255,0.12));border-radius:4px;">
+            <option value="CINEMATIC">Cinematic 75%</option>
+            <option value="EASY_EASE">Easy Ease</option>
+            <option value="EASE_IN">Ease In</option>
+            <option value="EASE_OUT">Ease Out</option>
+            <option value="LINEAR">Linear</option>
+          </select>
+          <button class="bottom-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+            <i data-lucide="spline"></i>
+            <span>Ease</span>
+          </button>
+        </div>
         <button class="bottom-btn" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
           <i data-lucide="map-pin"></i>
           <span>Add Pin</span>
@@ -258,6 +271,10 @@
           <span>GeoJSON</span>
         </button>
         <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
+        <button class="bottom-btn" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+          <i data-lucide="navigation"></i>
+          <span>Arc</span>
+        </button>
         <button class="bottom-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
           <i data-lucide="list-tree"></i>
           <span>Layers</span>
@@ -572,6 +589,18 @@
             </span>
           </label>
         </div>
+
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <label class="field-label" style="margin-bottom: 6px; display: block;">Local Disk Cache</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span id="disk-cache-usage" style="font-size: 11px; color: var(--text-dim);">Calculating cache size...</span>
+            <button type="button" class="bottom-btn" id="clear-tile-cache-btn" title="Delete cached map tiles and boundary files" aria-label="Clear cached map tiles and boundary files" style="padding: 4px 10px; font-size: 11px;">Clear Tile Cache</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+            <span style="font-size: 10px; color: var(--text-dim);">Tile cache limit (MB):</span>
+            <input type="number" class="field-input" id="disk-cache-limit-mb" min="64" max="8192" step="64" value="512" style="width: 78px; padding: 3px 6px; font-size: 11px;">
+          </div>
+        </div>
         
         <div style="display: flex; gap: 8px; margin-top: 15px; justify-content: flex-end;">
           <button class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
@@ -657,6 +686,14 @@
             <input type="checkbox" id="pin-opt-orient">
             <span class="pin-toggle-slider"></span>
           </label>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+          <div>
+            <label class="settings-label" for="pin-altitude-input" style="margin: 0;">Altitude (Z Elevation)</label>
+            <small style="display: block; font-size: 10px; color: var(--text-dim); margin-top: 2px;">3D height above map surface in AE units</small>
+          </div>
+          <input type="number" class="search-input" id="pin-altitude-input" value="0" min="-5000" max="5000" step="10" style="width: 82px; padding: 4px 6px; text-align: right;">
         </div>
 
         <div class="settings-group" style="margin-bottom: 12px;">
@@ -745,6 +782,23 @@
 
         <!-- Features Table / List -->
         <div class="geojson-features-section">
+          <div id="geojson-choropleth-bar" style="display:none; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; padding:6px 8px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22); border-radius:4px; font-size:11px;">
+            <strong style="color:#6ee7b7;">Choropleth:</strong>
+            <select id="geojson-choropleth-prop" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
+              <option value="">None (Custom Colors)</option>
+            </select>
+            <select id="geojson-choropleth-ramp" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
+              <option value="emerald">Emerald</option>
+              <option value="heat">Heat</option>
+              <option value="ocean">Ocean</option>
+              <option value="viridis">Viridis</option>
+            </select>
+            <select id="geojson-choropleth-mode" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
+              <option value="linear">Linear</option>
+              <option value="quantile">Quantile</option>
+            </select>
+            <span id="geojson-choropleth-legend" style="margin-left:auto; color:var(--text-dim); font-size:10px;"></span>
+          </div>
           <div class="geojson-features-toolbar">
             <input type="text" class="geojson-filter-input" id="geojson-filter-input" placeholder="Search features...">
             <div class="geojson-bulk-actions">
@@ -796,6 +850,143 @@
             <i data-lucide="check"></i>
             <span id="geojson-import-btn-label">Import to After Effects</span>
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Live Vector Style Inspector (UPG-C1) -->
+  <div class="geojson-modal-overlay" id="vector-style-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
+    <div class="geojson-modal-panel" style="width: 370px;">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge"><i data-lucide="sliders-horizontal"></i></div>
+          <div class="geojson-modal-heading">
+            <h3 id="style-modal-title">Vector Style Inspector</h3>
+            <span id="style-modal-layer-name">Layer Styling</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="style-modal-close" title="Close style inspector" aria-label="Close style inspector">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="geojson-modal-body" style="padding: 14px 16px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-fill-color" style="display:block;font-size:11px;margin-bottom:4px;">Fill Color</label>
+            <input type="color" id="style-fill-color" value="#10b981" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-fill-opacity" style="display:block;font-size:11px;margin-bottom:4px;">Fill Opacity (%)</label>
+            <input type="number" id="style-fill-opacity" min="0" max="100" value="75" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-stroke-color" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Color</label>
+            <input type="color" id="style-stroke-color" value="#ffffff" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-stroke-width" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Width (px)</label>
+            <input type="number" id="style-stroke-width" min="0" max="24" step="0.5" value="3" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-altitude-z" style="display:block;font-size:11px;margin-bottom:4px;">Altitude (Z Offset)</label>
+            <input type="number" id="style-altitude-z" min="-5000" max="5000" step="10" value="0" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+          <div style="display:flex;align-items:flex-end;padding-bottom:6px;">
+            <label class="geojson-checkbox-label"><input type="checkbox" id="style-show-label" checked><span>Show 3D Label</span></label>
+          </div>
+        </div>
+        <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label class="geojson-checkbox-label"><input type="checkbox" id="style-animate-reveal"><span>Animate Trim Reveal</span></label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-size:10px;color:var(--text-dim);">Duration (s):</span>
+            <input type="number" id="style-reveal-duration" min="0.2" max="30" step="0.5" value="2" style="width:58px;padding:3px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+        </div>
+      </div>
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Updates AE Effect Controls &amp; Preview</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="style-modal-cancel" title="Cancel style changes" aria-label="Cancel style changes">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="style-modal-apply" title="Apply style updates to preview and After Effects" aria-label="Apply style updates to preview and After Effects">Apply Style</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Great-Circle Route Arc Builder (UPG-C2) -->
+  <div class="geojson-modal-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
+    <div class="geojson-modal-panel" style="width: 390px;">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge"><i data-lucide="navigation"></i></div>
+          <div class="geojson-modal-heading">
+            <h3 id="route-modal-title">Great-Circle Route Arc</h3>
+            <span>SLERP geodesic flight path with Trim Paths &amp; 3D Arch</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="route-modal-close" title="Close route dialog" aria-label="Close route dialog">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="geojson-modal-body" style="padding: 14px 16px;">
+        <div style="margin-bottom: 10px;">
+          <label class="geojson-field-label" for="route-name-input" style="display:block;font-size:11px;margin-bottom:4px;">Route Name</label>
+          <input type="text" id="route-name-input" value="Flight Route" maxlength="80" style="width:100%;box-sizing:border-box;padding:6px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:8px;">
+          <div>
+            <label class="geojson-field-label" for="route-start-lat" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lat</label>
+            <input type="number" id="route-start-lat" step="0.0001" value="48.8566" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-start-lng" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lng</label>
+            <input type="number" id="route-start-lng" step="0.0001" value="2.3522" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <button type="button" class="geojson-tiny-btn" id="route-use-center-start" title="Fill origin from current map center">Center</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px;">
+          <div>
+            <label class="geojson-field-label" for="route-end-lat" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lat</label>
+            <input type="number" id="route-end-lat" step="0.0001" value="40.7128" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-end-lng" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lng</label>
+            <input type="number" id="route-end-lng" step="0.0001" value="-74.0060" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <button type="button" class="geojson-tiny-btn" id="route-use-center-end" title="Fill destination from current map center">Center</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div>
+            <label class="geojson-field-label" for="route-color-input" style="display:block;font-size:10px;margin-bottom:3px;">Color</label>
+            <input type="color" id="route-color-input" value="#f59e0b" style="width:100%;height:26px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-width-input" style="display:block;font-size:10px;margin-bottom:3px;">Width</label>
+            <input type="number" id="route-width-input" min="1" max="24" value="4" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-arch-input" style="display:block;font-size:10px;margin-bottom:3px;">3D Arch Z</label>
+            <input type="number" id="route-arch-input" min="0" max="2000" step="20" value="150" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-reveal-input" style="display:block;font-size:10px;margin-bottom:3px;">Reveal (s)</label>
+            <input type="number" id="route-reveal-input" min="0.2" max="30" step="0.5" value="2.5" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+        </div>
+        <label class="geojson-checkbox-label"><input type="checkbox" id="route-tracker-check" checked><span>Attach 3D Path Tracker Null along Trim End %</span></label>
+      </div>
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Shortest geodesic arc across world map</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="route-modal-cancel" title="Cancel route arc creation" aria-label="Cancel route arc creation">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="route-modal-create" title="Draw Great-Circle route arc on map and in After Effects" aria-label="Draw Great-Circle route arc on map and in After Effects">Draw Route Arc</button>
         </div>
       </div>
     </div>
@@ -895,6 +1086,7 @@
   <script src="js/core/geometry/FrustumMath.js?v=1"></script>
   <script src="js/core/geometry/TileMath.js?v=1"></script>
   <script src="js/core/geometry/PolylineMath.js?v=1"></script>
+  <script src="js/core/geometry/GeoRouteMath.js?v=1"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
   <script src="js/tiles/PlacementExpander.js?v=2"></script>

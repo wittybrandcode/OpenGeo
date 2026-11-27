@@ -2,20 +2,18 @@
  * OpenGeo ZXP Packaging Script
  *
  * Usage:
- *   node scripts/zxp.js [--sign]
+ *   node scripts/zxp.js [--sign --cert <path.p12> --pass <password>] [--allow-missing]
  *
  * Prerequisites:
  *   - ZXPSignCmd installed (https://github.com/Adobe-Photoshop/SignCmd)
- *   - Certificate file (.p12) for signing
- *     (or use --selfSigned to generate a self-signed cert)
- *
- * The build folder is already structured as a CEP extension.
- * This script compresses it into a .zxp file for distribution.
+ *   - Certificate file (.p12) for signing (or auto-generated self-signed temp cert)
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { execSync } = require('child_process');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const STAGE_DIR = path.join(ROOT, 'release', 'stage');
@@ -29,20 +27,16 @@ function log(msg) {
 }
 
 function findZXPSignCmd() {
-  try {
-    execSync(`"${ZXPSignCmd}" -help`, { stdio: 'ignore' });
-    return true;
-  } catch (e) {
+  for (const candidate of [ZXPSignCmd, 'ZXPSignCmd']) {
     try {
-      execSync('ZXPSignCmd -help', { stdio: 'ignore' });
-      return true;
-    } catch (e2) {
-      return false;
-    }
+      execFileSync(candidate, ['-help'], { stdio: 'ignore' });
+      return candidate;
+    } catch (_err) {}
   }
+  return null;
 }
 
-function buildZXP(sign, certPath, certPass) {
+function buildZXP(cmdBin, sign, certPath, certPass) {
   log('Packaging ZXP from: ' + STAGE_DIR);
 
   if (!fs.existsSync(STAGE_DIR)) {
@@ -55,54 +49,53 @@ function buildZXP(sign, certPath, certPass) {
     log('Removed existing ' + PACKAGE_NAME);
   }
 
+  let tempCertDir = null;
   try {
-    const args = [
-      `-selfSigned`,
-      `"${PACKAGE_DEST}"`,
-      `"${STAGE_DIR}"`,
-      PACKAGE_NAME
-    ];
+    let activeCertPath = certPath;
+    let activeCertPass = certPass;
 
-    if (sign && certPath && certPass) {
-      const cmd = `"${ZXPSignCmd}" -sign "${STAGE_DIR}" "${PACKAGE_DEST}" "${certPath}" "${certPass}" -expiresDays 3650`;
-      log('Running: ' + cmd);
-      execSync(cmd, { stdio: 'inherit' });
-    } else {
-      const cmd = `"${ZXPSignCmd}" -selfSigned "${PACKAGE_DEST}" "${STAGE_DIR}" "${PACKAGE_NAME}"`;
-      log('Running (self-signed): ' + cmd);
-      execSync(cmd, { stdio: 'inherit' });
+    if (!sign || !activeCertPath || !activeCertPass) {
+      tempCertDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-zxp-'));
+      activeCertPath = path.join(tempCertDir, 'selfsigned.p12');
+      activeCertPass = crypto.randomBytes(16).toString('hex');
+      log('Generating temporary self-signed certificate...');
+      execFileSync(cmdBin, [
+        '-selfSignedCert', 'US', 'CA', 'OpenGeo', 'OpenGeo', activeCertPass, activeCertPath
+      ], { stdio: 'inherit' });
     }
+
+    log('Signing ZXP package...');
+    execFileSync(cmdBin, [
+      '-sign', STAGE_DIR, PACKAGE_DEST, activeCertPath, activeCertPass, '-expiresDays', '3650'
+    ], { stdio: 'inherit' });
 
     log('ZXP package created: ' + PACKAGE_DEST);
     log('Size: ' + (fs.statSync(PACKAGE_DEST).size / 1024).toFixed(1) + ' KB');
   } catch (e) {
-    log('ERROR: Failed to create ZXP package.');
+    log('ERROR: Failed to create ZXP package: ' + (e && e.message ? e.message : e));
     log('Make sure ZXPSignCmd is installed and in PATH.');
-    log('');
-    log('  Download: https://github.com/Adobe-Photoshop/SignCmd/releases');
-    log('');
-    log('Or use the release/stage/ directory directly as an unpacked extension.');
     process.exit(1);
+  } finally {
+    if (tempCertDir) {
+      try { fs.rmSync(tempCertDir, { recursive: true, force: true }); } catch (_e) {}
+    }
   }
 }
 
 // CLI
 const args = process.argv.slice(2);
 const shouldSign = args.includes('--sign');
+const allowMissing = args.includes('--allow-missing');
 const certIndex = args.indexOf('--cert');
 const certPath = certIndex >= 0 ? args[certIndex + 1] : null;
 const passIndex = args.indexOf('--pass');
 const certPass = passIndex >= 0 ? args[passIndex + 1] : null;
 
-if (!findZXPSignCmd()) {
-  log('ZXPSignCmd not found. Install it or use release/stage/ as unpacked extension.');
-  log('');
-  log('To install as unpacked extension:');
-  log('  Copy release/stage/ to:');
-  log('    C:\\Program Files (x86)\\Common Files\\Adobe\\CEP\\extensions\\OpenGeo');
-  log('  OR');
-  log('    %APPDATA%\\Adobe\\CEP\\extensions\\OpenGeo');
-  process.exit(0);
+const cmdBin = findZXPSignCmd();
+if (!cmdBin) {
+  log('ERROR: ZXPSignCmd not found in PATH or ZXPSignCmd env.');
+  log('To install as unpacked extension, copy release/stage/ to your Adobe CEP extensions directory.');
+  process.exit(allowMissing ? 0 : 1);
 }
 
-buildZXP(shouldSign, certPath, certPass);
+buildZXP(cmdBin, shouldSign, certPath, certPass);

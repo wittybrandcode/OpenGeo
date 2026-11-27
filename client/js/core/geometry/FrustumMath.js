@@ -53,12 +53,37 @@ class FrustumMath {
    * @param {number} pitch
    * @returns {{gutterX: number, gutterY: number, horizonGutter: number}}
    */
-  static calculatePitchOverscan(pitch) {
+  static calculatePitchOverscan(pitch, bearing = 0) {
     const is3D = (Number(pitch) || 0) > 0;
+    const hasBearing = Math.abs(this.normalizeBearing(bearing)) > 0.1;
     return {
-      gutterX: is3D ? 3 : 1,
-      gutterY: is3D ? 3 : 1,
+      gutterX: (is3D || hasBearing) ? 3 : 1,
+      gutterY: (is3D || hasBearing) ? 3 : 1,
       horizonGutter: is3D ? 3 : 0
+    };
+  }
+
+  /**
+   * Computes axis-aligned half-extents for a rotated and tilted camera frustum.
+   * When bearing is zero, returns original half-extents unchanged.
+   * @param {number} halfWidth
+   * @param {number} halfHeight
+   * @param {number} pitch
+   * @param {number} bearing
+   * @returns {{halfWidth: number, halfHeight: number}}
+   */
+  static calculateRotatedCoverageBounds(halfWidth, halfHeight, pitch = 0, bearing = 0) {
+    const radB = this.degToRad(this.normalizeBearing(bearing));
+    const cosB = Math.abs(Math.cos(radB));
+    const sinB = Math.abs(Math.sin(radB));
+    const baseW = Number(halfWidth) || 0;
+    const baseH = Number(halfHeight) || 0;
+    if (sinB < 1e-6) {
+      return { halfWidth: baseW, halfHeight: baseH };
+    }
+    return {
+      halfWidth: baseW * cosB + baseH * sinB,
+      halfHeight: baseW * sinB + baseH * cosB
     };
   }
 

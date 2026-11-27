@@ -60,6 +60,10 @@ class MapSession {
     if (Number.isFinite(camera.pitch)) {
       this.mapState.setPitch(camera.pitch);
     }
+    if (Number.isFinite(camera.bearing)) {
+      if (typeof this.mapState.setBearing === 'function') this.mapState.setBearing(camera.bearing);
+      else this.mapState.bearing = (((camera.bearing % 360) + 360) % 360);
+    }
     this._notify({ type: 'camera', origin: options.origin || 'system' });
   }
 
@@ -68,7 +72,8 @@ class MapSession {
       lat: viewport.centerLat,
       lng: viewport.centerLng,
       compZoom: viewport.mapState.compZoom,
-      pitch: viewport.pitch
+      pitch: viewport.pitch,
+      bearing: viewport.bearing
     }, { origin });
   }
 
@@ -154,6 +159,10 @@ class MapSession {
         if (Number.isFinite(camera.pitch)) {
           this.mapState.setPitch(camera.pitch);
         }
+        if (Number.isFinite(camera.bearing)) {
+          if (typeof this.mapState.setBearing === 'function') this.mapState.setBearing(camera.bearing);
+          else this.mapState.bearing = (((camera.bearing % 360) + 360) % 360);
+        }
       }
       if (documentState.isFinalized !== undefined) {
         if (typeof documentState.isFinalized !== 'boolean') throw new Error('Finalization state is invalid.');
@@ -227,6 +236,7 @@ class MapSession {
         compZoom: this.mapState.compZoom,
         uiZoom: this.mapState.getUIZoom(),
         pitch: this.mapState.getPitch(),
+        bearing: typeof this.mapState.getBearing === 'function' ? this.mapState.getBearing() : (this.mapState.bearing || 0),
         tileSize: this.mapState.tileSize
       },
       layout: {

@@ -94,7 +94,8 @@ class OperationSnapshot {
         lat: mapState.latitude,
         lon: mapState.longitude,
         zoom: mapState.compZoom,
-        pitch: mapState.pitch || 0
+        pitch: mapState.pitch || 0,
+        bearing: mapState.bearing || 0
       },
       composition: {
         width: (app.session.composition && app.session.composition.width) || mapState.compWidth || 1920,

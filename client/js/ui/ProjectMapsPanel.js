@@ -17,6 +17,7 @@ class ProjectMapsPanel {
     this._revision = 0;
     this._previousFocus = null;
     this._unsubscribeThumbnail = null;
+    this._autoPlayTimers = new Set();
     this._onOpen = () => this.open();
     this._onClose = () => this.close();
     this._onRefresh = () => this.refresh();
@@ -48,6 +49,7 @@ class ProjectMapsPanel {
   }
 
   destroy() {
+    this._clearAutoPlayTimers();
     if (this.openButton) this.openButton.removeEventListener('click', this._onOpen);
     if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);
     if (this.refreshButton) this.refreshButton.removeEventListener('click', this._onRefresh);
@@ -68,6 +70,7 @@ class ProjectMapsPanel {
   }
 
   close() {
+    this._clearAutoPlayTimers();
     if (!this.modal) return;
     this._revision++;
     this.modal.classList.remove('visible');
@@ -240,16 +243,21 @@ class ProjectMapsPanel {
         };
 
         const startAutoPlay = () => {
-          if (autoPlayTimer) clearInterval(autoPlayTimer);
+          if (autoPlayTimer) {
+            clearInterval(autoPlayTimer);
+            this._autoPlayTimers.delete(autoPlayTimer);
+          }
           autoPlayTimer = setInterval(() => {
             currentFrame = (currentFrame + 1) % frameCount;
             setFrame(currentFrame);
           }, 110);
+          this._autoPlayTimers.add(autoPlayTimer);
         };
 
         const stopAutoPlay = () => {
           if (autoPlayTimer) {
             clearInterval(autoPlayTimer);
+            this._autoPlayTimers.delete(autoPlayTimer);
             autoPlayTimer = null;
           }
         };
@@ -589,12 +597,20 @@ class ProjectMapsPanel {
     if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
   }
 
+  _clearAutoPlayTimers() {
+    if (!this._autoPlayTimers || !this._autoPlayTimers.size) return;
+    this._autoPlayTimers.forEach(timerId => clearInterval(timerId));
+    this._autoPlayTimers.clear();
+  }
+
   _clearList() {
+    this._clearAutoPlayTimers();
     if (!this.listElement) return;
     while (this.listElement.firstChild) this.listElement.removeChild(this.listElement.firstChild);
   }
 
   dispose() {
+    this._clearAutoPlayTimers();
     this._revision++;
     if (this.openButton) this.openButton.removeEventListener('click', this._onOpen);
     if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);

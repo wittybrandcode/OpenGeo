@@ -34,7 +34,7 @@ var opengeoBridgeHandlers = {
   'project.prepareOpenGeoMapThumbnail': { kind: 'json', run: function(args) { return opengeoPrepareProjectMapThumbnail(args.compId, args.documentId); } },
   'project.duplicateMap': { kind: 'json', run: function(args) { return opengeoDuplicateProjectMap(args.compId, args.documentId); } },
   'camera.getActive': { kind: 'json', run: function(args) { return opengeoGetActiveState(); } },
-  'camera.update': { kind: 'json', run: function(args) { return opengeoUpdateCamera(args.compId, args.lat, args.lng, args.zoom, args.recordKeyframe === true, args.revision, args.pitch); } },
+  'camera.update': { kind: 'json', run: function(args) { return opengeoUpdateCamera(args.compId, args.lat, args.lng, args.zoom, args.recordKeyframe === true, args.revision, args.pitch, args.bearing); } },
   'metadata.get': { kind: 'json', run: function(args) { return opengeoGetCompMetadata(args.compId); } },
   'metadata.set': { kind: 'empty', run: function(args) { return opengeoSetCompMetadata(args.compId, args.data); } },
   'composition.build': { kind: 'json', run: function(args) { return opengeoBuildComposition(args.payloadFile ? opengeoReadPayloadFile(args.payloadFile) : args.payload); } },
@@ -43,13 +43,15 @@ var opengeoBridgeHandlers = {
   'composition.rollback': { kind: 'json', run: function(args) { return opengeoRollbackCompositionRevision(args); } },
   'composition.getRevision': { kind: 'json', run: function(args) { return opengeoGetCompositionRevision(args); } },
   'trajectory.scan': { kind: 'json', run: function(args) { return opengeoGetTimelineTrajectory(args.compId, args.sampleStep); } },
+  'trajectory.syncEasing': { kind: 'json', run: function(args) { return opengeoSynchronizeKeyframeEasing(args.compId, args.easingType, args.customInfluence); } },
   'vector.import': { kind: 'json', run: function(args) { return opengeoImportVectorMapFromFile(args.compId, args.filePath, args.layerName, args.featureSignature); } },
   'feature.list': { kind: 'json', run: function(args) { return opengeoFeatureList(args.compId); } },
   'feature.normalizeControls': { kind: 'json', run: function(args) { return opengeoNormalizeVectorFeatureControls(args.compId); } },
   'feature.visibility': { kind: 'json', run: function(args) { return opengeoFeatureSetVisibility(args.compId, args.featureId, args.visible === true); } },
+  'feature.updateStyle': { kind: 'json', run: function(args) { return opengeoFeatureUpdateStyle(args.compId, args.featureId, args.style); } },
   'feature.delete': { kind: 'json', run: function(args) { return opengeoFeatureDelete(args.compId, args.featureId); } },
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
-  'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch); } },
+  'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
   'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } }
 };
 

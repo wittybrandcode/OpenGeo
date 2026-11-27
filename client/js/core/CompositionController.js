@@ -46,7 +46,13 @@ class CompositionController {
         }
         if (typeof this.app.viewport.setPitch === 'function' && restored.camera.pitch !== undefined) {
           this.app.viewport.setPitch(restored.camera.pitch);
-          if (this.app.locationHudController) this.app.locationHudController.updatePitch(restored.camera.pitch);
+          if (this.app.locationHudController) this.app.locationHudController.updatePitch(restored.camera.pitch, restored.camera.bearing);
+        }
+        if (typeof this.app.viewport.setBearing === 'function' && restored.camera.bearing !== undefined) {
+          this.app.viewport.setBearing(restored.camera.bearing);
+          if (this.app.locationHudController && typeof this.app.locationHudController.updateBearing === 'function') {
+            this.app.locationHudController.updateBearing(restored.camera.bearing);
+          }
         }
       }
       if (this.app.locationHudController) {

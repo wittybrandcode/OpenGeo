@@ -467,19 +467,50 @@
     static async resolveShortlink(shortUrl) {
       if (!shortUrl) return null;
       try {
+        const netPolicy = typeof NetworkPolicy !== 'undefined'
+          ? NetworkPolicy
+          : (typeof window !== 'undefined' ? window.NetworkPolicy : (typeof global !== 'undefined' ? global.NetworkPolicy : null));
+        const urlCheck = netPolicy && typeof netPolicy.validateHttpsUrl === 'function'
+          ? netPolicy.validateHttpsUrl(shortUrl)
+          : { ok: /^https:\/\/[^\s]+$/i.test(String(shortUrl).trim()), url: String(shortUrl).trim() };
+        if (!urlCheck.ok) return null;
+
+        let parsedUrl = null;
+        try {
+          parsedUrl = new URL(urlCheck.url);
+        } catch (_urlErr) {
+          return null;
+        }
+        const host = parsedUrl.hostname.toLowerCase();
+        if (host !== 'maps.app.goo.gl' && host !== 'goo.gl') {
+          return null;
+        }
+
         let targetUrl = null;
 
-        // Standard Fetch environment with automatic redirect following
+        // Bounded Fetch environment with automatic redirect following and timeout
         if (typeof fetch !== 'undefined') {
-          const response = await fetch(shortUrl, {
-            method: 'HEAD',
-            redirect: 'follow'
-          });
-          targetUrl = response.url;
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+          try {
+            const response = await fetch(urlCheck.url, {
+              method: 'HEAD',
+              redirect: 'follow',
+              signal: controller ? controller.signal : undefined
+            });
+            targetUrl = response && response.url ? response.url : null;
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
         }
 
         if (targetUrl) {
-          const parsed = this.parse(targetUrl);
+          const finalCheck = netPolicy && typeof netPolicy.validateFinalUrl === 'function'
+            ? netPolicy.validateFinalUrl(targetUrl)
+            : { ok: /^https:\/\/[^\s]+$/i.test(targetUrl), url: targetUrl };
+          if (!finalCheck.ok) return null;
+
+          const parsed = this.parse(finalCheck.url);
           if (parsed && parsed.valid) {
             parsed.source = 'Google Maps (Shared Link)';
             return parsed;

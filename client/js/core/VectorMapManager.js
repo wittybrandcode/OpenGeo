@@ -622,7 +622,7 @@ class VectorMapManager {
           : this._ringArea(r);
         groups.polygons.sort((a, b) => getArea(b) - getArea(a));
       }
-      if (importConfig.singleShape !== false && groups.polygons.length > 1) {
+      if (importConfig.singleShape === true && !importConfig.preserveIslands && groups.polygons.length > 1) {
         if (merged && merged.geometry) {
           groups.polygons = [groups.polygons[0]];
         }
@@ -657,20 +657,8 @@ class VectorMapManager {
 
       if (importConfig.createLabels && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
         const geom = merged ? merged.geometry : (selectedFeatures[0] && selectedFeatures[0].geometry);
-        const pos = engine.computeFeatureVisualLabelPosition(geom);
-        if (pos) {
-          const pt = this._projectGeoJSONPoint([pos.lon, pos.lat]);
-          if (pt) {
-            labels.push({
-              name: blocName,
-              text: blocName,
-              point: pt,
-              lat: pos.lat,
-              lng: pos.lon,
-              color: [1.0, 1.0, 1.0]
-            });
-          }
-        }
+        const labelEntry = this._buildGeoJSONLabel(blocName, engine.computeFeatureVisualLabelPosition(geom));
+        if (labelEntry) labels.push(labelEntry);
       }
     } else {
       // Separate Features mode
@@ -739,20 +727,8 @@ class VectorMapManager {
         }
 
         if (importConfig.createLabels && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
-          const pos = engine.computeFeatureVisualLabelPosition(feat.geometry);
-          if (pos) {
-            const pt = this._projectGeoJSONPoint([pos.lon, pos.lat]);
-            if (pt) {
-              labels.push({
-                name: meta.name,
-                text: meta.name,
-                point: pt,
-                lat: pos.lat,
-                lng: pos.lon,
-                color: [1.0, 1.0, 1.0]
-              });
-            }
-          }
+          const labelEntry = this._buildGeoJSONLabel(meta.name, engine.computeFeatureVisualLabelPosition(feat.geometry));
+          if (labelEntry) labels.push(labelEntry);
         }
       }
     }
@@ -885,6 +861,21 @@ class VectorMapManager {
     ];
   }
 
+  _buildGeoJSONLabel(name, pos) {
+    if (!pos) return null;
+    const rawPt = this._projectGeoJSONPoint([pos.lon, pos.lat]);
+    if (!rawPt) return null;
+    const aligned = this._alignGeoJSONPathToCamera([rawPt], 262144);
+    return {
+      name,
+      text: name,
+      point: aligned[0] || rawPt,
+      lat: pos.lat,
+      lng: pos.lon,
+      color: [1.0, 1.0, 1.0]
+    };
+  }
+
   _alignGeoJSONPathToCamera(path, worldSize) {
     if (!path.length || !this.app || !this.app.mapState) return path;
     const longitude = Number(this.app.mapState.longitude);
@@ -961,12 +952,7 @@ class VectorMapManager {
   }
 
   dispose() {
-    if (this._unsubscribeDraw) this._unsubscribeDraw();
-    this._unsubscribeDraw = null;
-    if (this._unsubscribeStudioDraw) this._unsubscribeStudioDraw();
-    this._unsubscribeStudioDraw = null;
-    if (this._unsubscribeUltraDraw) this._unsubscribeUltraDraw();
-    this._unsubscribeUltraDraw = null;
+    this.destroy();
   }
 }
 

@@ -3,9 +3,9 @@
   "decisionId": "ADR-007",
   "host": {
     "id": "AEFT",
-    "manifestRange": "[18.4,24.99]",
+    "manifestRange": "[18.4,26.99]",
     "minimumVersion": "18.4",
-    "maximumVersion": "24.99"
+    "maximumVersion": "26.99"
   },
   "runtime": {
     "name": "CSXS",

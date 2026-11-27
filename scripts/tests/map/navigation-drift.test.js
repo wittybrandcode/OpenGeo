@@ -163,7 +163,8 @@ runTest('ND.4: Constant-zoom panning uses standard linear interpolation', () => 
 // ND.5: Host ExtendScript MapPivot Expression Integration
 // ----------------------------------------------------------------------------
 runTest('ND.5: Host compositionRig installs screen-space linearized Anchor Point expression', () => {
-  const rigCode = fs.readFileSync(sourcePath('host/modules/compositionRig.jsx'), 'utf8');
+  const rigCode = fs.readFileSync(sourcePath('host/modules/compositionRig.jsx'), 'utf8') + '\n' +
+    fs.readFileSync(sourcePath('host/modules/helpers.jsx'), 'utf8');
 
   assert(rigCode.includes('nearestKey'), 'Anchor Point expression must check adjacent keyframes');
   assert(rigCode.includes('latLonToWorld'), 'Anchor Point expression must have inline projection converter');

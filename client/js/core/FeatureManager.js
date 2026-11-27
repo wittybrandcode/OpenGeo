@@ -186,7 +186,15 @@ class FeatureManager {
       seen[host.id] = true;
       if (this.registry.get(host.id)) this.registry.setHostState(host.id, host, { silent: true });
       else {
-        const type = host.id.indexOf('country-') === 0 ? 'country' : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged');
+        const type = host.id.indexOf('country-') === 0
+          ? 'country'
+          : (host.id.indexOf('continent-') === 0
+              ? 'continent'
+              : (host.id.indexOf('route-') === 0
+                  ? 'route'
+                  : (host.id.indexOf('pin-') === 0
+                      ? 'pin'
+                      : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged'))));
         const sourceId = type === 'country' ? host.id.substring('country-'.length) : '';
         const sourcePath = type === 'geojson' ? this._getPayloadPath(host.id) : null;
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, ae: host }, { silent: true });
@@ -222,6 +230,101 @@ class FeatureManager {
       this.app._scheduleMetadataSave();
       return true;
     });
+  }
+
+  async updateFeatureStyle(id, style = {}) {
+    return this._queueFeatureOperation(id, async () => {
+      this._assertFeatureMutationAllowed();
+      const item = this.registry.get(id);
+      if (!item) return false;
+      const compId = this.app.activeCompId;
+      if (item.hostPresent && compId && this.app.aeBridge) {
+        await this.app.aeBridge.invoke('feature.updateStyle', { compId, featureId: id, style });
+      }
+      if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
+
+      if (item.previewPayload) {
+        const p = Object.assign({}, item.previewPayload);
+        if (Array.isArray(style.fillColor)) p.fillColor = style.fillColor.slice();
+        if (Array.isArray(style.strokeColor)) p.strokeColor = style.strokeColor.slice();
+        if (style.strokeWidth !== undefined && Number.isFinite(Number(style.strokeWidth))) {
+          p.strokeWidth = Math.max(0.5, Math.min(24, Number(style.strokeWidth)));
+        }
+        if (style.fillOpacity !== undefined && Number.isFinite(Number(style.fillOpacity))) {
+          p.fillOpacity = Math.max(0, Math.min(100, Number(style.fillOpacity)));
+        }
+        p.layers = (p.layers || []).map(layer => Object.assign({}, layer, {
+          fillColor: Array.isArray(style.fillColor) ? style.fillColor.slice() : layer.fillColor,
+          fillOpacity: style.fillOpacity !== undefined ? Math.max(0, Math.min(100, Number(style.fillOpacity))) : layer.fillOpacity,
+          strokeColor: Array.isArray(style.strokeColor) ? style.strokeColor.slice() : layer.strokeColor
+        }));
+        item.previewPayload = p;
+        if (item.type === 'geojson') {
+          try { item.sourcePath = await this._persistPayload(item.id, p); } catch (_pErr) {}
+        }
+        this.registry.upsert(item);
+        if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
+          globalEventBus.emit('overlay:changed');
+        }
+      }
+      this.app._scheduleMetadataSave();
+      return true;
+    });
+  }
+
+  registerPin(pinSpec = {}) {
+    const id = String(pinSpec.featureId || `pin-${Date.now().toString(36)}`).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
+    const lat = Number(pinSpec.lat) || 0;
+    const lng = Number(pinSpec.lng) || 0;
+    const name = String(pinSpec.name || 'Spatial Pin').slice(0, 160);
+    const pt = (typeof MercatorProjection !== 'undefined' && MercatorProjection.latLngToWorldPoint)
+      ? MercatorProjection.latLngToWorldPoint(lat, lng, 10, 256)
+      : { x: ((lng + 180) / 360) * 262144, y: 131072 };
+    const r = 18;
+    const ring = [
+      [pt.x - r, pt.y - r], [pt.x + r, pt.y - r],
+      [pt.x + r, pt.y + r], [pt.x - r, pt.y + r], [pt.x - r, pt.y - r]
+    ];
+    const hex = String(pinSpec.color || '#1473e6').replace('#', '');
+    const rgb = /^[0-9a-fA-F]{6}$/.test(hex)
+      ? [parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255, 1.0]
+      : [0.08, 0.45, 0.9, 1.0];
+    const descriptor = {
+      id,
+      type: 'pin',
+      name,
+      sourceId: `${lat.toFixed(4)},${lng.toFixed(4)}`,
+      featureSignature: id,
+      layerName: name,
+      visible: true,
+      hostPresent: pinSpec.hostPresent !== false,
+      anchor: { lat, lng },
+      bounds: [lat - 0.1, lat + 0.1, lng - 0.1, lng + 0.1],
+      previewPayload: {
+        featureId: id,
+        displayName: name,
+        layerName: name,
+        strokeWidth: 2.5,
+        strokeColor: [1, 1, 1, 1],
+        fillColor: rgb,
+        fillOpacity: 90,
+        anchor: { lat, lng, point: [pt.x, pt.y] },
+        layers: [{
+          id: 'pin-marker',
+          title: 'PIN',
+          isClosed: true,
+          features: [{ id, name, isClosed: true, rings: [ring] }],
+          fillColor: rgb,
+          fillOpacity: 90,
+          strokeColor: [1, 1, 1, 1],
+          strokeOpacity: 100
+        }]
+      },
+      ae: pinSpec.pinLayerId ? { controllerId: Number(pinSpec.pinLayerId) || null, layerCount: 1 } : null
+    };
+    this.registry.upsert(descriptor);
+    this.app._scheduleMetadataSave();
+    return descriptor;
   }
 
   async refresh() {
@@ -267,6 +370,7 @@ class FeatureManager {
       for (let f = 0; f < feats.length; f++) {
         const feat = feats[f];
         if (!feat || !Array.isArray(feat.rings) || !feat.rings.length) continue;
+        const convertedRings = [];
         for (let r = 0; r < feat.rings.length; r++) {
           const ring = feat.rings[r];
           if (!Array.isArray(ring) || ring.length < 2) continue;
@@ -283,22 +387,81 @@ class FeatureManager {
             if (first[0] !== last[0] || first[1] !== last[1]) {
               geoRing.push([first[0], first[1]]);
             }
-            result.push({
-              type: 'Feature',
-              properties: {
-                name: feat.name || item.name || payload.displayName || payload.layerName || 'Vector Feature',
-                id: (feat.id || item.id || payload.featureId) + '-r' + r
-              },
-              geometry: {
-                type: 'Polygon',
-                coordinates: [geoRing]
-              }
-            });
+            const area = Math.abs(this._geoRingSignedArea(geoRing));
+            if (geoRing.length >= 4 && area > 0) {
+              convertedRings.push({ ring: geoRing, area });
+            }
           }
+        }
+        if (!convertedRings.length) continue;
+
+        // Sort largest-first so exterior boundaries are processed before interior holes/islands
+        convertedRings.sort((a, b) => b.area - a.area);
+        const polygons = [];
+        const acceptedRings = [];
+        for (let i = 0; i < convertedRings.length; i++) {
+          const candidate = convertedRings[i].ring;
+          const samplePt = this._getRingSamplePoint(candidate);
+          let containingDepth = 0;
+          let hostPolygonIndex = -1;
+          for (let j = 0; j < acceptedRings.length; j++) {
+            if (this._isPointInGeoRing(samplePt, acceptedRings[j].ring)) {
+              containingDepth++;
+              if (acceptedRings[j].polyIndex >= 0 && acceptedRings[j].isOuter) {
+                hostPolygonIndex = acceptedRings[j].polyIndex;
+              }
+            }
+          }
+          if (containingDepth % 2 === 1 && hostPolygonIndex >= 0) {
+            polygons[hostPolygonIndex].push(candidate);
+            acceptedRings.push({ ring: candidate, isOuter: false, polyIndex: hostPolygonIndex });
+          } else {
+            const newPolyIdx = polygons.length;
+            polygons.push([candidate]);
+            acceptedRings.push({ ring: candidate, isOuter: true, polyIndex: newPolyIdx });
+          }
+        }
+
+        if (polygons.length) {
+          result.push({
+            type: 'Feature',
+            properties: {
+              name: feat.name || item.name || payload.displayName || payload.layerName || 'Vector Feature',
+              id: feat.id || item.id || payload.featureId
+            },
+            geometry: polygons.length === 1
+              ? { type: 'Polygon', coordinates: polygons[0] }
+              : { type: 'MultiPolygon', coordinates: polygons }
+          });
         }
       }
     }
     return result;
+  }
+
+  _geoRingSignedArea(ring) {
+    let sum = 0;
+    for (let i = 0, len = ring.length, j = len - 1; i < len; j = i++) {
+      sum += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+    }
+    return sum / 2;
+  }
+
+  _getRingSamplePoint(ring) {
+    return ring[0];
+  }
+
+  _isPointInGeoRing(point, ring) {
+    const x = point[0];
+    const y = point[1];
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1];
+      const xj = ring[j][0], yj = ring[j][1];
+      const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
   }
 
   _worldPointToLatLng(wx, wy) {

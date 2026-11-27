@@ -49,7 +49,22 @@ function opengeoFindDocumentOuterComp(documentId) {
   return null;
 }
 
-function opengeoRemoveDocumentAssets(folder, documentAssetComment) {
+function opengeoIsAssetSharedOutsideComp(asset, targetMapComp) {
+  try {
+    if (!asset || !asset.usedIn || typeof asset.usedIn.length !== 'number') return false;
+    var targetId = targetMapComp ? targetMapComp.id : null;
+    for (var idx = 0; idx < asset.usedIn.length; idx++) {
+      var userComp = asset.usedIn[idx];
+      if (!userComp) continue;
+      if (targetId === null || userComp.id !== targetId) return true;
+    }
+  } catch (ignoreUsedIn) {
+    /* usedIn inspection fallback */
+  }
+  return false;
+}
+
+function opengeoRemoveDocumentAssets(folder, documentAssetComment, targetMapComp) {
   if (!folder) return;
   var documentId = String(documentAssetComment || '').replace('opengeo:document:', '');
   for (var assetIndex = folder.numItems; assetIndex >= 1; assetIndex--) {
@@ -57,7 +72,10 @@ function opengeoRemoveDocumentAssets(folder, documentAssetComment) {
     try {
       var isStructuredOwner = typeof opengeoOwnershipMatches === 'function' &&
         opengeoOwnershipMatches(asset.comment, documentId, null, null);
-      if (asset.comment === documentAssetComment || isStructuredOwner) asset.remove();
+      if ((asset.comment === documentAssetComment || isStructuredOwner) &&
+          !opengeoIsAssetSharedOutsideComp(asset, targetMapComp)) {
+        asset.remove();
+      }
     } catch (ignoreAsset) {
       /* ignore asset remove error */
     }
@@ -88,6 +106,7 @@ $._opengeo.assets = {
   ensureComposition: opengeoEnsureComposition,
   findDocumentMapComp: opengeoFindDocumentMapComp,
   findDocumentOuterComp: opengeoFindDocumentOuterComp,
+  isAssetSharedOutsideComp: opengeoIsAssetSharedOutsideComp,
   removeDocumentAssets: opengeoRemoveDocumentAssets,
   clearMapLayers: opengeoClearMapLayers
 };

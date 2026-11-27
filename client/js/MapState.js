@@ -27,6 +27,9 @@ class MapState {
     
     // 3D Pitch / Tilt angle (degrees, 0 = flat top-down)
     this.pitch = 0;
+
+    // 3D Orbit Bearing / Yaw angle (degrees, 0 = North up)
+    this.bearing = 0;
   }
 
   getDownloadZoom() {
@@ -113,5 +116,17 @@ class MapState {
     const clamped = Math.max(0, Math.min(45, Number.isFinite(num) ? num : 0));
     this.pitch = Math.round(clamped * 10) / 10;
     return this.pitch;
+  }
+
+  getBearing() {
+    return this.bearing;
+  }
+
+  setBearing(val) {
+    const num = Number(val);
+    const wrapped = Number.isFinite(num) ? (((num % 360) + 360) % 360) : 0;
+    const rounded = Math.round(wrapped * 10) / 10;
+    this.bearing = rounded >= 360 ? 0 : rounded;
+    return this.bearing;
   }
 }

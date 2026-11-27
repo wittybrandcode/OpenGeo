@@ -107,7 +107,9 @@ class FeatureRegistry {
     if (!item || typeof item !== 'object') throw new Error('Feature registry item is required.');
     const id = String(item.id || '').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
     if (!id) throw new Error('Feature registry identity is invalid.');
-    const type = item.type === 'country' ? 'country' : (item.type === 'geojson' ? 'geojson' : 'unmanaged');
+    const rawType = String(item.type || '').toLowerCase();
+    const allowedTypes = { country: 'country', continent: 'continent', geojson: 'geojson', route: 'route', pin: 'pin', unmanaged: 'unmanaged' };
+    const type = allowedTypes[rawType] || 'unmanaged';
     const bounds = Array.isArray(item.bounds) && item.bounds.length === 4 && item.bounds.every(Number.isFinite)
       ? item.bounds.slice() : null;
     const anchor = item.anchor && Number.isFinite(item.anchor.lat) && Number.isFinite(item.anchor.lng)

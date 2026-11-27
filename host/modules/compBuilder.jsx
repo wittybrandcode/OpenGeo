@@ -66,8 +66,8 @@ function opengeoBuildComposition(jsonData) {
       opengeoClearMapLayers(mapComp, true, documentId);
       // Remove only assets owned by this map document. Other OpenGeo maps can
       // coexist in the same AE project without losing their footage.
-      opengeoRemoveDocumentAssets(folders.previewTiles, documentAssetComment);
-      opengeoRemoveDocumentAssets(folders.finalTiles, documentAssetComment);
+      opengeoRemoveDocumentAssets(folders.previewTiles, documentAssetComment, mapComp);
+      opengeoRemoveDocumentAssets(folders.finalTiles, documentAssetComment, mapComp);
       mapComp.comment = opengeoOwnershipComment(documentId, 'map-comp', data.operationId || 'legacy', 'source=' + String(data.source || ''));
     } else {
       // Import the next preview as a hidden staging revision. The prior visible

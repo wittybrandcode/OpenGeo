@@ -125,6 +125,10 @@ function createMockHostEnvironment(options = {}) {
       dup._layers = this._layers.map(l => {
         const ml = new MockLayer(l.comment, l.name);
         ml.source = l.source;
+        const posProp = l.properties && l.properties['Position'];
+        if (posProp && posProp.expression) {
+          ml.properties['Position'].expression = posProp.expression;
+        }
         return ml;
       });
       dup.numLayers = dup._layers.length;
@@ -526,6 +530,11 @@ function createMockHostEnvironment(options = {}) {
 
   // In outer comp, layer 1 is controller layer that points to innerMapComp
   outerComp._layers[0].source = innerMapComp;
+  outerComp._layers[0].name = innerMapComp.name;
+  const featureLayer = new outerComp._layers[0].constructor('opengeo:feature:morocco', 'MOR Boundary');
+  featureLayer.properties['Position'].expression = 'var c = thisComp.layer("OpenGeo Map • 3016 - Map - testdoc1"); c.transform.position;';
+  outerComp._layers.push(featureLayer);
+  outerComp.numLayers = outerComp._layers.length;
 
   sandbox.app.project.items = { 1: outerComp, 2: innerMapComp, length: 2 };
 
@@ -544,6 +553,13 @@ function createMockHostEnvironment(options = {}) {
   assert(newNestedLayer.sourceReplaced === true, 'Nested map pre-comp layer has source replaced via replaceSource');
   assert(newNestedLayer.source && newNestedLayer.source.id !== innerMapComp.id, 'Nested map pre-comp source points to newly cloned inner mapComp');
   assert(newNestedLayer.comment.indexOf(dupResult.documentId) !== -1, 'Controller comment updated to new documentId');
+  const newFeatureLayer = newOuterComp._layers[1];
+  assert(
+    newFeatureLayer &&
+    newFeatureLayer.properties['Position'].expression.indexOf(newNestedLayer.name) !== -1 &&
+    newFeatureLayer.properties['Position'].expression.indexOf('3016 - Map - testdoc1') === -1,
+    'Duplicated feature layer expression rebounds controller name from source mapComp to duplicated mapComp'
+  );
 
   // Verify inner mapComp isolation
   const newInnerComp = newNestedLayer.source;
@@ -575,6 +591,59 @@ function createMockHostEnvironment(options = {}) {
   const css = readAggregatedCss(path.join(projectRoot, 'client/css/style.css'));
   assert(css.includes('.project-map-card-actions'), 'CSS includes .project-map-card-actions container');
   assert(css.includes('.project-map-duplicate'), 'CSS includes .project-map-duplicate button styles');
+
+  // 5h. Shared footage asset protection on compositionAssets.jsx cleanup
+  const assetsCode = fs.readFileSync(path.join(projectRoot, 'host/modules/compositionAssets.jsx'), 'utf8');
+  class MockFootageItem {
+    constructor(name, comment, usedIn) {
+      this.name = name;
+      this.comment = comment;
+      this.usedIn = usedIn || [];
+      this.removed = false;
+    }
+    remove() { this.removed = true; }
+  }
+  const assetsSandbox = { $: { _opengeo: {} }, FootageItem: MockFootageItem, opengeoReadOwnership: sandbox.opengeoReadOwnership };
+  vm.createContext(assetsSandbox);
+  vm.runInContext(assetsCode, assetsSandbox);
+  const compA = { id: 101 };
+  const compB = { id: 102 };
+  const sharedAsset = new MockFootageItem('shared.png', 'opengeo:document:doc_shared', [compA, compB]);
+  const ownedOnlyAsset = new MockFootageItem('owned.png', 'opengeo:document:doc_shared', [compA]);
+  const folderStub = {
+    numItems: 2,
+    item: (idx) => (idx === 1 ? sharedAsset : ownedOnlyAsset)
+  };
+  assetsSandbox.opengeoRemoveDocumentAssets(folderStub, 'opengeo:document:doc_shared', compA);
+  assert(sharedAsset.removed === false, 'opengeoRemoveDocumentAssets preserves asset still used by another mapComp');
+  assert(ownedOnlyAsset.removed === true, 'opengeoRemoveDocumentAssets removes asset used only by targetMapComp');
+
+  // 5i. ProjectMapsPanel autoPlayTimer cleanup on close() and dispose()
+  const clearedIds = [];
+  let nextTimerId = 10;
+  const panelVmSandbox = {
+    console,
+    Set,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => ++nextTimerId,
+    clearInterval: (id) => clearedIds.push(id),
+    document: {
+      getElementById: () => null,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    }
+  };
+  const PanelClassCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/ProjectMapsPanel.js'), 'utf8') + '\nthis.__cls = ProjectMapsPanel;';
+  vm.createContext(panelVmSandbox);
+  vm.runInContext(PanelClassCode, panelVmSandbox);
+  const panelInst = new panelVmSandbox.__cls({});
+  const t1 = panelVmSandbox.setInterval(() => {}, 100);
+  const t2 = panelVmSandbox.setInterval(() => {}, 100);
+  panelInst._autoPlayTimers.add(t1);
+  panelInst._autoPlayTimers.add(t2);
+  panelInst.close();
+  assert(panelInst._autoPlayTimers.size === 0 && clearedIds.includes(t1) && clearedIds.includes(t2), 'ProjectMapsPanel.close() clears all active hover autoPlay timers');
 }
 
 console.log('====================================');

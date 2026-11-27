@@ -11,8 +11,8 @@ class MegaTileArtifactStore {
     this.operationId = String(options.operationId || 'unknown');
     this.tileMatrix = String(options.tileMatrix || 'webMercator');
     // Each published texture has a one-pixel edge-extrusion gutter. Bump the
-    // algorithm version so an older, unpadded cache entry is never reused.
-    this.stitchAlgorithmVersion = 'megatile-stitch/3.0-edge-gutter';
+    // algorithm version so an older, unpadded or sparse cache entry is never reused.
+    this.stitchAlgorithmVersion = 'megatile-stitch/3.1-strict-solid';
     this.gutterPixels = 1;
     this.lockTtlMs = Number(options.lockTtlMs) || 30000;
     this.lockWaitMs = Number(options.lockWaitMs) || 10000;

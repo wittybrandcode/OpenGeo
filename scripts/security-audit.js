@@ -42,10 +42,13 @@ function auditSecurity() {
   const firstPartyFiles = sourceFiles.filter(file => !file.includes(`${path.sep}lib${path.sep}`));
   let nodeRequireCount = 0;
   const xhrOwners = [];
+  const fetchOwners = [];
   const forbiddenSinkPattern = /\b(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|\beval\s*\(|new\s+Function\s*\(|window\.open\s*\(|\blocation\s*=/;
   for (const file of firstPartyFiles) {
     const source = fs.readFileSync(file, 'utf8');
-    if (/new\s+XMLHttpRequest\s*\(/.test(source)) xhrOwners.push(path.relative(root, file).replace(/\\/g, '/'));
+    const relPath = path.relative(root, file).replace(/\\/g, '/');
+    if (/new\s+XMLHttpRequest\s*\(/.test(source)) xhrOwners.push(relPath);
+    if (/\bfetch\s*\(/.test(source)) fetchOwners.push(relPath);
     if (forbiddenSinkPattern.test(source)) failures.push(`Forbidden executable/HTML sink: ${path.relative(root, file)}`);
     const requirePattern = /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
     let match;
@@ -62,6 +65,18 @@ function auditSecurity() {
   const expectedXhrOwners = ['client/js/tiles/TileTransport.js', 'client/js/ui/SearchPanel.js'];
   if (xhrOwners.sort().join('|') !== expectedXhrOwners.sort().join('|')) {
     failures.push(`XHR ownership changed without a network-policy review: ${xhrOwners.join(', ')}`);
+  }
+  const expectedFetchOwners = ['client/js/map/UniversalGeoParser.js', 'client/js/ui/LocationHudController.js'];
+  if (fetchOwners.sort().join('|') !== expectedFetchOwners.sort().join('|')) {
+    failures.push(`fetch() ownership changed without a network-policy review: ${fetchOwners.join(', ')}`);
+  }
+  const geoParser = fs.readFileSync(path.join(clientDir, 'js', 'map', 'UniversalGeoParser.js'), 'utf8');
+  const locationHud = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'LocationHudController.js'), 'utf8');
+  if (!/NetworkPolicy/.test(geoParser) || !/validateFinalUrl/.test(geoParser) || !/AbortController/.test(geoParser)) {
+    failures.push('UniversalGeoParser fetch() must enforce NetworkPolicy, redirect validation, and AbortController timeout.');
+  }
+  if (!/NetworkPolicy/.test(locationHud) || !/AbortController/.test(locationHud)) {
+    failures.push('LocationHudController fetch() must enforce NetworkPolicy and AbortController timeout.');
   }
   const tileTransport = fs.readFileSync(path.join(clientDir, 'js', 'tiles', 'TileTransport.js'), 'utf8');
   const searchPanel = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'SearchPanel.js'), 'utf8');
@@ -82,7 +97,8 @@ function auditSecurity() {
     firstPartyFiles: firstPartyFiles.length,
     clientNodeRequireCount: nodeRequireCount,
     allowedClientNodeModules: Array.from(allowedClientNodeModules).sort(),
-    xhrOwners: xhrOwners.sort()
+    xhrOwners: xhrOwners.sort(),
+    fetchOwners: fetchOwners.sort()
   };
 }
 

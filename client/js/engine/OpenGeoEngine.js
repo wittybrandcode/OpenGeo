@@ -99,15 +99,35 @@ var OpenGeo = (function () {
   // ============================
   // TileDownloader
   // ============================
-  function TileDownloader(cacheDir, maxConcurrent) {
+  function TileDownloader(cacheDir, maxConcurrent, maxDiskBytes) {
     this._cacheDir = cacheDir.replace(/\\/g, '/').replace(/\/$/, '');
     this._max = maxConcurrent || 20;
     this._active = 0;
     this._queue = [];
     this._cancelled = false;
-    this._activeRequests = [];
+    this._activeRequests = new Set();
+    this._retryTimers = new Set();
     this._cacheNamespace = 'default';
+    this._maxDiskBytes = (typeof maxDiskBytes === 'number' && maxDiskBytes >= 0)
+      ? maxDiskBytes
+      : TileDownloader.getConfiguredLimitBytes();
+    this._writeCount = 0;
+    this._lastEnforceTime = 0;
   }
+
+  TileDownloader.DEFAULT_MAX_DISK_BYTES = 512 * 1024 * 1024;
+
+  TileDownloader.getConfiguredLimitBytes = function () {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        var mb = Number(localStorage.getItem('opengeo_tile_cache_limit_mb'));
+        if (isFinite(mb) && mb >= 64) {
+          return Math.round(mb * 1024 * 1024);
+        }
+      }
+    } catch (e) { /* storage fallback */ }
+    return TileDownloader.DEFAULT_MAX_DISK_BYTES;
+  };
 
   TileDownloader.prototype.downloadBatch = function (tiles, onProgress) {
     var self = this;
@@ -195,9 +215,25 @@ var OpenGeo = (function () {
       if (attempt < 4) {
         var backoffMs = Math.min(4000, (Math.pow(2, attempt - 1) * 500) + Math.floor(Math.random() * 250));
         return new Promise(function(resolve) {
-          setTimeout(function() {
+          var entry = { timerId: null, cancel: null };
+          entry.cancel = function () {
+            if (entry.timerId !== null) {
+              clearTimeout(entry.timerId);
+              entry.timerId = null;
+            }
+            self._retryTimers.delete(entry);
+            resolve({ tile: tile, status: 'cancelled', filePath: null });
+          };
+          entry.timerId = setTimeout(function() {
+            entry.timerId = null;
+            self._retryTimers.delete(entry);
+            if (self._cancelled) {
+              resolve({ tile: tile, status: 'cancelled', filePath: null });
+              return;
+            }
             resolve(self._fetch(tile, attempt + 1));
           }, backoffMs);
+          self._retryTimers.add(entry);
         });
       }
       console.error('[TileDownloader] ' + (tile.downloadKey || 'unknown-download') + ' failed after 4 attempts', err);
@@ -207,21 +243,34 @@ var OpenGeo = (function () {
 
   TileDownloader.prototype._httpGet = function (url) {
     if (typeof TileTransport === 'undefined') return Promise.reject(new Error('Shared TileTransport is unavailable'));
-    return TileTransport.request(url, { responseType: 'arraybuffer', timeoutMs: 15000, minBytes: 500, maxBytes: 16 * 1024 * 1024 }).promise.then(function (buf) {
+    var self = this;
+    var req = TileTransport.request(url, { responseType: 'arraybuffer', timeoutMs: 15000, minBytes: 500, maxBytes: 16 * 1024 * 1024 });
+    self._activeRequests.add(req);
+    return req.promise.then(function (buf) {
+      self._activeRequests.delete(req);
       var header = new Uint8Array(buf, 0, 4);
       var isPng = (header[0] === 0x89 && header[1] === 0x50);
       var isJpg = (header[0] === 0xFF && header[1] === 0xD8);
       if (!isPng && !isJpg) throw new Error('Not a valid PNG/JPG image');
       return { buffer: buf, ext: isJpg ? '.jpg' : '.png' };
+    }, function (err) {
+      self._activeRequests.delete(req);
+      throw err;
     });
   };
 
   TileDownloader.prototype.cancelAll = function () {
     this._cancelled = true;
-    for (var i = 0; i < this._activeRequests.length; i++) {
-      try { this._activeRequests[i].abort(); } catch (ignoreAbort) { /* request already settled or aborted */ }
+    var activeRequests = Array.from(this._activeRequests);
+    this._activeRequests.clear();
+    for (var i = 0; i < activeRequests.length; i++) {
+      try { activeRequests[i].abort(); } catch (ignoreAbort) { /* request already settled or aborted */ }
     }
-    this._activeRequests = [];
+    var retryTimers = Array.from(this._retryTimers);
+    this._retryTimers.clear();
+    for (var t = 0; t < retryTimers.length; t++) {
+      try { retryTimers[t].cancel(); } catch (ignoreTimer) { /* retry timer cancel fallback */ }
+    }
     this._flush();
   };
 
@@ -235,18 +284,33 @@ var OpenGeo = (function () {
   TileDownloader.prototype._write = function (fp, buffer) {
     try {
       this._mkdir(this._cacheDir);
+      var written = false;
       if (typeof require !== 'undefined') {
         var fs = require('fs');
         fs.writeFileSync(fp, Buffer.from(buffer));
-        return true;
+        written = true;
       } else {
         var cepFs = window.cep && window.cep.fs;
         if (!cepFs) return false;
         var b64 = this._toBase64(buffer);
         var enc = (window.cep && window.cep.encoding && window.cep.encoding.Base64) || 'Base64';
-        return cepFs.writeFile(fp, b64, enc).err === 0;
+        written = cepFs.writeFile(fp, b64, enc).err === 0;
       }
+      if (written) {
+        this._writeCount = (this._writeCount || 0) + 1;
+        var now = Date.now();
+        if (this._writeCount % 50 === 0 || (now - (this._lastEnforceTime || 0)) > 60000) {
+          this.enforceDiskBudget();
+        }
+      }
+      return written;
     } catch (e) { return false; }
+  };
+
+  TileDownloader.prototype.enforceDiskBudget = function (maxBytes) {
+    this._lastEnforceTime = Date.now();
+    var limit = (typeof maxBytes === 'number' && maxBytes >= 0) ? maxBytes : this._maxDiskBytes;
+    return Engine._enforceDiskCacheBudget(this._cacheDir, limit);
   };
 
   TileDownloader.prototype._mkdir = function (dir) {
@@ -289,6 +353,10 @@ var OpenGeo = (function () {
               /* header inspection fallback */
             }
           }
+          try {
+            var touchNow = new Date();
+            fs.utimesSync(fp, touchNow, touchNow);
+          } catch (touchErr) { /* utime fallback */ }
           return true;
         }
         return false;
@@ -411,6 +479,94 @@ var OpenGeo = (function () {
     } catch (e) {
       return 'C:/Users/Public/OpenGeo_TileCache';
     }
+  };
+
+  Engine._scanDiskCacheFiles = function (cacheDir) {
+    var result = { files: [], totalBytes: 0 };
+    if (!cacheDir || typeof require === 'undefined') return result;
+    try {
+      var fs = require('fs');
+      var path = require('path');
+      if (!fs.existsSync(cacheDir)) return result;
+      var stack = [cacheDir];
+      while (stack.length > 0) {
+        var dir = stack.pop();
+        var entries;
+        try {
+          entries = fs.readdirSync(dir);
+        } catch (readErr) {
+          continue;
+        }
+        for (var i = 0; i < entries.length; i++) {
+          var fullPath = path.join(dir, entries[i]);
+          var st;
+          try {
+            st = fs.statSync(fullPath);
+          } catch (statErr) {
+            continue;
+          }
+          if (st.isDirectory()) {
+            stack.push(fullPath);
+          } else if (/\.(png|jpe?g)$/i.test(entries[i])) {
+            result.files.push({ path: fullPath, size: st.size || 0, mtimeMs: st.mtimeMs || 0 });
+            result.totalBytes += st.size || 0;
+          }
+        }
+      }
+    } catch (scanErr) {
+      /* cache directory inaccessible */
+    }
+    return result;
+  };
+
+  Engine._enforceDiskCacheBudget = function (cacheDir, maxBytes) {
+    var scan = Engine._scanDiskCacheFiles(cacheDir);
+    if (!(maxBytes > 0) || scan.totalBytes <= maxBytes || typeof require === 'undefined') {
+      return { evicted: 0, freedBytes: 0, totalBytes: scan.totalBytes };
+    }
+    var fs = require('fs');
+    var targetBytes = Math.floor(maxBytes * 0.85);
+    scan.files.sort(function (a, b) {
+      return (a.mtimeMs || 0) - (b.mtimeMs || 0);
+    });
+    var evicted = 0;
+    var freedBytes = 0;
+    var remainingBytes = scan.totalBytes;
+    for (var i = 0; i < scan.files.length && remainingBytes > targetBytes; i++) {
+      var entry = scan.files[i];
+      try {
+        fs.unlinkSync(entry.path);
+        evicted++;
+        freedBytes += entry.size;
+        remainingBytes -= entry.size;
+      } catch (unlinkErr) {
+        /* skip locked tile */
+      }
+    }
+    return { evicted: evicted, freedBytes: freedBytes, totalBytes: remainingBytes };
+  };
+
+  Engine.getDiskCacheStats = function (cacheDir) {
+    var scan = Engine._scanDiskCacheFiles(cacheDir || Engine.getDefaultCacheDir());
+    return { files: scan.files.length, bytes: scan.totalBytes };
+  };
+
+  Engine.clearDiskCache = function (cacheDir) {
+    var scan = Engine._scanDiskCacheFiles(cacheDir || Engine.getDefaultCacheDir());
+    if (typeof require === 'undefined') return { files: 0, bytes: 0 };
+    var fs = require('fs');
+    var removedFiles = 0;
+    var removedBytes = 0;
+    for (var i = 0; i < scan.files.length; i++) {
+      try {
+        fs.unlinkSync(scan.files[i].path);
+        removedFiles++;
+        removedBytes += scan.files[i].size;
+      } catch (unlinkErr) {
+        /* ignore locked file */
+      }
+    }
+    return { files: removedFiles, bytes: removedBytes };
   };
 
   // Public API

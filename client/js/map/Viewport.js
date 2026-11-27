@@ -38,6 +38,19 @@ class Viewport {
     this._commitCamera({ pitch: this.mapState.getPitch() }, origin);
     this._emitChanged();
   }
+  get bearing() {
+    return typeof this.mapState.getBearing === 'function' ? this.mapState.getBearing() : (this.mapState.bearing || 0);
+  }
+  setBearing(deg, origin = 'ui') {
+    if (typeof this.mapState.setBearing === 'function') {
+      this.mapState.setBearing(deg);
+    } else {
+      const n = Number(deg);
+      this.mapState.bearing = Number.isFinite(n) ? (((n % 360) + 360) % 360) : 0;
+    }
+    this._commitCamera({ bearing: this.bearing }, origin);
+    this._emitChanged();
+  }
   set tileSize(val) {
     if (this.session) this.session.setTileSize(val, { origin: 'viewport' });
     else this.mapState.tileSize = val;
@@ -119,11 +132,21 @@ class Viewport {
 
   pan(dx, dy) {
     if (!dx && !dy) return;
+    let panDx = dx;
+    let panDy = dy;
+    const bearing = this.bearing || 0;
+    if (Math.abs(bearing) > 1e-4) {
+      const rad = (bearing * Math.PI) / 180;
+      const cosB = Math.cos(rad);
+      const sinB = Math.sin(rad);
+      panDx = dx * cosB - dy * sinB;
+      panDy = dx * sinB + dy * cosB;
+    }
     let newCenter;
     if (typeof ViewportAnchor !== 'undefined' && ViewportAnchor.calculatePanCenter) {
-      newCenter = ViewportAnchor.calculatePanCenter(dx, dy, this.centerLat, this.centerLng, this.zoom, this.width, this.height, this.tileSize);
+      newCenter = ViewportAnchor.calculatePanCenter(panDx, panDy, this.centerLat, this.centerLng, this.zoom, this.width, this.height, this.tileSize);
     } else {
-      newCenter = this.screenToLatLng(this.width / 2 - dx, this.height / 2 - dy);
+      newCenter = this.screenToLatLng(this.width / 2 - panDx, this.height / 2 - panDy);
     }
     this._commitCamera({ lat: newCenter.lat, lng: newCenter.lng });
     this._emitChanged();
@@ -214,7 +237,7 @@ class Viewport {
   }
 
   getCenterCoords() {
-    return { lat: this.centerLat, lng: this.centerLng, zoom: this.zoom, pitch: this.pitch };
+    return { lat: this.centerLat, lng: this.centerLng, zoom: this.zoom, pitch: this.pitch, bearing: this.bearing };
   }
 
   _commitCamera(camera, origin) {
@@ -226,6 +249,10 @@ class Viewport {
     if (Number.isFinite(camera.compZoom)) this.mapState.compZoom = camera.compZoom;
     else if (Number.isFinite(camera.uiZoom)) this.mapState.setUIZoom(camera.uiZoom);
     if (Number.isFinite(camera.pitch)) this.mapState.setPitch(camera.pitch);
+    if (Number.isFinite(camera.bearing)) {
+      if (typeof this.mapState.setBearing === 'function') this.mapState.setBearing(camera.bearing);
+      else this.mapState.bearing = (((camera.bearing % 360) + 360) % 360);
+    }
   }
   
   _emitChanged() {

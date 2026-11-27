@@ -45,10 +45,13 @@ console.log('====================================');
 console.log('[OpenGeo] Running Vector Rigging & Expressions Tests...');
 console.log('====================================');
 
-// Read vectorHost.jsx and compositionRig.jsx to verify expressions statically and dynamically
+// Read vectorHost.jsx and compositionRig.jsx (plus shared helpers and vector modules)
+const helpersHostCode = fs.readFileSync(path.join(projectRoot, 'host/modules/helpers.jsx'), 'utf8');
+const vectorStyleCode = fs.readFileSync(path.join(projectRoot, 'host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
 const vectorHostCode = fs.readFileSync(path.join(projectRoot, 'host/modules/vectorHost.jsx'), 'utf8');
 const compositionRigCode = fs.readFileSync(path.join(projectRoot, 'host/modules/compositionRig.jsx'), 'utf8');
 const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/SearchPanel.js'), 'utf8');
+const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpersHostCode;
 
 // 1. Verify text layer is strictly parented to controller with 100% scale
 {
@@ -213,14 +216,14 @@ const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/Sea
 
 // 16. Shape layer effect controls for label management
 {
-  const hasShowLabel = /opengeoVectorAddCheckbox\(fx,\s*"Show Label",\s*true\)/.test(vectorHostCode);
-  const hasLabelSize = /opengeoVectorAddSlider\(fx,\s*"Label Size",\s*100\)/.test(vectorHostCode);
-  const hasLabelOffsetX = /opengeoVectorAddSlider\(fx,\s*"Label Offset X",\s*0\)/.test(vectorHostCode);
-  const hasLabelOffsetY = /opengeoVectorAddSlider\(fx,\s*"Label Offset Y",\s*0\)/.test(vectorHostCode);
-  const hasScaleWithZoom = /opengeoVectorAddCheckbox\(fx,\s*"Scale with Zoom",\s*false\)/.test(vectorHostCode);
-  const hasReferenceZoom = /opengeoVectorAddSlider\(fx,\s*"Reference Zoom"/.test(vectorHostCode);
-  const hasMinZoomScale = /opengeoVectorAddSlider\(fx,\s*"Min Zoom Scale",\s*25\)/.test(vectorHostCode);
-  const hasMaxZoomScale = /opengeoVectorAddSlider\(fx,\s*"Max Zoom Scale",\s*400\)/.test(vectorHostCode);
+  const hasShowLabel = /opengeoVectorAddCheckbox\(fx,\s*"Show Label",\s*true\)/.test(vectorAllHostCode);
+  const hasLabelSize = /opengeoVectorAddSlider\(fx,\s*"Label Size",\s*100\)/.test(vectorAllHostCode);
+  const hasLabelOffsetX = /opengeoVectorAddSlider\(fx,\s*"Label Offset X",\s*0\)/.test(vectorAllHostCode);
+  const hasLabelOffsetY = /opengeoVectorAddSlider\(fx,\s*"Label Offset Y",\s*0\)/.test(vectorAllHostCode);
+  const hasScaleWithZoom = /opengeoVectorAddCheckbox\(fx,\s*"Scale with Zoom",\s*false\)/.test(vectorAllHostCode);
+  const hasReferenceZoom = /opengeoVectorAddSlider\(fx,\s*"Reference Zoom"/.test(vectorAllHostCode);
+  const hasMinZoomScale = /opengeoVectorAddSlider\(fx,\s*"Min Zoom Scale",\s*25\)/.test(vectorAllHostCode);
+  const hasMaxZoomScale = /opengeoVectorAddSlider\(fx,\s*"Max Zoom Scale",\s*400\)/.test(vectorAllHostCode);
 
   assert(hasShowLabel && hasLabelSize, 'Shape layer defines Show Label and Label Size controls');
   assert(hasLabelOffsetX && hasLabelOffsetY, 'Shape layer defines Label Offset X and Label Offset Y controls');
@@ -395,6 +398,15 @@ const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/Sea
   // 22f. Host pre-Undo validation
   assert(vectorHostCode.includes('var prepared = opengeoVectorReadPayload(filePath);'), 'vectorHost parses and validates payload before opening UndoGroup');
   assert(vectorHostCode.includes("if (!prepared.ok) return 'error: [' + prepared.code"), 'vectorHost returns typed error code on validation failure');
+
+  // 22g. Allow long metadata description strings (2000 chars) without blocking valid GeoJSON
+  const longDescGeoJson = {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [3.05, 36.75] },
+    properties: { name: 'Algiers', description: 'A'.repeat(2000) }
+  };
+  const longDescRes = validator.parse(longDescGeoJson);
+  assert(longDescRes.ok === true, 'GeoJSONValidator allows 2000-char metadata description without GEOJSON_STRING_LIMIT');
 }
 
 // 23. TASK-4.2: Atomic UndoGroup Integrity for Vector Maps & Features
@@ -419,12 +431,13 @@ const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/Sea
 
 // 25. Mathematical Lock: Vector shape layer anchor point, controller Null, and spatial pins perfectly match MapPivot raster tiles across keyframes
 {
-  assert(vectorHostCode.includes('(s1 / curScale) * (1 - uZoom)'), 'vectorHost Anchor Point expression implements screen-space camera velocity matching MapPivot');
-  assert(vectorHostCode.includes('(s2 / curScale) * uZoom'), 'vectorHost Anchor Point expression implements screen-space zoom-out velocity matching MapPivot');
+  assert(helpersHostCode.includes('(s1 / curScale) * (1 - uZoom)'), 'helpers.jsx shared camera-follow builder implements screen-space camera velocity');
+  assert(helpersHostCode.includes('(s2 / curScale) * uZoom'), 'helpers.jsx shared camera-follow builder implements screen-space zoom-out velocity');
+  assert(vectorHostCode.includes('opengeoBuildCameraFollowExpression'), 'vectorHost delegates camera-follow expressions to shared helpers builder');
+  assert(vectorHostCode.includes('$._opengeo.vector.pathBuilder') && vectorHostCode.includes('$._opengeo.vector.styleEngine'), 'vectorHost wires pathBuilder and styleEngine modules');
 
   const pinCode = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
-  assert(pinCode.includes('(s1 / curScale) * (1 - uZoom)'), 'spatialPinHost Position expression implements screen-space camera velocity matching MapPivot');
-  assert(pinCode.includes('(s2 / curScale) * uZoom'), 'spatialPinHost Position expression implements screen-space zoom-out velocity matching MapPivot');
+  assert(pinCode.includes('opengeoBuildCameraFollowExpression'), 'spatialPinHost delegates Position interpolation to shared helpers builder');
 
   // Simulation of keyframe trajectory:
   // Keyframe 1: t=0, lat=25.1972, lon=55.2744, zoom=14
@@ -494,6 +507,13 @@ const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/Sea
 
     assert(driftX < 1e-9 && driftY < 1e-9, `Zero Vector Drift at t=${t.toFixed(2)}s (z=${currentZoom.toFixed(1)}): ΔX=${driftX.toFixed(2)}px, ΔY=${driftY.toFixed(2)}px (< 1e-9 px)`);
   }
+
+  // 26. Unified MAX_ZOOM (23), Scale fallback in spatialPinHost, and intermediate Lat/Lon keyframe bracketing
+  assert(!/Math\.min\(22,/.test(vectorHostCode), 'vectorHost.jsx uses MAX_ZOOM instead of hardcoded cap 22');
+  assert(!/Math\.min\(22,/.test(pinCode), 'spatialPinHost.jsx uses MAX_ZOOM instead of hardcoded cap 22');
+  assert(pinCode.includes('opengeoVectorEscapeExpressionString'), 'spatialPinHost escapes mapLayerName with Unicode-safe escaper');
+  assert(helpersHostCode.includes('subProps = ['), 'shared camera-follow builder brackets intermediate Lat/Lon keyframes inside Zoom intervals');
+  assert(pinCode.includes("latVar: 'ctrlLatEff'"), 'spatialPinHost configures shared camera-follow builder with Pin controller properties');
 }
 
 console.log('====================================');

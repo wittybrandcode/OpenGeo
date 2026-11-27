@@ -26,6 +26,7 @@ class ToolbarController {
     this._bindProviderSettings();
     this._bindCompositionSettings();
     this._bindSpatialPinModal();
+    this._bindRouteArcModal();
     this._bindActions();
     this._bindGeoJSONImport();
   }
@@ -99,14 +100,41 @@ class ToolbarController {
     const customUrl = document.getElementById('provider-custom-url');
     const studioToggle = document.getElementById('setting-studio-outlines-toggle');
     const ultraToggle = document.getElementById('setting-ultra-osm-outlines-toggle');
+    const cacheUsageEl = document.getElementById('disk-cache-usage');
+    const cacheLimitInput = document.getElementById('disk-cache-limit-mb');
+    const clearCacheBtn = document.getElementById('clear-tile-cache-btn');
     this._renderProviderKeyFields(fields);
     if (!modal || !manager) return;
+
+    const refreshCacheUsage = () => {
+      if (!cacheUsageEl) return;
+      try {
+        if (typeof OpenGeo !== 'undefined' && OpenGeo.Engine && typeof OpenGeo.Engine.getDiskCacheStats === 'function') {
+          const stats = OpenGeo.Engine.getDiskCacheStats(OpenGeo.Engine.getDefaultCacheDir());
+          const mb = ((stats.bytes || 0) / (1024 * 1024)).toFixed(1);
+          cacheUsageEl.textContent = mb + ' MB (' + (stats.files || 0) + ' cached tiles)';
+          return;
+        }
+      } catch (_statsErr) {}
+      cacheUsageEl.textContent = 'Unavailable in this environment';
+    };
 
     const close = () => { modal.style.display = 'none'; };
     this._listen(document.getElementById('provider-settings-btn'), 'click', () => {
       const settings = manager.getSettings();
       this._fillProviderKeys(settings);
       if (customUrl) customUrl.value = settings.customUrl || '';
+      if (cacheLimitInput) {
+        let savedMb = 512;
+        try {
+          if (typeof localStorage !== 'undefined') {
+            const rawMb = Number(localStorage.getItem('opengeo_tile_cache_limit_mb'));
+            if (isFinite(rawMb) && rawMb >= 64) savedMb = Math.round(rawMb);
+          }
+        } catch (_limitErr) {}
+        cacheLimitInput.value = String(savedMb);
+      }
+      refreshCacheUsage();
       if (studioToggle) {
         let isStudioEnabled = true;
         try {
@@ -138,6 +166,35 @@ class ToolbarController {
         lucide.createIcons({ root: modal });
       }
     });
+    this._listen(clearCacheBtn, 'click', () => {
+      let clearedTiles = 0;
+      let clearedBytes = 0;
+      try {
+        if (typeof OpenGeo !== 'undefined' && OpenGeo.Engine && typeof OpenGeo.Engine.clearDiskCache === 'function') {
+          const res = OpenGeo.Engine.clearDiskCache(OpenGeo.Engine.getDefaultCacheDir());
+          clearedTiles = res.files || 0;
+          clearedBytes = res.bytes || 0;
+        }
+      } catch (_clearTileErr) {}
+      try {
+        if (app.osmBoundaryService && typeof app.osmBoundaryService.clearCache === 'function') {
+          app.osmBoundaryService.clearCache();
+        }
+      } catch (_clearOsmErr) {}
+      try {
+        if (app.tileManager && typeof app.tileManager.clearCache === 'function') {
+          app.tileManager.clearCache();
+        }
+      } catch (_clearMemErr) {}
+      refreshCacheUsage();
+      if (typeof globalEventBus !== 'undefined') {
+        const mb = (clearedBytes / (1024 * 1024)).toFixed(1);
+        globalEventBus.emit('toast:show', {
+          message: 'Cleared ' + clearedTiles + ' cached tiles (' + mb + ' MB)',
+          type: 'info'
+        });
+      }
+    });
     this._listen(document.getElementById('provider-settings-close'), 'click', close);
     this._listen(document.getElementById('provider-settings-cancel'), 'click', close);
     this._listen(document.getElementById('provider-settings-save'), () => {
@@ -148,6 +205,15 @@ class ToolbarController {
       if (!result.ok) {
         globalEventBus.emit('toast:show', { message: result.message, type: 'error' });
         return;
+      }
+      if (cacheLimitInput) {
+        const parsedMb = Math.max(64, Math.min(8192, Math.round(Number(cacheLimitInput.value) || 512)));
+        cacheLimitInput.value = String(parsedMb);
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('opengeo_tile_cache_limit_mb', String(parsedMb));
+          }
+        } catch (_limitSaveErr) {}
       }
       if (studioToggle) {
         const isEnabled = !!studioToggle.checked;
@@ -243,6 +309,8 @@ class ToolbarController {
         }
       } catch (error) {
         console.error('[ToolbarController] Failed to check project state', error);
+        globalEventBus.emit('toast:show', { message: 'Unable to connect to After Effects: ' + error.message, type: 'error' });
+        return;
       }
       let existingNames = [];
       try {
@@ -321,23 +389,119 @@ class ToolbarController {
         const optLabel = document.getElementById('pin-opt-label');
         const optSelected = document.getElementById('pin-opt-selected');
         const optOrient = document.getElementById('pin-opt-orient');
+        const altInput = document.getElementById('pin-altitude-input');
         const scaleRadio = document.querySelector('input[name="pin-scale-mode"]:checked');
+        const pinSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pin';
+        const pinFeatureId = `pin-${pinSlug}-${Date.now().toString(36)}`;
+        const pinAltitude = altInput ? (Number(altInput.value) || 0) : 0;
 
         const options = {
+          featureId: pinFeatureId,
           attachGraphic: optGraphic ? optGraphic.checked : true,
           attachLabel: optLabel ? optLabel.checked : true,
           attachSelected: optSelected ? optSelected.checked : false,
           autoOrient: optOrient ? optOrient.checked : false,
           maintainScreenSize: scaleRadio ? scaleRadio.value === 'maintain' : true,
+          altitude: pinAltitude,
           color: this._selectedPinColor || '#1473e6'
         };
 
         hide();
         try {
-          await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name, options);
+          const pinLat = app.mapState.latitude;
+          const pinLng = app.mapState.longitude;
+          const pinLayerId = await app.spatialPin.addPin(app.activeCompId, pinLat, pinLng, name, options);
+          if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
+            app.featureManager.registerPin({
+              featureId: pinFeatureId,
+              name,
+              lat: pinLat,
+              lng: pinLng,
+              color: options.color,
+              altitude: pinAltitude,
+              pinLayerId,
+              hostPresent: true
+            });
+          }
           globalEventBus.emit('toast:show', { message: `Spatial Pin "${name}" created in AE!`, type: 'success' });
         } catch (error) {
           globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
+        }
+      });
+    }
+  }
+
+  _bindRouteArcModal() {
+    const modal = document.getElementById('route-arc-modal');
+    const openBtn = document.getElementById('route-arc-btn');
+    if (!modal || !openBtn) return;
+    const closeBtn = document.getElementById('route-modal-close');
+    const cancelBtn = document.getElementById('route-modal-cancel');
+    const createBtn = document.getElementById('route-modal-create');
+    const startCenterBtn = document.getElementById('route-use-center-start');
+    const endCenterBtn = document.getElementById('route-use-center-end');
+
+    const hide = () => {
+      modal.style.display = 'none';
+      modal.classList.remove('visible');
+    };
+    const show = () => {
+      modal.style.display = 'flex';
+      modal.classList.add('visible');
+      if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: modal }), 0);
+    };
+
+    this._listen(openBtn, 'click', show);
+    if (closeBtn) this._listen(closeBtn, 'click', hide);
+    if (cancelBtn) this._listen(cancelBtn, 'click', hide);
+    if (startCenterBtn) {
+      this._listen(startCenterBtn, 'click', () => {
+        const latEl = document.getElementById('route-start-lat');
+        const lngEl = document.getElementById('route-start-lng');
+        if (latEl && this.app.mapState) latEl.value = this.app.mapState.latitude.toFixed(4);
+        if (lngEl && this.app.mapState) lngEl.value = this.app.mapState.longitude.toFixed(4);
+      });
+    }
+    if (endCenterBtn) {
+      this._listen(endCenterBtn, 'click', () => {
+        const latEl = document.getElementById('route-end-lat');
+        const lngEl = document.getElementById('route-end-lng');
+        if (latEl && this.app.mapState) latEl.value = this.app.mapState.latitude.toFixed(4);
+        if (lngEl && this.app.mapState) lngEl.value = this.app.mapState.longitude.toFixed(4);
+      });
+    }
+    if (createBtn) {
+      this._listen(createBtn, 'click', async () => {
+        const app = this.app;
+        if (typeof GeoRouteMath === 'undefined' || typeof GeoRouteMath.buildRoutePayload !== 'function') {
+          globalEventBus.emit('toast:show', { message: 'GeoRouteMath engine unavailable.', type: 'error' });
+          return;
+        }
+        try {
+          const payload = GeoRouteMath.buildRoutePayload({
+            name: (document.getElementById('route-name-input') || {}).value,
+            startLat: (document.getElementById('route-start-lat') || {}).value,
+            startLng: (document.getElementById('route-start-lng') || {}).value,
+            endLat: (document.getElementById('route-end-lat') || {}).value,
+            endLng: (document.getElementById('route-end-lng') || {}).value,
+            color: (document.getElementById('route-color-input') || {}).value,
+            strokeWidth: (document.getElementById('route-width-input') || {}).value,
+            zArchElevation: (document.getElementById('route-arch-input') || {}).value,
+            revealDuration: (document.getElementById('route-reveal-input') || {}).value,
+            trackPathNull: !!(document.getElementById('route-tracker-check') && document.getElementById('route-tracker-check').checked),
+            animateReveal: true,
+            referenceZoom: app.mapState ? app.mapState.compZoom : 4
+          });
+          hide();
+          if (app.activeCompId && app.featureManager) {
+            await app.featureManager.drawPayloadInAE(payload, 'route');
+            globalEventBus.emit('toast:show', { message: `Route arc "${payload.displayName}" created in AE!`, type: 'success' });
+          } else if (app.featureManager) {
+            await app.featureManager.registerPreview(payload, 'route');
+            globalEventBus.emit('toast:show', { message: `Route arc "${payload.displayName}" added to preview.`, type: 'info' });
+          }
+        } catch (routeErr) {
+          globalEventBus.emit('toast:show', { message: 'Route failed: ' + routeErr.message, type: 'error' });
         }
       });
     }
@@ -388,6 +552,25 @@ class ToolbarController {
     });
     this._listen(document.getElementById('keyframe-add-btn'), 'click', () => this._addKeyframe());
     this._listen(document.getElementById('keyframe-record-btn'), 'click', () => this._setKeyframeRecording(!app.isKeyframeRecording));
+    const easingSelect = document.getElementById('keyframe-easing-preset');
+    if (easingSelect) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const savedPreset = localStorage.getItem('opengeo_easing_preset');
+          if (savedPreset && Array.from(easingSelect.options).some(opt => opt.value === savedPreset)) {
+            easingSelect.value = savedPreset;
+          }
+        }
+      } catch (_presetErr) {}
+      this._listen(easingSelect, 'change', () => {
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('opengeo_easing_preset', easingSelect.value);
+          }
+        } catch (_savePresetErr) {}
+      });
+    }
+    this._listen(document.getElementById('keyframe-easing-apply-btn'), 'click', () => this._applyKeyframeEasing());
     this._listen(document.getElementById('pin-btn'), 'click', () => this._addSpatialPin());
     this._listen(document.getElementById('clear-markers-btn'), 'click', () => this._clearMapAnimation());
   }
@@ -512,7 +695,20 @@ class ToolbarController {
     if (requestedName === null) return;
     const name = String(requestedName).trim() || 'Spatial Pin';
     try {
-      await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name);
+      const featureId = `pin-quick-${Date.now().toString(36)}`;
+      const pinLayerId = await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name, { featureId });
+      if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
+        app.featureManager.registerPin({
+          featureId,
+          name,
+          lat: app.mapState.latitude,
+          lng: app.mapState.longitude,
+          color: '#1473e6',
+          altitude: 0,
+          pinLayerId,
+          hostPresent: true
+        });
+      }
       globalEventBus.emit('toast:show', { message: `Spatial Pin "${name}" created in AE!`, type: 'success' });
     } catch (error) {
       globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
@@ -537,7 +733,8 @@ class ToolbarController {
       lat: app.mapState.latitude,
       lng: app.mapState.longitude,
       zoom: app.mapState.compZoom,
-      pitch: app.mapState.pitch || 0
+      pitch: app.mapState.pitch || 0,
+      bearing: app.mapState.bearing || 0
     };
     const mutationKey = String(compId);
     const previous = this._keyframeMutationTails.get(mutationKey) || Promise.resolve(true);
@@ -548,7 +745,7 @@ class ToolbarController {
         // build or trigger a second, redundant viewport preview afterwards.
         app.syncManager.prepareForKeyframeMutation();
         await app.aeBridge.invoke('keyframe.add', {
-          compId, lat: camera.lat, lng: camera.lng, zoom: camera.zoom, pitch: camera.pitch
+          compId, lat: camera.lat, lng: camera.lng, zoom: camera.zoom, pitch: camera.pitch, bearing: camera.bearing
         });
         if (!options.silent) globalEventBus.emit('toast:show', { message: 'Keyframe added!', type: 'success' });
         if (app.activeCompId === compId) app.syncManager.queueTrajectoryPreview();
@@ -576,6 +773,34 @@ class ToolbarController {
     const pending = this._keyframeMutationTails.get(String(compId));
     if (!pending) return true;
     return pending;
+  }
+
+  async _applyKeyframeEasing() {
+    const app = this.app;
+    if (!app.activeCompId) {
+      globalEventBus.emit('toast:show', { message: 'No active comp! Create or open an OpenGeo comp first.', type: 'error' });
+      return false;
+    }
+    const select = document.getElementById('keyframe-easing-preset');
+    const preset = (select && select.value) || 'CINEMATIC';
+    const customInfluence = preset === 'CINEMATIC' ? 75 : (preset === 'EASE_IN' || preset === 'EASE_OUT' ? 66 : 33.333333);
+    const easingType = preset === 'CINEMATIC' ? 'EASY_EASE' : preset;
+    try {
+      const res = await app.aeBridge.invoke('trajectory.syncEasing', {
+        compId: app.activeCompId,
+        easingType,
+        customInfluence
+      });
+      globalEventBus.emit('toast:show', {
+        message: `Applied ${select ? select.options[select.selectedIndex].text : preset} easing to camera keyframes.`,
+        type: 'success',
+        duration: 2400
+      });
+      return res;
+    } catch (error) {
+      globalEventBus.emit('toast:show', { message: 'Failed to apply easing: ' + error.message, type: 'error' });
+      return false;
+    }
   }
 
   async _clearMapAnimation() {

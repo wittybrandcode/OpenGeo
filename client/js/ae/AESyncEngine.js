@@ -163,10 +163,13 @@ class AESyncEngine {
     const currentLng = this.session.mapState.longitude;
     const currentZoom = this.session.mapState.compZoom;
     const currentPitch = this.session.mapState.pitch || 0;
+    const currentBearing = this.session.mapState.bearing || 0;
 
     if (!this.isKeyframeRecording && this._lastPushedCamera && this._lastPushedCamera.compId === compId) {
       const pitchDiff = Math.abs(currentPitch - (this._lastPushedCamera.pitch || 0));
-      const isEquivalent = pitchDiff < 0.1 && (typeof MercatorProjection !== 'undefined' && MercatorProjection.camerasEquivalent
+      const rawBearDiff = Math.abs(currentBearing - (this._lastPushedCamera.bearing || 0));
+      const bearingDiff = Math.min(rawBearDiff, 360 - rawBearDiff);
+      const isEquivalent = pitchDiff < 0.1 && bearingDiff < 0.5 && (typeof MercatorProjection !== 'undefined' && MercatorProjection.camerasEquivalent
         ? MercatorProjection.camerasEquivalent(
             { lat: currentLat, lng: currentLng, zoom: currentZoom },
             this._lastPushedCamera,
@@ -184,10 +187,11 @@ class AESyncEngine {
       lng: currentLng,
       zoom: currentZoom,
       pitch: currentPitch,
+      bearing: currentBearing,
       recordKeyframe: this.isKeyframeRecording,
       revision: this._nextRevision()
     };
-    this._lastPushedCamera = { compId, lat: currentLat, lng: currentLng, zoom: currentZoom, pitch: currentPitch };
+    this._lastPushedCamera = { compId, lat: currentLat, lng: currentLng, zoom: currentZoom, pitch: currentPitch, bearing: currentBearing };
     // A poll that started before this local intent is necessarily stale, even
     // while the debounced write has not reached After Effects yet.
     this._latestLocalIntentRevision = this._pendingCamera.revision;
@@ -268,7 +272,7 @@ class AESyncEngine {
           globalEventBus.emit(eventName, { newId: state.compId, oldId, camera: state.camera });
         }
         if (state.camera) {
-          const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.pitch || 0}`;
+          const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.bearing || 0}_${state.camera.pitch || 0}`;
           this._lastAeCamState = camHash;
           if (typeof globalEventBus !== 'undefined') {
             const eventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_AE_CAMERA : 'sync:aeCamera';
@@ -298,7 +302,7 @@ class AESyncEngine {
       }
 
       if (state.camera) {
-        const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.pitch || 0}`;
+        const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.bearing || 0}_${state.camera.pitch || 0}`;
         if (this._shouldIgnoreAeCamera(state.camera, state.appliedRevision)) return;
         if (camHash !== this._lastAeCamState) {
           this._lastAeCamState = camHash;
@@ -344,7 +348,7 @@ class AESyncEngine {
       this._acknowledgeRevision(revision);
       this._deleteAcknowledgedWrites(revision);
       if (MercatorProjection.camerasEquivalent(camera, localWrite, { pixelTolerance: 1, zoomTolerance: 0.002 })) {
-        this._lastAeCamState = `${camera.lat}_${camera.lng}_${camera.zoom}`;
+        this._lastAeCamState = `${camera.lat}_${camera.lng}_${camera.zoom}_${camera.bearing || 0}_${camera.pitch || 0}`;
         return true;
       }
       // Same revision but different values means the user subsequently moved

@@ -24,15 +24,18 @@ class TilePlanner {
     const blendDuration = options.blendDuration !== undefined ? options.blendDuration : 0;
 
     let minZoom = 99;
+    let maxZoom = -1;
     const frameZooms = [];
     for (let i = 0; i < frames.length; i++) {
       const f = frames[i];
       if (f.zoom < minZoom) minZoom = f.zoom;
+      if (f.zoom > maxZoom) maxZoom = f.zoom;
       const z = Math.max(0, Math.min(maxSourceZoom, Math.floor(f.zoom + currentQualityOffset)));
       frameZooms.push(z);
     }
 
     const minDownloadZoom = Math.max(0, Math.min(maxSourceZoom, Math.floor(minZoom + currentQualityOffset)));
+    const maxDownloadZoom = Math.max(0, Math.min(maxSourceZoom, Math.floor(maxZoom + currentQualityOffset)));
 
     // Detect zoom level boundary transitions across frames
     const zoomTransitions = [];
@@ -67,7 +70,7 @@ class TilePlanner {
     const samples = [];
     
     // Spatial Cache to prevent redundant calculations for identical/near-identical frames
-    let lastFrameState = { lat: null, lon: null, zoom: null, extraZooms: [], tiles: [] };
+    let lastFrameState = { lat: null, lon: null, zoom: null, pitch: null, bearing: null, extraZooms: [], tiles: [] };
 
     for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
       const frame = frames[frameIndex];
@@ -88,6 +91,9 @@ class TilePlanner {
 
       // Check Spatial Cache (if camera hasn't moved significantly, reuse tiles)
       const zoomDiff = Math.abs(frameDownloadZoom - lastFrameState.zoom);
+      const pitchDiff = Math.abs((Number(frame.pitch) || 0) - (Number(lastFrameState.pitch) || 0));
+      const rawBearDiff = Math.abs((((Number(frame.bearing) || 0) % 360 + 360) % 360) - (((Number(lastFrameState.bearing) || 0) % 360 + 360) % 360));
+      const bearingDiff = Math.min(rawBearDiff, 360 - rawBearDiff);
       const extraZoomChanged = (lastFrameState.extraZooms || []).join(',') !== extraZooms.join(',');
       const movementPixels = MercatorProjection.cameraPixelDistance(
         frame,
@@ -99,7 +105,7 @@ class TilePlanner {
       
       // A geographic epsilon changes meaning with latitude and zoom. Reuse is
       // safe only when the projected camera movement is below one source pixel and transitions match.
-      if (hasCachedFrame && movementPixels < 1 && zoomDiff === 0 && !extraZoomChanged) {
+      if (hasCachedFrame && movementPixels < 1 && zoomDiff === 0 && pitchDiff < 0.5 && bearingDiff < 1 && !extraZoomChanged) {
         samples.push({
           sampleId: frame.sampleId !== undefined ? frame.sampleId : `frame-${frameIndex}`,
           camera: frame,
@@ -130,17 +136,21 @@ class TilePlanner {
           transitionTiles = transitionTiles.concat(tTiles);
         }
 
-        // Base Pyramid Coverage:
-        // When includeBaseCoverage is enabled, generate base tiles at minDownloadZoom
-        // for frames with higher zoom levels, placed at the bottom of the layer stack.
+        // Continuous Base Pyramid Coverage:
+        // When the shot spans multiple download zooms, use minDownloadZoom as the
+        // shared base layer for higher-zoom frames; when zoom is constant across
+        // the shot, synthesize a continuous (effectiveZoom - 2) underlay.
         let baseTiles = [];
-        if (includeBaseCoverage === true && effectiveZoom > minDownloadZoom) {
+        const baseCoverageZoom = maxDownloadZoom > minDownloadZoom
+          ? minDownloadZoom
+          : Math.max(0, effectiveZoom - 2);
+        if (includeBaseCoverage === true && effectiveZoom > baseCoverageZoom) {
           baseTiles = CoveragePlanner.planComposition(frame, {
             width: fetchWidth,
             height: fetchHeight,
-            downloadZoom: minDownloadZoom,
+            downloadZoom: baseCoverageZoom,
             tileSize: 256,
-            gutterTiles,
+            gutterTiles: Math.max(1, gutterTiles || 1),
             alignMegaTiles: false
           }).map(bt => Object.assign({}, bt, { isBaseCoverage: true }));
         }
@@ -164,6 +174,8 @@ class TilePlanner {
           lat: frame.lat,
           lon: frame.lon,
           zoom: frameDownloadZoom,
+          pitch: frame.pitch || 0,
+          bearing: frame.bearing || 0,
           extraZooms: extraZooms.slice(),
           tiles: allVisibleTiles
         };

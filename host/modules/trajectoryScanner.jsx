@@ -19,11 +19,14 @@ function opengeoGetCameraProperties(controller) {
   if (!latProp || !lonProp || !zoomProp) return null;
   var pitchEffect = effects.property('Pitch');
   var pitchProp = (pitchEffect && typeof pitchEffect.property === 'function') ? pitchEffect.property(1) : null;
+  var bearingEffect = effects.property('Bearing');
+  var bearingProp = (bearingEffect && typeof bearingEffect.property === 'function') ? bearingEffect.property(1) : null;
   return {
     lat: latProp,
     lon: lonProp,
     zoom: zoomProp,
-    pitch: pitchProp
+    pitch: pitchProp,
+    bearing: bearingProp
   };
 }
 
@@ -41,6 +44,7 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
     var lonProp = cam.lon;
     var zoomProp = cam.zoom;
     var pitchProp = cam.pitch;
+    var bearingProp = cam.bearing;
     
     var fps = comp.frameRate;
     var workStart = comp.workAreaStart;
@@ -49,6 +53,7 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
     var lastKeyTime = null;
     var cameraProperties = [latProp, lonProp, zoomProp];
     if (pitchProp) cameraProperties.push(pitchProp);
+    if (bearingProp) cameraProperties.push(bearingProp);
     for (var propertyIndex = 0; propertyIndex < cameraProperties.length; propertyIndex++) {
       var cameraProperty = cameraProperties[propertyIndex];
       if (cameraProperty.numKeys < 1) continue;
@@ -89,22 +94,31 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
       var lon = lonProp.valueAtTime(sampleTime, false);
       var zoom = zoomProp.valueAtTime(sampleTime, false);
       var pitch = pitchProp ? pitchProp.valueAtTime(sampleTime, false) : 0;
-      frames.push('{"lat":' + lat + ',"lon":' + lon + ',"zoom":' + zoom + ',"pitch":' + pitch + ',"time":' + sampleTime + '}');
+      var bearing = bearingProp ? bearingProp.valueAtTime(sampleTime, false) : 0;
+      if (isFinite(lat) && isFinite(lon) && isFinite(zoom) && isFinite(pitch) && isFinite(bearing)) {
+        frames.push({ lat: lat, lon: lon, zoom: zoom, pitch: pitch, bearing: bearing, time: sampleTime });
+      }
       lastSampleTime = sampleTime;
     }
     if (lastSampleTime === null || Math.abs(lastSampleTime - end) >= 0.000001) {
+      var endLat = latProp.valueAtTime(end, false);
+      var endLon = lonProp.valueAtTime(end, false);
+      var endZoom = zoomProp.valueAtTime(end, false);
       var endPitch = pitchProp ? pitchProp.valueAtTime(end, false) : 0;
-      frames.push('{"lat":' + latProp.valueAtTime(end, false) + ',"lon":' + lonProp.valueAtTime(end, false) + ',"zoom":' + zoomProp.valueAtTime(end, false) + ',"pitch":' + endPitch + ',"time":' + end + '}');
+      var endBearing = bearingProp ? bearingProp.valueAtTime(end, false) : 0;
+      if (isFinite(endLat) && isFinite(endLon) && isFinite(endZoom) && isFinite(endPitch) && isFinite(endBearing)) {
+        frames.push({ lat: endLat, lon: endLon, zoom: endZoom, pitch: endPitch, bearing: endBearing, time: end });
+      }
     }
-    
-    return '{"frames":[' + frames.join(',') + ']}';
+
+    return JSON.stringify({ frames: frames });
   } catch (e) {
     var errStr = e.toString().replace(/"/g, '\\"').replace(/\n/g, '\\n');
     return 'error: ' + errStr;
   }
 }
 
-function opengeoAddKeyframe(compId, lat, lon, zoom, pitch) {
+function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
   return withUndoGroup("OpenGeo: Add Keyframe", function() {
     try {
     var comp = ensureComp(compId);
@@ -119,18 +133,21 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch) {
     var lonProp = cam.lon;
     var zoomProp = cam.zoom;
     var pitchProp = cam.pitch;
+    var bearingProp = cam.bearing;
     
     var t = comp.time;
     
     // Atomic keyframe seeding: If the camera was static (no keyframes) and the
     // new keyframe is being added at t > 0, preserve the initial framing by
     // setting an anchor keyframe at t = 0 first.
-    var isStatic = latProp.numKeys === 0 && lonProp.numKeys === 0 && zoomProp.numKeys === 0 && (!pitchProp || pitchProp.numKeys === 0);
+    var isStatic = latProp.numKeys === 0 && lonProp.numKeys === 0 && zoomProp.numKeys === 0 &&
+      (!pitchProp || pitchProp.numKeys === 0) && (!bearingProp || bearingProp.numKeys === 0);
     if (isStatic && t > 0.001) {
       latProp.setValueAtTime(0, latProp.valueAtTime(0, false));
       lonProp.setValueAtTime(0, lonProp.valueAtTime(0, false));
       zoomProp.setValueAtTime(0, zoomProp.valueAtTime(0, false));
       if (pitchProp) pitchProp.setValueAtTime(0, pitchProp.valueAtTime(0, false));
+      if (bearingProp) bearingProp.setValueAtTime(0, bearingProp.valueAtTime(0, false));
     }
     
     latProp.setValueAtTime(t, lat);
@@ -139,6 +156,10 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch) {
     if (pitchProp && pitch !== undefined && pitch !== null && isFinite(parseFloat(pitch))) {
       var clampedPitch = Math.max(0, Math.min(45, parseFloat(pitch)));
       pitchProp.setValueAtTime(t, clampedPitch);
+    }
+    if (bearingProp && bearing !== undefined && bearing !== null && isFinite(parseFloat(bearing))) {
+      var normalizedBearing = ((parseFloat(bearing) % 360) + 360) % 360;
+      bearingProp.setValueAtTime(t, normalizedBearing);
     }
     
     return 'success';
@@ -164,6 +185,7 @@ function opengeoClearCameraKeyframes(compId) {
       var lonProp = cam.lon;
       var zoomProp = cam.zoom;
       var pitchProp = cam.pitch;
+      var bearingProp = cam.bearing;
       var properties = [latProp, lonProp, zoomProp];
       var values = [
         latProp.valueAtTime(comp.time, false),
@@ -173,6 +195,10 @@ function opengeoClearCameraKeyframes(compId) {
       if (pitchProp) {
         properties.push(pitchProp);
         values.push(pitchProp.valueAtTime(comp.time, false));
+      }
+      if (bearingProp) {
+        properties.push(bearingProp);
+        values.push(bearingProp.valueAtTime(comp.time, false));
       }
       var removed = 0;
 
@@ -186,7 +212,13 @@ function opengeoClearCameraKeyframes(compId) {
       return JSON.stringify({
         status: 'success',
         keysRemoved: removed,
-        camera: { lat: values[0], lng: values[1], zoom: values[2], pitch: pitchProp ? values[3] : 0 }
+        camera: {
+          lat: values[0],
+          lng: values[1],
+          zoom: values[2],
+          pitch: pitchProp ? values[3] : 0,
+          bearing: bearingProp ? values[pitchProp ? 4 : 3] : 0
+        }
       });
     } catch (e) {
       var errStr = e.toString().replace(/"/g, '\\"').replace(/\n/g, '\\n');
@@ -210,14 +242,16 @@ function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
       var lonProp = cam.lon;
       var zoomProp = cam.zoom;
       var pitchProp = cam.pitch;
+      var bearingProp = cam.bearing;
       var properties = [latProp, lonProp, zoomProp];
       if (pitchProp) properties.push(pitchProp);
-
-      var influence = (customInfluence !== undefined && customInfluence !== null && isFinite(Number(customInfluence)))
-        ? Math.max(0.1, Math.min(100, Number(customInfluence)))
-        : 33.333333;
+      if (bearingProp) properties.push(bearingProp);
 
       var type = String(easingType || 'EASY_EASE').toUpperCase();
+      var defaultInf = (type === 'CINEMATIC') ? 75 : 33.333333;
+      var influence = (customInfluence !== undefined && customInfluence !== null && isFinite(Number(customInfluence)))
+        ? Math.max(0.1, Math.min(100, Number(customInfluence)))
+        : defaultInf;
 
       for (var pIdx = 0; pIdx < properties.length; pIdx++) {
         var prop = properties[pIdx];

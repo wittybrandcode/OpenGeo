@@ -191,6 +191,45 @@ test('Rejects non-coordinate search queries safely', () => {
   assert.strictEqual(UniversalGeoParser.parse(null), null);
 });
 
+// 16. Shortlink SSRF & Policy Guards
+test('resolveShortlink enforces HTTPS, trusted shortlink hostnames, AbortController timeout, and final URL validation', async () => {
+  const prevFetch = global.fetch;
+  const prevNetPolicy = global.NetworkPolicy;
+  let fetchCalled = false;
+  let seenSignal = null;
+
+  global.NetworkPolicy = {
+    validateHttpsUrl: (raw) => {
+      const ok = /^https:\/\/[^\s]+$/i.test(String(raw || '').trim());
+      return ok ? { ok: true, url: String(raw).trim() } : { ok: false };
+    },
+    validateFinalUrl: (raw) => ({ ok: /^https:\/\/[^\s]+$/i.test(String(raw || '').trim()), url: raw })
+  };
+  global.fetch = async (_url, opts) => {
+    fetchCalled = true;
+    seenSignal = opts && opts.signal;
+    return { url: 'https://www.google.com/maps/@36.7528,3.0420,14z' };
+  };
+
+  try {
+    const httpRejected = await UniversalGeoParser.resolveShortlink('http://maps.app.goo.gl/abc');
+    assert.strictEqual(httpRejected, null);
+    assert.strictEqual(fetchCalled, false, 'HTTP shortlink must not call fetch');
+
+    const untrustedHost = await UniversalGeoParser.resolveShortlink('https://evil.example.com/maps');
+    assert.strictEqual(untrustedHost, null);
+    assert.strictEqual(fetchCalled, false, 'Untrusted shortlink host must not call fetch');
+
+    const resolved = await UniversalGeoParser.resolveShortlink('https://maps.app.goo.gl/validKey');
+    assert.strictEqual(fetchCalled, true);
+    assert(seenSignal && typeof seenSignal.aborted === 'boolean', 'fetch must receive AbortController signal');
+    assert(resolved && resolved.valid && resolved.lat === 36.7528 && resolved.lng === 3.0420);
+  } finally {
+    global.fetch = prevFetch;
+    global.NetworkPolicy = prevNetPolicy;
+  }
+});
+
 console.log('====================================');
 console.log(`Universal Geo Parser Tests: Passed: ${passed} | Failed: ${failed}`);
 console.log('====================================');
