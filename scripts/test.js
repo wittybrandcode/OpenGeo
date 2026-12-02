@@ -5260,6 +5260,21 @@ assertDoesNotThrow(() => {
       throw new Error('Choropleth color update did not synchronize floating Selected Maps sidebar swatches');
     }
 
+    // Preserve original composition camera: modal frames GeoJSON locally without changing app.viewport
+    const origViewport = { centerLat: 48.8566, centerLng: 2.3522, zoom: 7, setCenter() { throw new Error('Should not move app.viewport by default'); }, setZoom() { throw new Error('Should not zoom app.viewport by default'); } };
+    modal.app = { viewport: origViewport };
+    const camTestPromise = modal.open(lDataset, { name: 'cam-check.geojson', size: 128 }).then((cfg) => {
+      if (!cfg || cfg.fitCamera !== false) {
+        throw new Error('GeoJSONImportModal should default fitCamera to false to preserve the composition scene camera');
+      }
+    });
+    pendingAsyncTests.push(camTestPromise);
+    if (origViewport.centerLat !== 48.8566 || origViewport.centerLng !== 2.3522 || origViewport.zoom !== 7) {
+      throw new Error('GeoJSON modal altered main app.viewport instead of framing only its own preview');
+    }
+    modal.toggleFeatureByIndex(0);
+    modal._handleImport();
+
     // close() releases dataset references cleanly
     modal.close();
     if (modal.validation !== null || modal.features.length !== 0 || modal._filteredFeatures.length !== 0) {

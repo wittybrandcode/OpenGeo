@@ -802,8 +802,8 @@
             <input type="checkbox" id="geojson-opt-labels" checked>
             <i data-lucide="type"></i>
           </label>
-          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-fit-camera-btn" title="Fit After Effects camera to selected bounds on import">
-            <input type="checkbox" id="geojson-opt-fit-camera" checked>
+          <label class="toolbar-btn geojson-opt-chip" id="geojson-opt-fit-camera-btn" title="Move composition camera to selected bounds on import (off keeps original scene camera)">
+            <input type="checkbox" id="geojson-opt-fit-camera">
             <i data-lucide="locate-fixed"></i>
           </label>
           <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-simplify-container" title="Auto-simplify dense paths for smooth AE timeline performance">
@@ -1200,7 +1200,7 @@
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
   <script src="js/ui/ToolbarController.js?v=12"></script>
-  <script src="js/ui/GeoJSONImportModal.js?v=6"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=7"></script>
   <script src="js/ui/LocationHudController.js?v=3"></script>
   <script src="js/core/AEBridge.js?v=2"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>

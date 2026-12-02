@@ -640,6 +640,7 @@
       if (this._elements.filterInput) this._elements.filterInput.value = '';
       if (this._elements.selectionFilter) this._elements.selectionFilter.value = 'all';
       if (this._elements.optShowExcluded) this._elements.optShowExcluded.checked = true;
+      if (this._elements.optFitCamera) this._elements.optFitCamera.checked = false;
       this._setTypeFilter('all', { skipApply: true });
 
       if (this._modalLayer) {
@@ -1844,7 +1845,7 @@
       if (selected.length === 0) return;
 
       const createLabels = this._elements.optLabels ? this._elements.optLabels.checked : true;
-      const fitCamera = this._elements.optFitCamera ? this._elements.optFitCamera.checked : true;
+      const fitCamera = this._elements.optFitCamera ? Boolean(this._elements.optFitCamera.checked) : false;
       const autoSimplify = this._elements.optSimplify ? this._elements.optSimplify.checked : true;
 
       const importPayload = {
