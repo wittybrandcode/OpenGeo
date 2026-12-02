@@ -570,19 +570,26 @@ class VectorMapManager {
     return payload;
   }
 
-  _buildSelectedSignatureMaterial(layerName, mode, selectedFeatures) {
-    const parts = [layerName.toLowerCase(), mode, String(selectedFeatures.length)];
-    const limit = Math.min(selectedFeatures.length, 250);
-    for (let i = 0; i < limit; i++) {
+  _buildSelectedSignatureMaterial(layerName, mode, selectedFeatures, blocColor = '') {
+    let fnv = 2166136261;
+    const mix = (str) => {
+      for (let k = 0; k < str.length; k++) {
+        fnv ^= str.charCodeAt(k);
+        fnv = Math.imul(fnv, 16777619);
+      }
+    };
+    const count = Array.isArray(selectedFeatures) ? selectedFeatures.length : 0;
+    for (let i = 0; i < count; i++) {
       const f = selectedFeatures[i];
       if (!f) continue;
       const g = f.geometry || {};
       const p = f.properties || {};
       const name = p.name || p.NAME || f.id || '';
       const cLen = Array.isArray(g.coordinates) ? g.coordinates.length : 0;
-      parts.push(`${g.type || ''}:${name}:${cLen}`);
+      mix(`${i}:${g.type || ''}:${name}:${cLen}|`);
     }
-    return parts.join('|');
+    const modeColor = mode === 'bloc' && blocColor ? String(blocColor).toLowerCase() : '';
+    return `${String(layerName || '').toLowerCase()}|${mode}|${modeColor}|${count}|${(fnv >>> 0).toString(36)}`;
   }
 
   _buildCustomGeoJSONPayload(validation, fileName, importConfig) {
@@ -593,7 +600,7 @@ class VectorMapManager {
       ? importConfig.selectedFeatures
       : validation.features;
 
-    const identityMaterial = this._buildSelectedSignatureMaterial(layerName, importConfig.mode, selectedFeatures);
+    const identityMaterial = this._buildSelectedSignatureMaterial(layerName, importConfig.mode, selectedFeatures, importConfig.blocColor);
     const featureSignature = `geojson-${this._hashText(identityMaterial)}`;
     const layers = [];
     const labels = [];

@@ -155,7 +155,8 @@ class GeoJSONLayer {
     if (lastIdx >= 2) {
       out.push(pts[lastIdx], pts[lastIdx + 1]);
     }
-    if (closed && out.length < 6) return pts;
+    // A valid closed ring requires at least 4 vertex pairs (8 floats: A, B, C, A)
+    if (closed && out.length < 8) return pts;
     return new Float32Array(out);
   }
 
@@ -282,13 +283,19 @@ class GeoJSONLayer {
   _getScreenBox(fi, projector) {
     const wb = this._worldBounds[fi];
     if (projector && wb) {
+      const spanWx = wb[2] - wb[0];
+      if (spanWx > 131072 || spanWx < 0) return null; // spans across antimeridian
+      let dx0 = wb[0] - projector.centerWx;
+      if (dx0 > 131072) dx0 -= 262144;
+      else if (dx0 < -131072) dx0 += 262144;
+      const x0 = projector.halfW + dx0 * projector.scale;
+      const x1 = projector.halfW + (dx0 + spanWx) * projector.scale;
       const tl = projector.toScreen(wb[0], wb[1]);
       const br = projector.toScreen(wb[2], wb[3]);
-      if (Math.abs(wb[2] - wb[0]) > 131072) return null; // spans across antimeridian
       return {
-        minX: Math.min(tl.x, br.x),
+        minX: Math.min(x0, x1),
         minY: Math.min(tl.y, br.y),
-        maxX: Math.max(tl.x, br.x),
+        maxX: Math.max(x0, x1),
         maxY: Math.max(tl.y, br.y)
       };
     }

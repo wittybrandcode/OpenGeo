@@ -35,6 +35,8 @@ class LocationHudController {
     this._lastScaleWidth = -1;
     this._lastOfflineKey = '';
     this._continuousBearing = null;
+    this._exit3DTimer = null;
+    this._has3DBufferActive = false;
   }
 
   bind() {
@@ -255,7 +257,23 @@ class LocationHudController {
     const contB = this._resolveContinuousBearing(b);
     const is3D = p > 0 || Math.abs(b) > 0.05;
     if (this.app.mapRenderer && typeof this.app.mapRenderer.set3DTransform === 'function') {
-      this.app.mapRenderer.set3DTransform(is3D);
+      if (is3D) {
+        if (this._exit3DTimer) {
+          clearTimeout(this._exit3DTimer);
+          this._exit3DTimer = null;
+        }
+        this._has3DBufferActive = true;
+        this.app.mapRenderer.set3DTransform(true);
+      } else if (this._has3DBufferActive && !this._exit3DTimer) {
+        // Hysteresis avoids reallocating the 2D/3D backing buffer while crossing Bearing = 0 deg
+        this._exit3DTimer = setTimeout(() => {
+          this._exit3DTimer = null;
+          this._has3DBufferActive = false;
+          if (this.app && this.app.mapRenderer && typeof this.app.mapRenderer.set3DTransform === 'function') {
+            this.app.mapRenderer.set3DTransform(false);
+          }
+        }, 220);
+      }
     }
     if (canvas) {
       const mapContainer = canvas.parentElement;
@@ -570,6 +588,11 @@ class LocationHudController {
 
   dispose() {
     if (this._reverseTimer) clearTimeout(this._reverseTimer);
+    if (this._exit3DTimer) {
+      clearTimeout(this._exit3DTimer);
+      this._exit3DTimer = null;
+    }
+    this._has3DBufferActive = false;
     if (this._activeAbortController) this._activeAbortController.abort();
     this._cache.clear();
     this._bound = false;

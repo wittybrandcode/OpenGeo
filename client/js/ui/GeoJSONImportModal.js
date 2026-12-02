@@ -69,6 +69,8 @@
       this._filterDebounceTimer = null;
       this._scrollRafId = null;
       this._mapRenderRafId = null;
+      this._hoverMapRafId = null;
+      this._pendingHoverPt = null;
       this._tileRequestTimer = null;
       this._unsubscribeTileLoad = null;
       this._resizeObserver = null;
@@ -166,6 +168,7 @@
       this._elements.selectedSidebar = document.getElementById('geojson-selected-sidebar');
       this._elements.selectedSidebarCount = document.getElementById('geojson-selected-sidebar-count');
       this._elements.selectedList = document.getElementById('geojson-selected-list');
+      this._elements.selectedCollapseBtn = document.getElementById('geojson-selected-collapse-btn');
       this._elements.selectedClearBtn = document.getElementById('geojson-selected-clear-btn');
       this._elements.choroplethBar = document.getElementById('geojson-choropleth-bar');
       this._elements.choroplethProp = document.getElementById('geojson-choropleth-prop');
@@ -271,6 +274,14 @@
       if (el.optSimplify) {
         el.optSimplify.addEventListener('change', () => this._syncOptionChipStates());
       }
+      if (el.selectedCollapseBtn) {
+        el.selectedCollapseBtn.addEventListener('click', () => {
+          if (el.selectedSidebar) {
+            const collapsed = el.selectedSidebar.classList.toggle('geojson-selected-collapsed');
+            el.selectedCollapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+          }
+        });
+      }
       if (el.selectedClearBtn) {
         el.selectedClearBtn.addEventListener('click', () => this.selectAll(false));
       }
@@ -320,6 +331,11 @@
       canvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        if (this._hoverMapRafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._hoverMapRafId);
+          this._hoverMapRafId = null;
+        }
+        this._pendingHoverPt = null;
         const pt = getLocalPoint(e);
         const isBox = this.boxSelectMode || e.shiftKey;
         this._modalDrag = {
@@ -361,9 +377,23 @@
         }
 
         if (this._modalLayer && typeof this._modalLayer.hitTest === 'function') {
-          const hit = this._modalLayer.hitTest(pt.x, pt.y);
-          canvas.style.cursor = this.boxSelectMode ? 'crosshair' : (hit ? 'pointer' : 'grab');
-          this.highlightFromMap(hit ? hit.index : -1);
+          this._pendingHoverPt = pt;
+          if (this._hoverMapRafId === null) {
+            const runHover = () => {
+              this._hoverMapRafId = null;
+              const targetPt = this._pendingHoverPt;
+              this._pendingHoverPt = null;
+              if (!targetPt || this._modalDrag || !this.isOpen || !this._modalLayer) return;
+              const hit = this._modalLayer.hitTest(targetPt.x, targetPt.y);
+              canvas.style.cursor = this.boxSelectMode ? 'crosshair' : (hit ? 'pointer' : 'grab');
+              this.highlightFromMap(hit ? hit.index : -1);
+            };
+            if (typeof requestAnimationFrame === 'function') {
+              this._hoverMapRafId = requestAnimationFrame(runHover);
+            } else {
+              runHover();
+            }
+          }
         }
       });
 
@@ -399,6 +429,11 @@
       });
 
       canvas.addEventListener('pointerleave', () => {
+        if (this._hoverMapRafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._hoverMapRafId);
+          this._hoverMapRafId = null;
+        }
+        this._pendingHoverPt = null;
         if (!this._modalDrag) this.highlightFromMap(-1);
       });
 
@@ -443,6 +478,7 @@
         if (!item) return;
         item.fillColor = target.value;
         this._syncMapPreview();
+        this._renderSelectedSidebar();
       });
 
       tbody.addEventListener('click', (e) => {
@@ -676,6 +712,9 @@
     }
 
     close() {
+      if (this.app && this.app.toolbarController && typeof this.app.toolbarController.cancelPendingGeoJSONRead === 'function') {
+        this.app.toolbarController.cancelPendingGeoJSONRead();
+      }
       if (this._filterDebounceTimer) {
         clearTimeout(this._filterDebounceTimer);
         this._filterDebounceTimer = null;
@@ -688,6 +727,11 @@
         cancelAnimationFrame(this._mapRenderRafId);
         this._mapRenderRafId = null;
       }
+      if (this._hoverMapRafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._hoverMapRafId);
+        this._hoverMapRafId = null;
+      }
+      this._pendingHoverPt = null;
       if (this._tileRequestTimer) {
         clearTimeout(this._tileRequestTimer);
         this._tileRequestTimer = null;
@@ -703,6 +747,9 @@
         this._elements.overlay.classList.remove('visible');
         this._elements.overlay.classList.remove('geojson-list-open');
       }
+      if (this._elements.selectedSidebar) {
+        this._elements.selectedSidebar.classList.remove('geojson-selected-collapsed');
+      }
       if (this._elements.selectBox) {
         this._elements.selectBox.style.display = 'none';
       }
@@ -713,6 +760,16 @@
       this._hoveredRawIndex = null;
       this._highlightedRawIndex = -1;
       this._clearMapHover();
+      this.validation = null;
+      this.fileInfo = null;
+      this.features = [];
+      this._filteredFeatures = [];
+      this._rawFeatureCount = 0;
+      this._choroplethSummary = null;
+      if (this._elements.tbody) {
+        while (this._elements.tbody.firstChild) this._elements.tbody.removeChild(this._elements.tbody.firstChild);
+      }
+      this._renderSelectedSidebar();
     }
 
     cancel() {
@@ -826,20 +883,101 @@
       return item.selected;
     }
 
+    _screenBoxHitsPointOrGeom(item, x0, y0, x1, y1, projector) {
+      if (!this._modalLayer) return false;
+      const sbox = typeof this._modalLayer._getScreenBox === 'function'
+        ? this._modalLayer._getScreenBox(item.rawIndex, projector)
+        : null;
+      let fx0, fy0, fx1, fy1;
+      if (sbox) {
+        fx0 = sbox.minX; fy0 = sbox.minY; fx1 = sbox.maxX; fy1 = sbox.maxY;
+      } else {
+        const gb = this._modalLayer._featureBounds[item.rawIndex];
+        if (!gb) return false;
+        const p1 = this._modalViewport.latLngToScreen(gb[3], gb[0]);
+        const p2 = this._modalViewport.latLngToScreen(gb[1], gb[2]);
+        fx0 = Math.min(p1.x, p2.x); fx1 = Math.max(p1.x, p2.x);
+        fy0 = Math.min(p1.y, p2.y); fy1 = Math.max(p1.y, p2.y);
+      }
+      if (fx1 < x0 || fx0 > x1 || fy1 < y0 || fy0 > y1) return false;
+      if (fx0 >= x0 && fx1 <= x1 && fy0 >= y0 && fy1 <= y1) return true;
+
+      // Visual centroid inside box is an instant confirmation
+      const labelPos = this._getFeatureLabelGeo(item);
+      if (labelPos && Number.isFinite(labelPos.lat) && Number.isFinite(labelPos.lon)) {
+        const lp = this._modalViewport.latLngToScreen(labelPos.lat, labelPos.lon);
+        if (lp.x >= x0 && lp.x <= x1 && lp.y >= y0 && lp.y <= y1) return true;
+      }
+
+      // Check probe points inside marquee box (catches interior of large polygons)
+      const compiled = this._modalLayer._compiledGeoms && this._modalLayer._compiledGeoms[item.rawIndex];
+      const geom = item.rawFeature && item.rawFeature.geometry;
+      const probes = [
+        [(x0 + x1) / 2, (y0 + y1) / 2],
+        [x0, y0], [x1, y0], [x0, y1], [x1, y1]
+      ];
+      for (let p = 0; p < probes.length; p++) {
+        const px = probes[p][0], py = probes[p][1];
+        if (projector && compiled && typeof this._modalLayer._hitTestCompiledGeometry === 'function') {
+          if (this._modalLayer._hitTestCompiledGeometry(compiled, px, py, 3, projector)) return true;
+        } else if (geom && typeof this._modalLayer._hitTestGeometry === 'function') {
+          if (this._modalLayer._hitTestGeometry(geom, px, py, 3)) return true;
+        }
+      }
+
+      // Check if any compiled vertex or coordinate vertex falls within the screen box
+      if (projector && compiled) {
+        const checkArr = (arr) => {
+          for (let k = 0; k < arr.length; k += 2) {
+            const pt = projector.toScreen(arr[k], arr[k + 1]);
+            if (pt.x >= x0 && pt.x <= x1 && pt.y >= y0 && pt.y <= y1) return true;
+          }
+          return false;
+        };
+        const checkNode = (node) => {
+          if (!node) return false;
+          if (node.type === 'GeometryCollection') return node.geometries.some(checkNode);
+          if (node.type === 'Point' || node.type === 'MultiPoint' || node.type === 'LineString') return checkArr(node.full);
+          if (node.type === 'MultiLineString') return node.lines.some(l => checkArr(l.full));
+          if (node.type === 'Polygon') return node.rings.some(r => checkArr(r.full));
+          if (node.type === 'MultiPolygon') return node.polygons.some(rings => rings.some(r => checkArr(r.full)));
+          return false;
+        };
+        if (checkNode(compiled)) return true;
+      } else if (geom) {
+        const checkCoords = (coords) => {
+          if (!Array.isArray(coords) || !coords.length) return false;
+          if (typeof coords[0] === 'number') {
+            const pt = this._modalViewport.latLngToScreen(coords[1], coords[0]);
+            return pt.x >= x0 && pt.x <= x1 && pt.y >= y0 && pt.y <= y1;
+          }
+          for (let c = 0; c < coords.length; c++) {
+            if (checkCoords(coords[c])) return true;
+          }
+          return false;
+        };
+        if (geom.type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+          if (geom.geometries.some(g => checkCoords(g && g.coordinates))) return true;
+        } else if (checkCoords(geom.coordinates)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     _selectInScreenBox(x0, y0, x1, y1) {
       if (!this._modalLayer || !Array.isArray(this._modalLayer._featureBounds)) return 0;
+      const projector = typeof this._modalLayer._createFrameProjector === 'function'
+        ? this._modalLayer._createFrameProjector()
+        : null;
+      const q = String(this._searchQuery || '').toLowerCase().trim();
+      const cat = this._activeTypeFilter || 'all';
       let count = 0;
       for (let i = 0; i < this.features.length; i++) {
         const item = this.features[i];
-        const gb = this._modalLayer._featureBounds[item.rawIndex];
-        if (!gb) continue;
-        const p1 = this._modalViewport.latLngToScreen(gb[3], gb[0]);
-        const p2 = this._modalViewport.latLngToScreen(gb[1], gb[2]);
-        const fx0 = Math.min(p1.x, p2.x);
-        const fx1 = Math.max(p1.x, p2.x);
-        const fy0 = Math.min(p1.y, p2.y);
-        const fy1 = Math.max(p1.y, p2.y);
-        if (fx1 >= x0 && fx0 <= x1 && fy1 >= y0 && fy0 <= y1) {
+        if (item.previewVisible === false) continue;
+        if (!this._matchesFilters(item, q, cat, 'all')) continue;
+        if (this._screenBoxHitsPointOrGeom(item, x0, y0, x1, y1, projector)) {
           if (!item.selected) {
             item.selected = true;
             count++;
@@ -1112,11 +1250,14 @@
         if (hoveredItem) drawLabel(hoveredItem, true);
       }
 
-      // Draw labels for all manually selected regions
-      for (let i = 0; i < this.features.length; i++) {
-        const item = this.features[i];
-        if (!item.selected || item === hoveredItem) continue;
-        drawLabel(item, false);
+      // Draw labels for all manually selected regions when Labels preview option is enabled
+      const showLabels = !this._elements.optLabels || this._elements.optLabels.checked;
+      if (showLabels) {
+        for (let i = 0; i < this.features.length; i++) {
+          const item = this.features[i];
+          if (!item.selected || item === hoveredItem) continue;
+          drawLabel(item, false);
+        }
       }
 
       ctx.restore();
@@ -1695,6 +1836,7 @@
       if (legendEl) legendEl.textContent = `${result.min.toLocaleString()} -> ${result.max.toLocaleString()}`;
       this._renderRows();
       this._syncMapPreview();
+      this._renderSelectedSidebar();
     }
 
     async _handleImport() {

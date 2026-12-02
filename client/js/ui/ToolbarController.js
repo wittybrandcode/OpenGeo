@@ -616,6 +616,14 @@ class ToolbarController {
     reader.readAsText(file);
   }
 
+  cancelPendingGeoJSONRead() {
+    this._geoJsonLoadRevision++;
+    if (this._geoJsonReader && this._geoJsonReader.readyState === FileReader.LOADING) {
+      this._geoJsonReader.abort();
+    }
+    this._geoJsonReader = null;
+  }
+
   async _openGeoJSONStudio() {
     const app = this.app;
     if (!app.geoJSONImportModal || typeof app.geoJSONImportModal.openWorkspace !== 'function') {
@@ -1016,9 +1024,7 @@ class ToolbarController {
   }
 
   dispose() {
-    if (this._geoJsonReader && this._geoJsonReader.readyState === FileReader.LOADING) this._geoJsonReader.abort();
-    this._geoJsonLoadRevision++;
-    this._geoJsonReader = null;
+    this.cancelPendingGeoJSONRead();
     this._keyframeMutationTails.clear();
   }
 }

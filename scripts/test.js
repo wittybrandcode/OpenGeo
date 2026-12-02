@@ -5080,6 +5080,254 @@ assertDoesNotThrow(() => {
   }
 }, 'GeoJSON Completeness & Speed: Mercator LOD cache, 2000-row virtual table, isolate/invert/peek, mixed Bloc, and CEP --enable-nodejs exports');
 
+assertDoesNotThrow(() => {
+  // 1. Bug #1: ToolbarController.cancelPendingGeoJSONRead() aborts active FileReader and bumps revision
+  const ToolbarController = require('../client/js/ui/ToolbarController.js');
+  const prevFileReader = global.FileReader;
+  global.FileReader = { LOADING: 1 };
+  try {
+    let aborted = false;
+    const tb = new ToolbarController({ lifecycle: { track: () => {} }, activeCompId: null });
+    tb._geoJsonLoadRevision = 7;
+    tb._geoJsonReader = { readyState: 1, abort() { aborted = true; } };
+    tb.cancelPendingGeoJSONRead();
+    if (!aborted || tb._geoJsonLoadRevision !== 8 || tb._geoJsonReader !== null) {
+      throw new Error('cancelPendingGeoJSONRead did not abort active FileReader and bump revision');
+    }
+  } finally {
+    global.FileReader = prevFileReader;
+  }
+
+  // 2. Bug #2, #3 & #1 (close cleanup) in GeoJSONImportModal
+  const GeoJSONImportModal = require('../client/js/ui/GeoJSONImportModal.js');
+  const GeoJSONLayer = require('../client/js/overlays/GeoJSONLayer.js');
+  const GeoJSONEngine = require('../client/js/core/GeoJSONEngine.js');
+  const prevDoc = global.document;
+  const prevLayer = global.GeoJSONLayer;
+  const makeNode = (tag) => {
+    const classes = new Set();
+    const attrs = {};
+    const node = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      style: {},
+      children: [],
+      textContent: '',
+      value: '',
+      checked: false,
+      set className(v) {
+        classes.clear();
+        String(v || '').split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
+      },
+      get className() { return Array.from(classes).join(' '); },
+      classList: {
+        add(...names) { names.forEach(n => classes.add(n)); },
+        remove(...names) { names.forEach(n => classes.delete(n)); },
+        toggle(n, force) {
+          if (force === undefined) {
+            if (classes.has(n)) { classes.delete(n); return false; }
+            classes.add(n); return true;
+          }
+          if (force) classes.add(n); else classes.delete(n);
+          return !!force;
+        },
+        contains(n) { return classes.has(n); }
+      },
+      setAttribute(k, v) { attrs[k] = String(v); },
+      getAttribute(k) { return attrs[k] !== undefined ? attrs[k] : null; },
+      addEventListener() {},
+      appendChild(child) {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          const moved = child.children.splice(0, child.children.length);
+          this.children.push(...moved);
+          return child;
+        }
+        this.children.push(child);
+        return child;
+      },
+      removeChild(child) {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        return child;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const matchCls = sel && sel.startsWith('.') ? sel.slice(1) : null;
+        const walk = (n) => {
+          for (const c of (n.children || [])) {
+            if (matchCls && c.classList && c.classList.contains(matchCls)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      get firstChild() { return this.children[0] || null; }
+    };
+    return node;
+  };
+  try {
+    global.document = {
+      createElement: (tag) => makeNode(tag),
+      createDocumentFragment: () => makeNode('fragment'),
+      getElementById: () => null
+    };
+    global.GeoJSONLayer = GeoJSONLayer;
+
+    const modal = new GeoJSONImportModal({});
+    modal.engine = GeoJSONEngine;
+    const drawnLabels = [];
+    const mockCtx = {
+      save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, arc() {},
+      fill() {}, stroke() {}, fillRect() {}, strokeRect() {}, setTransform() {}, setLineDash() {}, drawImage() {},
+      measureText(t) { return { width: String(t || '').length * 7 }; },
+      fillText(t) { drawnLabels.push(t); }
+    };
+    const optLabels = { checked: false };
+    const selectedList = makeNode('div');
+    modal._elements = {
+      overlay: makeNode('div'),
+      mapPane: { clientWidth: 480, clientHeight: 360 },
+      mapCanvas: { width: 480, height: 360, style: {}, getContext: () => mockCtx },
+      mapHoverBadge: makeNode('div'),
+      footerStatus: makeNode('span'),
+      tbody: makeNode('tbody'),
+      selectedList,
+      selectedSidebar: makeNode('aside'),
+      selectedSidebarCount: makeNode('strong'),
+      tableContainer: { scrollTop: 0, clientHeight: 220 },
+      optShowExcluded: { checked: true },
+      optLabels,
+      choroplethProp: { value: 'val' },
+      choroplethRamp: { value: 'emerald' },
+      choroplethMode: { value: 'linear' },
+      choroplethLegend: makeNode('span')
+    };
+    modal._bound = true;
+
+    const lDataset = {
+      ok: true,
+      features: [
+        {
+          type: 'Feature',
+          properties: { name: 'L-Shape', val: 10 },
+          geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 2], [2, 2], [2, 10], [0, 10], [0, 0]]] }
+        },
+        {
+          type: 'Feature',
+          properties: { name: 'NotchCity', val: 100 },
+          geometry: { type: 'Point', coordinates: [6, 6] }
+        }
+      ]
+    };
+    modal.open(lDataset, { name: 'audit.geojson', size: 128 }).catch(() => {});
+    // Filter out points so only Polygons can be selected by marquee
+    modal._setTypeFilter('polygon');
+    const notchTL = modal._modalViewport.latLngToScreen(8, 5);
+    const notchBR = modal._modalViewport.latLngToScreen(5, 8);
+    const notchAdded = modal._selectInScreenBox(
+      Math.min(notchTL.x, notchBR.x), Math.min(notchTL.y, notchBR.y),
+      Math.max(notchTL.x, notchBR.x), Math.max(notchTL.y, notchBR.y)
+    );
+    if (notchAdded !== 0 || modal.features[0].selected || modal.features[1].selected) {
+      throw new Error(`Expected 0 added for marquee inside empty L-shape notch with polygon filter, got ${notchAdded}`);
+    }
+    const legTL = modal._modalViewport.latLngToScreen(1.5, 0.5);
+    const legBR = modal._modalViewport.latLngToScreen(0.5, 1.5);
+    const legAdded = modal._selectInScreenBox(
+      Math.min(legTL.x, legBR.x), Math.min(legTL.y, legBR.y),
+      Math.max(legTL.x, legBR.x), Math.max(legTL.y, legBR.y)
+    );
+    if (legAdded !== 1 || !modal.features[0].selected) {
+      throw new Error('Expected L-Shape polygon to be selected when marquee overlaps its filled interior');
+    }
+
+    // Labels preview checkbox respects optLabels.checked
+    modal._highlightedRawIndex = -1;
+    modal._renderModalSelectedLabels(mockCtx, 480, 360);
+    if (drawnLabels.length !== 0) {
+      throw new Error('Expected persistent map labels to be suppressed when optLabels.checked is false');
+    }
+    optLabels.checked = true;
+    modal._renderModalSelectedLabels(mockCtx, 480, 360);
+    if (!drawnLabels.includes('L-Shape')) {
+      throw new Error('Expected selected map label to render when optLabels.checked is true');
+    }
+
+    // Choropleth syncs right sidebar color swatches
+    modal._applyChoroplethRamp();
+    const sidebarSwatches = selectedList.querySelectorAll('.geojson-sel-color');
+    if (!sidebarSwatches.length || sidebarSwatches[0].value !== modal.features[0].fillColor) {
+      throw new Error('Choropleth color update did not synchronize floating Selected Maps sidebar swatches');
+    }
+
+    // close() releases dataset references cleanly
+    modal.close();
+    if (modal.validation !== null || modal.features.length !== 0 || modal._filteredFeatures.length !== 0) {
+      throw new Error('GeoJSONImportModal.close() left retained feature/validation state');
+    }
+  } finally {
+    global.document = prevDoc;
+    global.GeoJSONLayer = prevLayer;
+  }
+
+  // 3. Bug #4: GeoJSONLayer._thinWorldSequence closed ring >= 8 floats & _getScreenBox near antimeridian
+  const layer = new GeoJSONLayer({ mapState: {}, width: 800, height: 600, centerLat: 0, centerLng: -175, zoom: 3, tileSize: 256 }, null, { silent: true });
+  const tinyTri = new Float32Array([1000, 1000, 1001, 1000, 1001, 1001, 1000, 1000]);
+  const thinnedTri = layer._thinWorldSequence(tinyTri, 50, true);
+  if (thinnedTri.length < 8) {
+    throw new Error(`_thinWorldSequence degenerated closed triangle to ${thinnedTri.length} floats (< 8)`);
+  }
+  layer.loadGeoJSON({
+    ok: true,
+    features: [{ type: 'Feature', properties: { name: 'FijiSide' }, geometry: { type: 'Polygon', coordinates: [[[176, -18], [179, -18], [179, -16], [176, -16], [176, -18]]] } }]
+  });
+  const projector = layer._createFrameProjector();
+  const antiBox = layer._getScreenBox(0, projector);
+  // Feature [176, 179] sits 6-9 deg WEST of -175 deg across the antimeridian (so x < 400 and width < 100px)
+  if (!antiBox || antiBox.maxX <= antiBox.minX || antiBox.maxX >= 400 || (antiBox.maxX - antiBox.minX) > 100) {
+    throw new Error(`_getScreenBox failed antimeridian wrapping near +/-180 deg: ${JSON.stringify(antiBox)}`);
+  }
+
+  // 4. Bug #5: VectorMapManager signature hashes past 250 features + collapse button present in index.html
+  const VectorMapManager = require('../client/js/core/VectorMapManager.js');
+  const mgr = new VectorMapManager({ mapState: { longitude: 0 } });
+  const make260 = (tailName) => Array.from({ length: 260 }, (_, idx) => ({
+    type: 'Feature',
+    properties: { name: idx === 255 ? tailName : `F-${idx}` },
+    geometry: { type: 'Point', coordinates: [0, 0] }
+  }));
+  const sigA = mgr._buildSelectedSignatureMaterial('Layer', 'separate', make260('AlphaTail'), '');
+  const sigB = mgr._buildSelectedSignatureMaterial('Layer', 'separate', make260('BetaTail'), '');
+  if (sigA === sigB) {
+    throw new Error('VectorMapManager signature collided on distinct features past index 250');
+  }
+  const indexHtml = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
+  if (!indexHtml.includes('id="geojson-selected-collapse-btn"')) {
+    throw new Error('Missing #geojson-selected-collapse-btn in client/index.html');
+  }
+
+  // 5. Bug #6: LocationHudController delays 3D->2D buffer teardown to prevent crossing-North flicker
+  const LocationHudController = require('../client/js/ui/LocationHudController.js');
+  const prevHudDoc = global.document;
+  try {
+    global.document = { getElementById: () => null };
+    const set3DCalls = [];
+    const hud = new LocationHudController({
+      lifecycle: {},
+      viewport: { pitch: 0, bearing: 5 },
+      mapRenderer: { set3DTransform: (flag) => set3DCalls.push(flag) }
+    });
+    hud.updatePitch(0, 5);
+    hud.updatePitch(0, 0);
+    if (set3DCalls.length !== 1 || set3DCalls[0] !== true) {
+      throw new Error(`Expected 3D->2D hysteresis delay on Bearing=0 deg, got synchronous calls: ${JSON.stringify(set3DCalls)}`);
+    }
+    hud.dispose();
+  } finally {
+    global.document = prevHudDoc;
+  }
+}, 'Regression Guardrails: abortable GeoJSON FileReader, choropleth/label sidebar sync, L-shape Box Select, antimeridian wrap, 260+ signature hash, and 3D/2D hysteresis');
+
 // Summary
 Promise.all(pendingAsyncTests).then(() => {
   console.log('====================================');

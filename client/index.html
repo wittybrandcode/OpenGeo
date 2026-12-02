@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
@@ -845,9 +845,14 @@
           <aside class="geojson-selected-sidebar" id="geojson-selected-sidebar" aria-label="Selected regions list">
             <div class="geojson-selected-sidebar-header">
               <span class="geojson-selected-sidebar-title">Selected Maps (<strong id="geojson-selected-sidebar-count">0</strong>)</span>
-              <button type="button" class="toolbar-btn geojson-selected-clear-btn" id="geojson-selected-clear-btn" title="Remove all selected regions" aria-label="Clear selected list">
-                <i data-lucide="trash-2"></i>
-              </button>
+              <div class="geojson-selected-sidebar-actions">
+                <button type="button" class="toolbar-btn geojson-selected-collapse-btn" id="geojson-selected-collapse-btn" title="Collapse or expand Selected Maps panel" aria-label="Collapse selected maps" aria-expanded="true">
+                  <i data-lucide="chevron-down"></i>
+                </button>
+                <button type="button" class="toolbar-btn geojson-selected-clear-btn" id="geojson-selected-clear-btn" title="Remove all selected regions" aria-label="Clear selected list">
+                  <i data-lucide="trash-2"></i>
+                </button>
+              </div>
             </div>
             <div class="geojson-selected-list" id="geojson-selected-list">
               <div class="geojson-selected-empty">Click regions on the map to select them.</div>
@@ -1175,7 +1180,7 @@
   <script src="js/overlays/MarkerLayer.js"></script>
   <script src="js/core/GeoJSONEngine.js?v=1"></script>
   <script src="js/core/GeoJSONValidator.js?v=1"></script>
-  <script src="js/overlays/GeoJSONLayer.js?v=3"></script>
+  <script src="js/overlays/GeoJSONLayer.js?v=4"></script>
   <script src="js/overlays/FeatureOverlayLayer.js?v=1"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=1"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
@@ -1194,9 +1199,9 @@
   <script src="js/ui/LayersPanel.js?v=3"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=11"></script>
-  <script src="js/ui/GeoJSONImportModal.js?v=5"></script>
-  <script src="js/ui/LocationHudController.js?v=2"></script>
+  <script src="js/ui/ToolbarController.js?v=12"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=6"></script>
+  <script src="js/ui/LocationHudController.js?v=3"></script>
   <script src="js/core/AEBridge.js?v=2"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
   <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>
@@ -1224,7 +1229,7 @@
     <script src="js/core/FinalizeTransactionManager.js?v=1"></script>
     <script src="js/core/SyncManager.js?v=9"></script>
     <script src="js/core/FinalizeController.js?v=15"></script>
-  <script src="js/core/VectorMapManager.js?v=13"></script>
+  <script src="js/core/VectorMapManager.js?v=14"></script>
   <script src="js/core/FeatureManager.js?v=5"></script>
   <script src="js/app.js?v=21"></script>
 </body>
