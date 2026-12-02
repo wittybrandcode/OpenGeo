@@ -28,6 +28,13 @@ class LocationHudController {
     this.estimateBadgeEl = null;
     this.pitchControlEl = null;
     this.pitchValueEl = null;
+    this._lastEstimateKey = '';
+    this._lastFramingText = '';
+    this._lastCoordsKey = '';
+    this._lastScaleText = '';
+    this._lastScaleWidth = -1;
+    this._lastOfflineKey = '';
+    this._continuousBearing = null;
   }
 
   bind() {
@@ -55,7 +62,8 @@ class LocationHudController {
       const onPointerMove = (e) => {
         if (!isScrubbing || !this.app.viewport) return;
         const dy = startY - e.clientY;
-        const newPitch = Math.max(0, Math.min(45, startPitch + dy * 0.5));
+        const scale = (e.altKey || e.ctrlKey || e.metaKey) ? 0.08 : 0.28;
+        const newPitch = Math.max(0, Math.min(45, startPitch + dy * scale));
         this.app.viewport.setPitch(newPitch);
         this.updatePitch(newPitch);
       };
@@ -99,7 +107,20 @@ class LocationHudController {
         if (!compassDragging || !this.app.viewport || typeof this.app.viewport.setBearing !== 'function') return;
         const dx = e.clientX - startX;
         if (Math.abs(dx) > 2) compassMoved = true;
-        const nextBearing = startBearing + dx * 0.8;
+        const isPrecision = Boolean(e.altKey || e.ctrlKey || e.metaKey);
+        const sensitivity = isPrecision ? 0.06 : 0.22;
+        let nextBearing = startBearing + dx * sensitivity;
+        if (!isPrecision) {
+          const cardinals = [0, 90, 180, 270];
+          const mod = ((nextBearing % 360) + 360) % 360;
+          for (let c = 0; c < cardinals.length; c++) {
+            const diff = ((mod - cardinals[c] + 540) % 360) - 180;
+            if (Math.abs(diff) <= 1.5) {
+              nextBearing = cardinals[c];
+              break;
+            }
+          }
+        }
         this.app.viewport.setBearing(nextBearing);
         this.updateBearing(this.app.viewport.bearing);
       };
@@ -186,14 +207,31 @@ class LocationHudController {
   }
 
   /**
+   * Resolves a continuous unwrapped angle from [0, 360) mod target so CSS transforms
+   * and compass needles take the shortest path across 0/360 instead of whipping backwards.
+   */
+  _resolveContinuousBearing(modBearing) {
+    const targetMod = ((Number(modBearing) || 0) % 360 + 360) % 360;
+    if (this._continuousBearing === null || this._continuousBearing === undefined || !Number.isFinite(this._continuousBearing)) {
+      this._continuousBearing = targetMod;
+      return targetMod;
+    }
+    const prevMod = ((this._continuousBearing % 360) + 360) % 360;
+    const shortestDelta = ((targetMod - prevMod + 540) % 360) - 180;
+    this._continuousBearing += shortestDelta;
+    return this._continuousBearing;
+  }
+
+  /**
    * Updates 3D pitch & bearing readouts and applies edge-to-edge perspective + Z rotation.
    */
   updateBearing(bearing) {
     const raw = Number(bearing !== undefined ? bearing : ((this.app.viewport && this.app.viewport.bearing) || 0)) || 0;
     const b = ((raw % 360) + 360) % 360;
+    const contB = this._resolveContinuousBearing(b);
     if (this.compassEl) {
       const needle = this.compassEl.querySelector('.compass-needle');
-      if (needle) needle.style.transform = `rotate(${-b}deg)`;
+      if (needle) needle.style.transform = `rotate(${-contB}deg)`;
       const label = this.compassEl.querySelector('.compass-label');
       if (label) {
         const rounded = Math.round(b) % 360;
@@ -214,15 +252,20 @@ class LocationHudController {
       ? bearingOverride
       : ((this.app.viewport && this.app.viewport.bearing) || (this.app.mapState && this.app.mapState.bearing) || 0);
     const b = ((Number(rawB) || 0) % 360 + 360) % 360;
+    const contB = this._resolveContinuousBearing(b);
+    const is3D = p > 0 || Math.abs(b) > 0.05;
+    if (this.app.mapRenderer && typeof this.app.mapRenderer.set3DTransform === 'function') {
+      this.app.mapRenderer.set3DTransform(is3D);
+    }
     if (canvas) {
       const mapContainer = canvas.parentElement;
-      if (p > 0 || Math.abs(b) > 0.05) {
+      if (is3D) {
         // Frustum matching: maintain 1:1 center scale with optional overscanScale
         const overscanScale = 1.0;
         canvas.style.transformOrigin = 'center center';
         canvas.style.transform = overscanScale !== 1.0
-          ? `translate(-50%, -50%) scale(${overscanScale}) rotateX(${p}deg) rotateZ(${-b}deg)`
-          : `translate(-50%, -50%) rotateX(${p}deg) rotateZ(${-b}deg)`;
+          ? `translate(-50%, -50%) scale(${overscanScale}) rotateX(${p}deg) rotateZ(${-contB}deg)`
+          : `translate(-50%, -50%) rotateX(${p}deg) rotateZ(${-contB}deg)`;
         if (mapContainer && this.app.mapState && this.app.mapState.compWidth > 0 && this.app.mapState.frameWidth > 0) {
           const compW = this.app.mapState.compWidth;
           const compH = this.app.mapState.compHeight || 1080;
@@ -237,6 +280,7 @@ class LocationHudController {
           vignette.style.display = 'none';
         }
       } else {
+        this._continuousBearing = 0;
         canvas.style.transformOrigin = 'center center';
         canvas.style.transform = 'translate(-50%, -50%)';
         if (mapContainer) {
@@ -286,7 +330,13 @@ class LocationHudController {
       : chosenDistance + ' m';
 
     this.scaleLineEl.style.width = barWidthPx + 'px';
-    this.scaleTextEl.textContent = text;
+    if (this._lastScaleWidth !== barWidthPx) {
+      this._lastScaleWidth = barWidthPx;
+    }
+    if (this._lastScaleText !== text) {
+      this._lastScaleText = text;
+      this.scaleTextEl.textContent = text;
+    }
   }
 
   /**
@@ -295,22 +345,28 @@ class LocationHudController {
   updateLocationIdentity(lat, lng, zoom) {
     if (!this.locationNameEl || !this.locationCoordsEl) return;
 
-    const latStr = lat.toFixed(4) + '°';
-    const lngStr = lng.toFixed(4) + '°';
-    const zoomStr = 'Z: ' + zoom.toFixed(1);
-    this.locationCoordsEl.textContent = `${latStr}, ${lngStr} • ${zoomStr}`;
+    const coordsText = `${lat.toFixed(4)}°, ${lng.toFixed(4)}° • Z: ${zoom.toFixed(1)}`;
+    if (this._lastCoordsKey !== coordsText) {
+      this._lastCoordsKey = coordsText;
+      this.locationCoordsEl.textContent = coordsText;
+    }
 
     // Fast Cache Check
     const cacheKey = `${lat.toFixed(2)},${lng.toFixed(2)},${Math.round(zoom)}`;
     if (this._cache.has(cacheKey)) {
-      this.locationNameEl.textContent = this._cache.get(cacheKey);
+      const cached = this._cache.get(cacheKey);
+      if (this.locationNameEl.textContent !== cached) this.locationNameEl.textContent = cached;
       return;
     }
 
-    // Immediate offline country/region estimation
-    const offlineName = this._resolveOfflineCountry(lat, lng);
-    if (offlineName) {
-      this.locationNameEl.textContent = offlineName;
+    // Immediate offline country estimation throttled to 0.1-deg buckets
+    const offlineBucket = `${lat.toFixed(1)},${lng.toFixed(1)}`;
+    if (this._lastOfflineKey !== offlineBucket) {
+      this._lastOfflineKey = offlineBucket;
+      const offlineName = this._resolveOfflineCountry(lat, lng);
+      if (offlineName && this.locationNameEl.textContent !== offlineName) {
+        this.locationNameEl.textContent = offlineName;
+      }
     }
 
     // Debounce online reverse geocoding (500ms)
@@ -452,7 +508,11 @@ class LocationHudController {
     }
 
     const is4K = width >= 3840 || height >= 2160;
-    this.framingBadgeEl.textContent = `${ratioName} • ${width}×${height}${is4K ? ' (4K UHD)' : ''}`;
+    const badgeText = `${ratioName} • ${width}×${height}${is4K ? ' (4K UHD)' : ''}`;
+    if (this._lastFramingText !== badgeText) {
+      this._lastFramingText = badgeText;
+      this.framingBadgeEl.textContent = badgeText;
+    }
   }
 
   /**
@@ -468,6 +528,9 @@ class LocationHudController {
     const width = (session && session.compSettings && session.compSettings.width) || 1920;
     const height = (session && session.compSettings && session.compSettings.height) || 1080;
     const tileSize = (this.app.viewport && this.app.viewport.tileSize) || 256;
+    const estimateKey = `${quality}|${width}|${height}|${tileSize}`;
+    if (this._lastEstimateKey === estimateKey) return;
+    this._lastEstimateKey = estimateKey;
 
     // Approximate viewport tile coverage for current frame + 1 gutter tile margin
     const cols = Math.ceil(width / tileSize * Math.pow(2, offset)) + 2;

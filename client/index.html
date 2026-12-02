@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=14">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
@@ -266,7 +266,7 @@
 
       <!-- Group 3: Data & Layers -->
       <div class="bottom-group" id="group-data">
-        <button class="bottom-btn" id="load-geojson-btn" title="Import GeoJSON file">
+        <button class="bottom-btn" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
           <i data-lucide="file-json"></i>
           <span>GeoJSON</span>
         </button>
@@ -719,136 +719,209 @@
     </div>
   </div>
 
-  <!-- GeoJSON Import Manager Modal -->
+  <!-- GeoJSON Interactive Map Import Modal (OpenGeo Native Toolbar + Right Selected Sidebar) -->
   <div id="geojson-import-modal" class="geojson-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="geojson-modal-title">
-    <div class="geojson-modal-panel">
-      <div class="geojson-modal-accent"></div>
-      
-      <!-- Header -->
-      <div class="geojson-modal-header">
-        <div class="geojson-modal-title-group">
-          <div class="geojson-modal-icon-badge">
+    <div class="geojson-modal-panel geojson-split-panel">
+      <!-- Unified Icon Top Bar matching OpenGeo Toolbar -->
+      <div class="toolbar geojson-single-topbar">
+        <div class="geojson-topbar-group geojson-topbar-file">
+          <button type="button" class="toolbar-btn geojson-open-file-btn" id="geojson-open-file-btn" title="Load GeoJSON / JSON file" aria-label="Load GeoJSON file">
+            <i data-lucide="folder-open"></i>
+          </button>
+          <span class="geojson-brand-dot" title="GeoJSON Import &amp; Map Selector">
             <i data-lucide="layers"></i>
-          </div>
-          <div class="geojson-modal-heading">
-            <h3 id="geojson-modal-title">GeoJSON Import Manager</h3>
-            <span id="geojson-modal-file-subtitle">north_africa_countries.geojson</span>
+          </span>
+          <h3 id="geojson-modal-title" class="geojson-sr-only">GeoJSON Import &amp; Map Selector</h3>
+          <span id="geojson-modal-file-subtitle" class="geojson-file-chip">No file loaded</span>
+          <span class="geojson-top-stats" title="Selected / Total Features &amp; Points">
+            <strong id="geojson-stat-selected">0</strong>/<span id="geojson-stat-features">0</span>
+            <span class="geojson-pts-muted">(<span id="geojson-stat-points">0</span>)</span>
+          </span>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Map Navigation & Selection Icons -->
+        <div class="geojson-topbar-group" role="group" aria-label="Map navigation and selection tools">
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-fit-btn" title="Fit all GeoJSON regions in map view" aria-label="Fit all">
+            <i data-lucide="maximize-2"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-box-btn" title="Box Select tool (or Shift + Drag on map)" aria-label="Box select tool">
+            <i data-lucide="square-dashed-mouse-pointer"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-in" title="Zoom in" aria-label="Zoom in">
+            <i data-lucide="zoom-in"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-out" title="Zoom out" aria-label="Zoom out">
+            <i data-lucide="zoom-out"></i>
+          </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Bulk Selection Icons -->
+        <div class="geojson-topbar-group" role="group" aria-label="Bulk selection controls">
+          <button type="button" class="toolbar-btn" id="geojson-select-all" title="Select all visible regions" aria-label="Select all">
+            <i data-lucide="check-check"></i>
+          </button>
+          <button type="button" class="toolbar-btn" id="geojson-deselect-all" title="Clear all selected regions" aria-label="Clear selection">
+            <i data-lucide="x-circle"></i>
+          </button>
+          <button type="button" class="toolbar-btn" id="geojson-invert-selection" title="Invert selection" aria-label="Invert selection">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Import Mode Icon Toggle -->
+        <div class="geojson-topbar-group geojson-mode-inline" role="group" aria-label="After Effects import mode">
+          <label class="toolbar-btn geojson-mode-pill active" id="geojson-mode-opt-separate" title="Import Mode: Separate Features (each region as its own group)">
+            <input type="radio" name="geojson-import-mode" value="separate" checked>
+            <i data-lucide="layout-grid"></i>
+          </label>
+          <label class="toolbar-btn geojson-mode-pill" id="geojson-mode-opt-bloc" title="Import Mode: Unified Bloc (merge selected regions into one outline)">
+            <input type="radio" name="geojson-import-mode" value="bloc">
+            <i data-lucide="merge"></i>
+          </label>
+          <div class="geojson-bloc-settings geojson-bloc-inline" id="geojson-bloc-settings">
+            <input type="text" class="geojson-bloc-name-input" id="geojson-bloc-name" placeholder="Bloc Name" value="Unified Bloc" title="Unified bloc layer name">
+            <input type="color" id="geojson-bloc-color" value="#10b981" title="Unified bloc fill color">
           </div>
         </div>
-        <button type="button" class="geojson-modal-close-btn" id="geojson-modal-close" title="Close" aria-label="Close">
-          <i data-lucide="x"></i>
-        </button>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Option Icon Toggles -->
+        <div class="geojson-topbar-group geojson-opts-inline">
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-show-excluded-btn" title="Show unselected regions as faint outlines on map">
+            <input type="checkbox" id="geojson-opt-show-excluded" checked>
+            <i data-lucide="eye"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-labels-btn" title="Show selected region names on map &amp; create 3D text labels in AE">
+            <input type="checkbox" id="geojson-opt-labels" checked>
+            <i data-lucide="type"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-fit-camera-btn" title="Fit After Effects camera to selected bounds on import">
+            <input type="checkbox" id="geojson-opt-fit-camera" checked>
+            <i data-lucide="locate-fixed"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-simplify-container" title="Auto-simplify dense paths for smooth AE timeline performance">
+            <input type="checkbox" id="geojson-opt-simplify" checked>
+            <i data-lucide="spline"></i>
+          </label>
+        </div>
+
+        <div class="geojson-modal-header-actions">
+          <button type="button" class="toolbar-btn geojson-peek-btn" id="geojson-peek-btn" title="Browse &amp; search all GeoJSON features catalog" aria-label="Search all features">
+            <i data-lucide="list-tree"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-modal-close-btn" id="geojson-modal-close" title="Close" aria-label="Close">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
       </div>
 
-      <!-- Body -->
-      <div class="geojson-modal-body">
-        <!-- Summary & LOD Warning -->
-        <div class="geojson-summary-bar">
-          <div class="geojson-summary-stats">
-            <span>Features: <strong id="geojson-stat-features">0</strong></span>
-            <span>Total Points: <strong id="geojson-stat-points">0</strong></span>
-            <span>Selected: <strong id="geojson-stat-selected">0</strong></span>
+      <!-- Full-Space Map + Persistent Right Selected Maps Panel + Search Drawer -->
+      <div class="geojson-modal-body geojson-split-body">
+        <!-- Interactive Selection Map Pane -->
+        <div class="geojson-modal-map-pane" id="geojson-modal-map-pane">
+          <canvas id="geojson-modal-map-canvas"></canvas>
+          <div class="geojson-modal-select-box" id="geojson-modal-select-box"></div>
+          <div class="geojson-empty-dropzone" id="geojson-empty-dropzone">
+            <div class="geojson-empty-card">
+              <div class="geojson-empty-icon"><i data-lucide="file-up"></i></div>
+              <h4>GeoJSON Map Import Studio</h4>
+              <p>Open a <code>.geojson</code> or <code>.json</code> file here (or drop it on the map), then click or box-select only the regions you want to send to After Effects.</p>
+              <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-dropzone-browse-btn" title="Browse and load a GeoJSON file into the preview map" aria-label="Browse GeoJSON file">
+                <i data-lucide="folder-open"></i>
+                <span>Open GeoJSON File...</span>
+              </button>
+            </div>
           </div>
+          <div class="geojson-map-hover-badge" id="geojson-map-hover-badge">Click regions on map to select • Shift+Drag to box select</div>
+
+          <!-- Floating Right Panel OVER the Map: Manually Selected Maps Ready to Add -->
+          <aside class="geojson-selected-sidebar" id="geojson-selected-sidebar" aria-label="Selected regions list">
+            <div class="geojson-selected-sidebar-header">
+              <span class="geojson-selected-sidebar-title">Selected Maps (<strong id="geojson-selected-sidebar-count">0</strong>)</span>
+              <button type="button" class="toolbar-btn geojson-selected-clear-btn" id="geojson-selected-clear-btn" title="Remove all selected regions" aria-label="Clear selected list">
+                <i data-lucide="trash-2"></i>
+              </button>
+            </div>
+            <div class="geojson-selected-list" id="geojson-selected-list">
+              <div class="geojson-selected-empty">Click regions on the map to select them.</div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Collapsible Slide-Over All-Features Catalog Drawer -->
+        <div class="geojson-modal-picker-pane" id="geojson-picker-drawer">
+          <div class="geojson-features-section" style="flex:1; min-height:0;">
+            <div id="geojson-choropleth-bar" style="display:none; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; padding:5px 7px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22); font-size:10.5px;">
+              <strong style="color:#6ee7b7;">Choropleth:</strong>
+              <select id="geojson-choropleth-prop" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="">None</option>
+              </select>
+              <select id="geojson-choropleth-ramp" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="emerald">Emerald</option>
+                <option value="heat">Heat</option>
+                <option value="ocean">Ocean</option>
+                <option value="viridis">Viridis</option>
+              </select>
+              <select id="geojson-choropleth-mode" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="linear">Linear</option>
+                <option value="quantile">Quantile</option>
+              </select>
+              <span id="geojson-choropleth-legend" style="margin-left:auto; color:var(--text-dim); font-size:9.5px;"></span>
+            </div>
+            <div class="geojson-features-toolbar">
+              <input type="text" class="geojson-filter-input" id="geojson-filter-input" placeholder="Search all components...">
+              <select id="geojson-selection-filter" class="geojson-selection-filter" title="Filter by selection state" aria-label="Filter by selection state">
+                <option value="all">State: All</option>
+                <option value="selected">Taken Only</option>
+                <option value="excluded">Excluded Only</option>
+              </select>
+            </div>
+            <div class="geojson-type-bar">
+              <div class="geojson-type-pills" id="geojson-type-filter" role="group" aria-label="Filter components by geometry type">
+                <button type="button" class="geojson-type-pill active" data-geom="all" title="Show all geometry types" aria-label="Show all geometry types">All</button>
+                <button type="button" class="geojson-type-pill" data-geom="polygon" title="Filter Polygon and MultiPolygon components" aria-label="Filter Polygons">Polygons</button>
+                <button type="button" class="geojson-type-pill" data-geom="line" title="Filter LineString and MultiLineString components" aria-label="Filter Lines">Lines</button>
+                <button type="button" class="geojson-type-pill" data-geom="point" title="Filter Point and MultiPoint components" aria-label="Filter Points">Points</button>
+              </div>
+            </div>
+            <div class="geojson-table-container">
+              <table class="geojson-table">
+                <thead>
+                  <tr>
+                    <th class="geojson-cell-check" title="Include in import">Take</th>
+                    <th class="geojson-cell-color">Clr</th>
+                    <th>Component</th>
+                    <th>Type</th>
+                    <th class="geojson-cell-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="geojson-features-tbody">
+                  <!-- Dynamically populated rows -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slim Native Footer -->
+      <div class="geojson-modal-footer">
+        <div class="geojson-footer-left">
+          <span class="geojson-footer-status" id="geojson-footer-status">Ready</span>
           <div id="geojson-lod-badge-container"></div>
         </div>
-
-        <!-- Mode Selection -->
-        <div class="geojson-mode-card">
-          <div class="geojson-mode-header">Import Mode to After Effects</div>
-          <div class="geojson-mode-options">
-            <label class="geojson-mode-option active" id="geojson-mode-opt-separate">
-              <input type="radio" name="geojson-import-mode" value="separate" checked>
-              <div class="geojson-mode-info">
-                <strong>🎨 Separate Features</strong>
-                <small>Each feature is a distinct group with custom color and individual Effect Controls</small>
-              </div>
-            </label>
-            <label class="geojson-mode-option" id="geojson-mode-opt-bloc">
-              <input type="radio" name="geojson-import-mode" value="bloc">
-              <div class="geojson-mode-info">
-                <strong>🔗 Unified Bloc</strong>
-                <small>Merge selected countries into a single solid outer bloc without internal seams</small>
-              </div>
-            </label>
-          </div>
-          <div class="geojson-bloc-settings" id="geojson-bloc-settings">
-            <input type="text" class="geojson-bloc-name-input" id="geojson-bloc-name" placeholder="Bloc Name (e.g. Arab Maghreb Bloc)" value="Unified Bloc">
-            <div class="geojson-color-field">
-              <span>Bloc Color:</span>
-              <input type="color" id="geojson-bloc-color" value="#10b981">
-            </div>
-          </div>
-        </div>
-
-        <!-- Features Table / List -->
-        <div class="geojson-features-section">
-          <div id="geojson-choropleth-bar" style="display:none; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; padding:6px 8px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22); border-radius:4px; font-size:11px;">
-            <strong style="color:#6ee7b7;">Choropleth:</strong>
-            <select id="geojson-choropleth-prop" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
-              <option value="">None (Custom Colors)</option>
-            </select>
-            <select id="geojson-choropleth-ramp" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
-              <option value="emerald">Emerald</option>
-              <option value="heat">Heat</option>
-              <option value="ocean">Ocean</option>
-              <option value="viridis">Viridis</option>
-            </select>
-            <select id="geojson-choropleth-mode" style="padding:2px 6px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); border-radius:3px; font-size:11px;">
-              <option value="linear">Linear</option>
-              <option value="quantile">Quantile</option>
-            </select>
-            <span id="geojson-choropleth-legend" style="margin-left:auto; color:var(--text-dim); font-size:10px;"></span>
-          </div>
-          <div class="geojson-features-toolbar">
-            <input type="text" class="geojson-filter-input" id="geojson-filter-input" placeholder="Search features...">
-            <div class="geojson-bulk-actions">
-              <button type="button" class="geojson-tiny-btn" id="geojson-select-all" title="Select all features" aria-label="Select all features">Select All</button>
-              <button type="button" class="geojson-tiny-btn" id="geojson-deselect-all" title="Deselect all features" aria-label="Deselect all features">Deselect All</button>
-            </div>
-          </div>
-          <div class="geojson-table-container">
-            <table class="geojson-table">
-              <thead>
-                <tr>
-                  <th class="geojson-cell-check"></th>
-                  <th class="geojson-cell-color">Color</th>
-                  <th>Feature Name</th>
-                  <th>Type & Points</th>
-                  <th class="geojson-cell-actions"></th>
-                </tr>
-              </thead>
-              <tbody id="geojson-features-tbody">
-                <!-- Dynamically populated rows -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Advanced Options -->
-        <div class="geojson-advanced-options">
-          <label class="geojson-checkbox-label">
-            <input type="checkbox" id="geojson-opt-labels" checked>
-            <span>Create 3D Text Labels at visual centers</span>
-          </label>
-          <label class="geojson-checkbox-label">
-            <input type="checkbox" id="geojson-opt-fit-camera" checked>
-            <span>Fit Camera to selection bounds</span>
-          </label>
-          <label class="geojson-checkbox-label" id="geojson-opt-simplify-container">
-            <input type="checkbox" id="geojson-opt-simplify" checked>
-            <span>Auto-simplify complex paths for smooth AE timeline performance</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div class="geojson-modal-footer">
-        <span class="geojson-footer-status" id="geojson-footer-status">Ready</span>
         <div class="geojson-footer-actions">
           <button type="button" class="geojson-btn geojson-btn-secondary" id="geojson-btn-cancel" title="Cancel GeoJSON import" aria-label="Cancel GeoJSON import">Cancel</button>
           <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-btn-import" title="Import selected features to After Effects" aria-label="Import selected features to After Effects">
             <i data-lucide="check"></i>
-            <span id="geojson-import-btn-label">Import to After Effects</span>
+            <span id="geojson-import-btn-label">Import Selected (0)</span>
           </button>
         </div>
       </div>
@@ -1097,33 +1170,33 @@
   <script src="js/map/core/ViewportAnchor.js?v=1"></script>
   <script src="js/map/Viewport.js?v=4"></script>
   <script src="js/map/TileGrid.js?v=5"></script>
-  <script src="js/map/MapRenderer.js"></script>
+  <script src="js/map/MapRenderer.js?v=2"></script>
   <script src="js/overlays/VectorPreviewLayer.js?v=6"></script>
   <script src="js/overlays/MarkerLayer.js"></script>
   <script src="js/core/GeoJSONEngine.js?v=1"></script>
   <script src="js/core/GeoJSONValidator.js?v=1"></script>
-  <script src="js/overlays/GeoJSONLayer.js?v=2"></script>
+  <script src="js/overlays/GeoJSONLayer.js?v=3"></script>
   <script src="js/overlays/FeatureOverlayLayer.js?v=1"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=1"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
-  <script src="js/tiles/TileDownloader.js?v=2"></script>
+  <script src="js/tiles/TileDownloader.js?v=3"></script>
   <script src="js/tiles/TileManager.js"></script>
-  <script src="js/ui/InputHandler.js?v=2"></script>
+  <script src="js/ui/InputHandler.js?v=3"></script>
   <script src="js/core/GeographyIdentityResolver.js?v=1"></script>
-  <script src="js/map/UniversalGeoParser.js?v=1"></script>
+  <script src="js/map/UniversalGeoParser.js?v=2"></script>
   <script src="js/ui/SearchPanel.js?v=9"></script>
   <script src="js/ui/SettingsPanel.js?v=2"></script>
-  <script src="js/ui/Toast.js?v=3"></script>
+  <script src="js/ui/Toast.js?v=4"></script>
   <script src="js/ui/TooltipManager.js?v=1"></script>
   <script src="js/ui/OperationPresenter.js?v=1"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
-  <script src="js/ui/LayersPanel.js?v=2"></script>
+  <script src="js/ui/LayersPanel.js?v=3"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=9"></script>
-  <script src="js/ui/GeoJSONImportModal.js?v=1"></script>
-  <script src="js/ui/LocationHudController.js?v=1"></script>
+  <script src="js/ui/ToolbarController.js?v=11"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=5"></script>
+  <script src="js/ui/LocationHudController.js?v=2"></script>
   <script src="js/core/AEBridge.js?v=2"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
   <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>
@@ -1151,8 +1224,8 @@
     <script src="js/core/FinalizeTransactionManager.js?v=1"></script>
     <script src="js/core/SyncManager.js?v=9"></script>
     <script src="js/core/FinalizeController.js?v=15"></script>
-  <script src="js/core/VectorMapManager.js?v=12"></script>
+  <script src="js/core/VectorMapManager.js?v=13"></script>
   <script src="js/core/FeatureManager.js?v=5"></script>
-  <script src="js/app.js?v=20"></script>
+  <script src="js/app.js?v=21"></script>
 </body>
 </html>

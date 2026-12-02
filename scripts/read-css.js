@@ -20,7 +20,8 @@ function readAggregatedCss(filePath) {
   const dir = path.dirname(resolvedPath);
 
   return content.replace(/@import\s+(?:url\(['"]?|['"])([^'")]+)['"]?\)?;?/g, (match, relPath) => {
-    const importedPath = path.resolve(dir, relPath);
+    const cleanRelPath = String(relPath || '').split('?')[0];
+    const importedPath = path.resolve(dir, cleanRelPath);
     if (fs.existsSync(importedPath)) {
       return `\n/* @import ${relPath} */\n` + readAggregatedCss(importedPath) + '\n';
     }

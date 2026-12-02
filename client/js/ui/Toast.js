@@ -23,7 +23,7 @@ class Toast {
     toast.appendChild(text);
     
     this.container.appendChild(toast);
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: toast });
     
     const exitTimer = setTimeout(() => {
       toast.classList.add('toast-exit');

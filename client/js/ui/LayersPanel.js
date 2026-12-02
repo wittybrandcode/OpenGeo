@@ -259,7 +259,7 @@ class LayersPanel {
     if (send) row.appendChild(send);
     row.appendChild(remove);
 
-    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: row }), 0);
     return row;
   }
 
@@ -326,7 +326,7 @@ class LayersPanel {
 
     this.mergeModal.style.display = 'flex';
     this.mergeModal.classList.add('visible');
-    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.mergeModal }), 0);
   }
 
   _closeMergeModal() {

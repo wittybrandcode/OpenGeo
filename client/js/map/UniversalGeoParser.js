@@ -6,11 +6,14 @@
  * and Degrees Decimal Minutes (DDM).
  */
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.UniversalGeoParser = factory();
+  const exported = factory();
+  if (typeof window !== 'undefined' && window) {
+    window.UniversalGeoParser = exported;
+    if (typeof root !== 'undefined' && root) root.UniversalGeoParser = exported;
+  } else if (typeof self !== 'undefined' && self) {
+    self.UniversalGeoParser = exported;
   }
+  if (typeof module === 'object' && module.exports) module.exports = exported;
 })(typeof self !== 'undefined' ? self : this, function() {
   'use strict';
 

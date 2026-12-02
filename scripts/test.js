@@ -4602,6 +4602,484 @@ assertDoesNotThrow(() => {
   }
 }, 'Release 1.3 UPG-D2: Spatial Pins sync with FeatureRegistry and support custom Altitude Z elevation');
 
+assertDoesNotThrow(() => {
+  const sandbox = {
+    console, Map, Set, Array, Object, Number, String, Date, Math, JSON, Error,
+    globalEventBus: { on: () => () => {}, emit: () => {} },
+    MercatorProjection: {
+      latLngToWorldPoint: (lat, lon) => ({ x: ((lon + 180) / 360) * 262144, y: ((90 - lat) / 180) * 262144 })
+    },
+    GeoJSONValidator: require(path.resolve(__dirname, '../client/js/core/GeoJSONValidator.js')),
+    require
+  };
+  const GeoJSONLayer = loadBrowserClass(path.resolve(__dirname, '../client/js/overlays/GeoJSONLayer.js'), 'GeoJSONLayer', sandbox);
+  const validator = new sandbox.GeoJSONValidator();
+  const viewport = {
+    width: 800,
+    height: 600,
+    zoom: 4,
+    centerLat: 0,
+    centerLon: 0,
+    latLngToScreen(lat, lon) {
+      return { x: 400 + lon * 10, y: 300 - lat * 10 };
+    },
+    screenToLatLng(x, y) {
+      return { lat: (300 - y) / 10, lon: (x - 400) / 10 };
+    }
+  };
+  const layer = new GeoJSONLayer(viewport, validator);
+  const sample = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: { name: 'PolyA' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[[-5, -5], [5, -5], [5, 5], [-5, 5], [-5, -5]]]
+        }
+      },
+      {
+        type: 'Feature',
+        properties: { name: 'LineB' },
+        geometry: {
+          type: 'LineString',
+          coordinates: [[10, 10], [20, 10]]
+        }
+      }
+    ]
+  };
+  const loaded = layer.loadGeoJSON(sample);
+  if (!loaded.ok || loaded.featureCount !== 2 || !Array.isArray(layer._featureBounds) || layer._featureBounds.length !== 2) {
+    throw new Error(`GeoJSONLayer failed to load or precompute bounds: ${JSON.stringify(loaded)}`);
+  }
+
+  // Hit-test inside PolyA screen area (0,0 -> 400,300) and LineB (15,10 -> 550,200)
+  const hitPoly = layer.hitTest(400, 300);
+  const hitLine = layer.hitTest(550, 200);
+  if (!hitPoly || hitPoly.index !== 0 || !hitLine || hitLine.index !== 1) {
+    throw new Error(`GeoJSONLayer hitTest mismatch: poly=${JSON.stringify(hitPoly)}, line=${JSON.stringify(hitLine)}`);
+  }
+
+  // Render test with selected vs excluded vs previewVisible=false and highlightFeature
+  let fillCalls = 0;
+  let strokeCalls = 0;
+  const strokeStyles = [];
+  const dashCalls = [];
+  const ctx = {
+    save() {},
+    restore() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    arc() {},
+    fill() { fillCalls++; },
+    stroke() { strokeCalls++; strokeStyles.push(this.strokeStyle); },
+    setLineDash(arr) { dashCalls.push(arr.slice()); },
+    set fillStyle(v) { this._fs = v; },
+    get fillStyle() { return this._fs; },
+    set strokeStyle(v) { this._ss = v; },
+    get strokeStyle() { return this._ss; },
+    set lineWidth(v) {},
+    set lineCap(v) {},
+    set lineJoin(v) {},
+    set globalAlpha(v) {}
+  };
+
+  layer.setFeatureStates([
+    { selected: true, previewVisible: true, fillColor: '#10b981' },
+    { selected: false, previewVisible: true, fillColor: '#3b82f6' }
+  ], { showExcluded: true });
+  layer.highlightFeature(0);
+  layer.render(ctx);
+
+  if (fillCalls < 1 || strokeCalls < 2 || !strokeStyles.includes('#f59e0b') || !dashCalls.some(d => d.length === 2)) {
+    throw new Error(`Unexpected render call profile: fills=${fillCalls}, strokes=${strokeCalls}, styles=${JSON.stringify(strokeStyles)}`);
+  }
+
+  // Verify showExcluded:false suppresses excluded LineB completely
+  fillCalls = 0;
+  strokeCalls = 0;
+  layer.clearHighlight();
+  layer.setFeatureStates([
+    { selected: false, previewVisible: true, fillColor: '#10b981' },
+    { selected: false, previewVisible: true, fillColor: '#3b82f6' }
+  ], { showExcluded: false });
+  layer.render(ctx);
+  if (fillCalls !== 0 || strokeCalls !== 0) {
+    throw new Error(`Expected showExcluded:false to skip unselected components, got fillCalls=${fillCalls}, strokeCalls=${strokeCalls}`);
+  }
+}, 'GeoJSON Interactive Selection: GeoJSONLayer supports bounds precomputation, state preview, highlight, and hitTest');
+
+assertDoesNotThrow(() => {
+  const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
+  const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
+  if (!html.includes('geojson-split-panel') || !html.includes('id="geojson-modal-map-canvas"') || !html.includes('id="geojson-selected-sidebar"') || !html.includes('id="geojson-selected-list"') || !html.includes('id="geojson-open-file-btn"') || !html.includes('id="geojson-empty-dropzone"') || !html.includes('id="geojson-type-filter"') || !html.includes('id="geojson-opt-show-excluded"')) {
+    throw new Error('Split-pane GeoJSON interactive map modal markup missing in client/index.html');
+  }
+  const stateUpdates = [];
+  const highlights = [];
+  const fakeApp = {
+    viewport: { setCenter() {}, setZoom() {} },
+    geoJSONLayer: {
+      setFeatureStates(states, opts) { stateUpdates.push({ states, opts }); },
+      highlightFeature(target) { highlights.push(target); },
+      clearHighlight() {}
+    }
+  };
+  const modal = new GeoJSONImportModal(fakeApp);
+  modal.engine = require(path.resolve(__dirname, '../client/js/core/GeoJSONEngine.js'));
+  modal._elements = { overlay: { classList: { add() {}, remove() {} } }, optShowExcluded: { checked: true } };
+  modal._bound = true;
+  modal._rawFeatureCount = 2;
+  modal.features = [
+    { rawIndex: 0, name: 'F1', geometryType: 'Polygon', geomCategory: 'polygon', vertexCount: 4, selected: true, previewVisible: true, fillColor: '#10b981', rawFeature: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } } },
+    { rawIndex: 1, name: 'F2', geometryType: 'LineString', geomCategory: 'line', vertexCount: 2, selected: true, previewVisible: true, fillColor: '#3b82f6', rawFeature: { type: 'Feature', geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] } } }
+  ];
+  const toggled = modal.toggleFeatureByIndex(1);
+  if (toggled !== false || modal.features[1].selected !== false || stateUpdates.length === 0 || highlights[0] !== 1) {
+    throw new Error('GeoJSONImportModal.toggleFeatureByIndex did not sync selection and map preview');
+  }
+  modal._deleteFeatureByRawIndex(0);
+  const latestStates = stateUpdates[stateUpdates.length - 1].states;
+  if (modal.features.length !== 1 || latestStates[0].previewVisible !== false || latestStates[1].selected !== false) {
+    throw new Error('Deleting feature did not preserve rawIndex state alignment in GeoJSONLayer sync');
+  }
+}, 'GeoJSON Interactive Selection: GeoJSONImportModal syncs per-feature toggles and deletions by rawIndex');
+
+assertDoesNotThrow(() => {
+  const toolbarCode = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
+  if (toolbarCode.includes("if (modalErr && modalErr.message === 'GEOJSON_IMPORT_CANCELLED')")) {
+    // Ensure non-cancellation errors return cleanly instead of falling through
+    const catchBlock = toolbarCode.slice(toolbarCode.indexOf("GEOJSON_IMPORT_CANCELLED"), toolbarCode.indexOf("return;", toolbarCode.indexOf("GEOJSON_IMPORT_CANCELLED")) + 10);
+    if (!catchBlock.includes('return;')) {
+      throw new Error('ToolbarController catch block must abort on GeoJSON modal failure');
+    }
+  } else {
+    throw new Error('ToolbarController missing explicit GEOJSON_IMPORT_CANCELLED guard');
+  }
+
+  const sandbox = {
+    console, Map, Set, Array, Object, Number, String, Date, Math, JSON, Error,
+    window: { devicePixelRatio: 2 },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    require
+  };
+  const MapRenderer = loadBrowserClass(path.resolve(__dirname, '../client/js/map/MapRenderer.js'), 'MapRenderer', sandbox);
+  const renderer = new MapRenderer();
+  renderer.resize(800, 600);
+  if (renderer.bufferX !== 1.0 || renderer.bufferY !== 1.0) {
+    throw new Error(`Expected MapRenderer default 2D flat buffer to be 1.0x1.0, got ${renderer.bufferX}x${renderer.bufferY}`);
+  }
+  renderer.set3DTransform(true);
+  if (renderer.bufferX !== 2.2 || renderer.bufferY !== 2.8) {
+    throw new Error(`Expected MapRenderer 3D overscan buffer to be 2.2x2.8, got ${renderer.bufferX}x${renderer.bufferY}`);
+  }
+  renderer.set3DTransform(false);
+  if (renderer.bufferX !== 1.0 || renderer.bufferY !== 1.0) {
+    throw new Error(`Expected MapRenderer returning to 2D flat mode to reset buffer to 1.0x1.0`);
+  }
+
+  const downloaderSrc = fs.readFileSync(path.resolve(__dirname, '../client/js/tiles/TileDownloader.js'), 'utf8');
+  if (!downloaderSrc.includes('_priorityBuckets') || !downloaderSrc.includes('options.concurrency || 4')) {
+    throw new Error('TileDownloader missing O(1) priority buckets or audited concurrency default');
+  }
+}, 'Runtime Performance & Modal Safety: Dynamic 2D/3D canvas buffer, O(1) TileDownloader buckets, and strict modal abort');
+
+assertDoesNotThrow(() => {
+  const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
+  const GeoJSONEngine = require(path.resolve(__dirname, '../client/js/core/GeoJSONEngine.js'));
+  const VectorMapManager = require(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'));
+  const GeoJSONValidator = require(path.resolve(__dirname, '../client/js/core/GeoJSONValidator.js'));
+  const sandbox = {
+    console, Map, Set, Array, Object, Number, String, Date, Math, JSON, Error,
+    globalEventBus: { on: () => () => {}, emit: () => {} },
+    GeoJSONValidator,
+    require
+  };
+  const GeoJSONLayer = loadBrowserClass(path.resolve(__dirname, '../client/js/overlays/GeoJSONLayer.js'), 'GeoJSONLayer', sandbox);
+
+  // 1. GeoJSONLayer accepts pre-validated result without re-parsing and compiles Web Mercator LOD
+  let parseCalled = false;
+  const layer = new GeoJSONLayer({
+    mapState: { panelWidth: 800, panelHeight: 600 },
+    width: 800,
+    height: 600,
+    centerLat: 0,
+    centerLng: 0,
+    zoom: 4,
+    tileSize: 256,
+    screenToLatLng: () => null
+  }, {
+    parse() { parseCalled = true; return { ok: true, features: [] }; }
+  });
+  const preValidated = {
+    ok: true,
+    stats: { features: 1, points: 5 },
+    features: [{
+      type: 'Feature',
+      properties: { name: 'Box' },
+      geometry: { type: 'Polygon', coordinates: [[[-5, -5], [5, -5], [5, 5], [-5, 5], [-5, -5]]] }
+    }]
+  };
+  const loadRes = layer.loadGeoJSON(preValidated);
+  if (parseCalled || !loadRes.ok || !layer._compiledGeoms[0] || !layer._worldBounds[0]) {
+    throw new Error('GeoJSONLayer did not bypass duplicate validation or failed to compile Mercator bounds');
+  }
+  const compiledHit = layer.hitTest(400, 300);
+  const missOutsideAabb = layer.hitTest(10, 10);
+  if (!compiledHit || compiledHit.index !== 0 || missOutsideAabb !== null) {
+    throw new Error(`Compiled Mercator hitTest failed: hit=${JSON.stringify(compiledHit)}, miss=${JSON.stringify(missOutsideAabb)}`);
+  }
+
+  // 2. Virtualized modal table limits DOM rows on 2,000-feature GeoJSON & supports invert/isolate/peek
+  const makeNode = (tag) => {
+    const node = {
+      tagName: String(tag || 'div').toUpperCase(),
+      children: [],
+      attributes: {},
+      style: {},
+      classList: {
+        _set: new Set(),
+        add(c) { this._set.add(c); },
+        remove(c) { this._set.delete(c); },
+        toggle(c, force) {
+          const next = force === undefined ? !this._set.has(c) : Boolean(force);
+          if (next) this._set.add(c); else this._set.delete(c);
+        },
+        contains(c) { return this._set.has(c); }
+      },
+      appendChild(child) {
+        if (child && child._isFrag) {
+          for (const c of child.children) { c.parentNode = this; this.children.push(c); }
+        } else if (child) {
+          child.parentNode = this;
+          this.children.push(child);
+        }
+        return child;
+      },
+      removeChild(c) {
+        const idx = this.children.indexOf(c);
+        if (idx >= 0) this.children.splice(idx, 1);
+      },
+      get firstChild() { return this.children[0] || null; },
+      setAttribute(k, v) { this.attributes[k] = String(v); },
+      getAttribute(k) { return this.attributes[k] || null; },
+      querySelectorAll() { return []; },
+      addEventListener() {}
+    };
+    return node;
+  };
+  const prevDoc = global.document;
+  global.document = {
+    createElement: makeNode,
+    createDocumentFragment() {
+      return {
+        _isFrag: true,
+        children: [],
+        appendChild(c) { this.children.push(c); }
+      };
+    }
+  };
+  try {
+    const tbody = makeNode('tbody');
+    const modal = new GeoJSONImportModal({
+      viewport: { setCenter() {}, setZoom() {} },
+      geoJSONLayer: { setFeatureStates() {}, highlightFeature() {}, clearHighlight() {} }
+    });
+    modal.engine = GeoJSONEngine;
+    const footerStatus = makeNode('span');
+    const peekBtn = makeNode('button');
+    const overlay = makeNode('div');
+    modal._elements = {
+      overlay,
+      tbody,
+      peekBtn,
+      footerStatus,
+      tableContainer: { scrollTop: 0, clientHeight: 220 },
+      optShowExcluded: { checked: true }
+    };
+    modal._bound = true;
+    modal._rawFeatureCount = 2000;
+    modal.features = Array.from({ length: 2000 }, (_, i) => ({
+      rawIndex: i,
+      name: `Feat ${i}`,
+      isoCode: '',
+      geometryType: 'Polygon',
+      geomCategory: 'polygon',
+      vertexCount: 4,
+      selected: true,
+      previewVisible: true,
+      fillColor: '#10b981',
+      searchKey: `feat ${i} polygon`,
+      rawFeature: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] } }
+    }));
+    modal._applyFilters();
+    if (tbody.children.length === 0 || tbody.children.length > 40) {
+      throw new Error(`Expected virtualized tbody <= 40 rows for 2000 features, got ${tbody.children.length}`);
+    }
+    modal.invertSelection();
+    if (modal.features.some(f => f.selected)) {
+      throw new Error('invertSelection did not flip all selected items to false');
+    }
+    modal.isolateFeature(42);
+    if (!modal.features[42].selected || modal.features.filter(f => f.selected).length !== 1) {
+      throw new Error('isolateFeature did not keep exclusively rawIndex 42 selected');
+    }
+    modal.togglePeekMode(true);
+    if (!overlay.classList.contains('geojson-list-open') || !peekBtn.classList.contains('active')) {
+      throw new Error('togglePeekMode did not toggle geojson-list-open drawer state');
+    }
+
+    // 2b. Built-in Modal Map Engine: self-contained GeoJSONLayer pick-only multi-feature mode, labels, right selected list & box select
+    const prevLayer = global.GeoJSONLayer;
+    global.GeoJSONLayer = GeoJSONLayer;
+    try {
+      const drawnLabels = [];
+      const mapCanvas = makeNode('canvas');
+      mapCanvas.width = 480;
+      mapCanvas.height = 360;
+      mapCanvas.getContext = () => ({
+        save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, arc() {},
+        fill() {}, stroke() {}, fillRect() {}, strokeRect() {}, setTransform() {}, setLineDash() {}, drawImage() {},
+        measureText(t) { return { width: String(t || '').length * 7 }; },
+        fillText(t) { drawnLabels.push(t); }
+      });
+      const builtInModal = new GeoJSONImportModal({});
+      builtInModal.engine = GeoJSONEngine;
+      const selectedList = makeNode('div');
+      const selectedCountEl = makeNode('strong');
+      builtInModal._elements = {
+        overlay: makeNode('div'),
+        mapPane: { clientWidth: 480, clientHeight: 360 },
+        mapCanvas,
+        mapHoverBadge: makeNode('div'),
+        footerStatus: makeNode('span'),
+        tbody: makeNode('tbody'),
+        selectedList,
+        selectedSidebarCount: selectedCountEl,
+        tableContainer: { scrollTop: 0, clientHeight: 220 },
+        optShowExcluded: { checked: true }
+      };
+      builtInModal._bound = true;
+      const twoFeats = {
+        ok: true,
+        features: [
+          { type: 'Feature', properties: { name: 'West' }, geometry: { type: 'Polygon', coordinates: [[[-10, -5], [-2, -5], [-2, 5], [-10, 5], [-10, -5]]] } },
+          { type: 'Feature', properties: { name: 'East' }, geometry: { type: 'Polygon', coordinates: [[[2, -5], [10, -5], [10, 5], [2, 5], [2, -5]]] } }
+        ]
+      };
+      const openPromise = builtInModal.open(twoFeats, { name: 'regions.geojson', size: 256 });
+      openPromise.catch(() => {});
+      if (!builtInModal._modalLayer || builtInModal.features.some(f => f.selected)) {
+        throw new Error('Multi-feature GeoJSON modal should initialize with self-contained _modalLayer and unselected components for manual picking');
+      }
+      const centerEast = builtInModal._modalViewport.latLngToScreen(0, 6);
+      const hitEast = builtInModal._modalLayer.hitTest(centerEast.x, centerEast.y);
+      if (!hitEast || hitEast.index !== 1) {
+        throw new Error(`Modal map canvas hitTest missed East polygon: ${JSON.stringify(hitEast)}`);
+      }
+      builtInModal.toggleFeatureByIndex(hitEast.index);
+      if (builtInModal.features[0].selected || !builtInModal.features[1].selected || selectedCountEl.textContent !== '1' || selectedList.children.length !== 1) {
+        throw new Error('Clicking East feature did not sync selection or right Selected Maps list');
+      }
+      drawnLabels.length = 0;
+      builtInModal._renderModalMap();
+      if (!drawnLabels.includes('East') || drawnLabels.includes('West')) {
+        throw new Error(`Expected selected label East (and not West) drawn on map, got: ${JSON.stringify(drawnLabels)}`);
+      }
+      builtInModal._selectInScreenBox(0, 0, builtInModal._modalViewport.width, builtInModal._modalViewport.height);
+      if (!builtInModal.features[0].selected || !builtInModal.features[1].selected || selectedCountEl.textContent !== '2' || selectedList.children.length !== 2) {
+        throw new Error('_selectInScreenBox did not select enclosed GeoJSON components into right sidebar');
+      }
+      builtInModal.cancel();
+
+      // 2c. Workspace mode: enter GeoJSON Studio empty -> load dataset in-place -> keep icon intact -> resolve with validation
+      const emptyDropzone = makeNode('div');
+      const selectedSidebar = makeNode('aside');
+      const peekIconBtn = makeNode('button');
+      peekIconBtn.appendChild(makeNode('svg'));
+      builtInModal._elements.emptyDropzone = emptyDropzone;
+      builtInModal._elements.selectedSidebar = selectedSidebar;
+      builtInModal._elements.peekBtn = peekIconBtn;
+      let resolvedWorkspace = null;
+      builtInModal.openWorkspace().then((payload) => { resolvedWorkspace = payload; }).catch(() => {});
+      if (!builtInModal.isOpen || !emptyDropzone.classList.contains('visible') || !selectedSidebar.classList.contains('empty-hidden')) {
+        throw new Error('openWorkspace did not initialize empty GeoJSON Studio state');
+      }
+      builtInModal.loadValidatedDataset(twoFeats, { name: 'regions.geojson', size: 256 });
+      if (emptyDropzone.classList.contains('visible') || selectedSidebar.classList.contains('empty-hidden')) {
+        throw new Error('loadValidatedDataset did not reveal map selection UI inside open GeoJSON Studio');
+      }
+      builtInModal.togglePeekMode(true);
+      if (peekIconBtn.children.length !== 1) {
+        throw new Error('togglePeekMode wiped child SVG icon inside #geojson-peek-btn');
+      }
+      builtInModal.toggleFeatureByIndex(0);
+      builtInModal._handleImport();
+      Promise.resolve().then(() => {
+        if (!resolvedWorkspace || resolvedWorkspace.validation !== twoFeats || resolvedWorkspace.selectedFeatures.length !== 1) {
+          throw new Error('GeoJSON Studio workspace did not resolve validated dataset + selectedFeatures on import');
+        }
+      });
+    } finally {
+      global.GeoJSONLayer = prevLayer;
+    }
+  } finally {
+    global.document = prevDoc;
+  }
+
+  // 3. VectorMapManager Unified Bloc handles mixed LineString + Point geometries
+  const mgr = new VectorMapManager({ mapState: { longitude: 0 } });
+  const mixedFeatures = [
+    { type: 'Feature', properties: { name: 'Road 1' }, geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] } },
+    { type: 'Feature', properties: { name: 'City 1' }, geometry: { type: 'Point', coordinates: [0.5, 0.5] } }
+  ];
+  const blocPayload = mgr._buildGeoJSONPayload(
+    { ok: true, features: mixedFeatures },
+    'mixed.geojson',
+    {
+      importConfig: {
+        mode: 'bloc',
+        blocName: 'Mixed Bloc',
+        blocColor: '#10b981',
+        selectedFeatures: mixedFeatures,
+        createLabels: false,
+        autoSimplify: true
+      }
+    }
+  );
+  if (!blocPayload.layers.some(l => l.id === 'geojson-bloc-lines') || !blocPayload.layers.some(l => l.id === 'geojson-bloc-points')) {
+    throw new Error('Unified Bloc dropped LineString or Point geometry layers');
+  }
+
+  // 4. CEP --enable-nodejs Simulation: ensure UI/GeoJSON classes attach to window EVEN when module.exports is defined!
+  const cepMod = { exports: {} };
+  const cepSandbox = {
+    console, Math, Number, String, Array, Object, Date, Map, Set, RegExp, Error, JSON, Promise, Uint8Array, Float32Array, Int32Array,
+    parseFloat, parseInt, isFinite, isNaN, encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
+    requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+    module: cepMod, exports: cepMod.exports, require,
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, createElement: () => ({}) },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    addEventListener: () => {}
+  };
+  cepSandbox.window = cepSandbox;
+  cepSandbox.self = cepSandbox;
+  cepSandbox.globalThis = cepSandbox;
+  const cepCtx = vm.createContext(cepSandbox);
+  for (const rel of ['../client/js/core/GeoJSONEngine.js', '../client/js/ui/GeoJSONImportModal.js', '../client/js/map/UniversalGeoParser.js', '../client/js/overlays/GeoJSONLayer.js']) {
+    const abs = path.resolve(__dirname, rel);
+    vm.runInContext(fs.readFileSync(abs, 'utf8'), cepCtx, { filename: abs });
+  }
+  if (typeof cepCtx.GeoJSONImportModal !== 'function' || typeof cepCtx.window.GeoJSONImportModal !== 'function' ||
+      typeof cepCtx.UniversalGeoParser !== 'function' || typeof cepCtx.window.GeoJSONLayer !== 'function') {
+    throw new Error('CEP --enable-nodejs global export failed for GeoJSONImportModal / GeoJSONLayer / UniversalGeoParser');
+  }
+}, 'GeoJSON Completeness & Speed: Mercator LOD cache, 2000-row virtual table, isolate/invert/peek, mixed Bloc, and CEP --enable-nodejs exports');
+
 // Summary
 Promise.all(pendingAsyncTests).then(() => {
   console.log('====================================');

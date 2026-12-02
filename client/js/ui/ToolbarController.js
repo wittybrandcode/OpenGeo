@@ -290,7 +290,7 @@ class ToolbarController {
         nameModeButton.appendChild(icon);
       }
       if (nameModeLabel) nameModeLabel.textContent = namingContext.mode === 'project' ? 'AE project name' : 'Default name';
-      if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+      if (typeof lucide !== 'undefined' && nameModeButton) setTimeout(() => lucide.createIcons({ root: nameModeButton }), 0);
     };
     if (nameModeButton) this._listen(nameModeButton, 'click', () => {
       namingContext.mode = namingContext.mode === 'project' ? 'default' : 'project';
@@ -576,35 +576,76 @@ class ToolbarController {
   }
 
   _bindGeoJSONImport() {
-    const app = this.app;
     const input = document.getElementById('geojson-file-input');
-    this._listen(document.getElementById('load-geojson-btn'), 'click', () => { if (input) input.click(); });
+    this._listen(document.getElementById('load-geojson-btn'), 'click', () => this._openGeoJSONStudio());
     this._listen(input, 'change', () => {
       const file = input.files && input.files[0];
       if (!file) return;
-      const maxBytes = app.geoJSONValidator ? app.geoJSONValidator.limits.maxBytes : 10 * 1024 * 1024;
-      if (file.size > maxBytes) {
-        globalEventBus.emit('toast:show', { message: 'GeoJSON is larger than the 10 MB safety limit.', type: 'error', duration: 6000 });
-        input.value = '';
-        return;
-      }
-      const revision = ++this._geoJsonLoadRevision;
-      if (this._geoJsonReader && this._geoJsonReader.readyState === FileReader.LOADING) this._geoJsonReader.abort();
-      const reader = new FileReader();
-      this._geoJsonReader = reader;
-      reader.onerror = () => this._finishGeoJSONError(revision, 'Could not read GeoJSON: ' + file.name);
-      reader.onabort = () => { if (revision === this._geoJsonLoadRevision) this._geoJsonReader = null; };
-      reader.onprogress = event => {
-        if (revision !== this._geoJsonLoadRevision || !event.lengthComputable) return;
-        const now = Date.now();
-        if (now - this._geoJsonProgressAt < 150 && event.loaded < event.total) return;
-        this._geoJsonProgressAt = now;
-        globalEventBus.emit('ui:status', { message: 'Reading GeoJSON… ' + Math.round(event.loaded / event.total * 100) + '%', isError: false });
-      };
-      reader.onload = () => { this._finishGeoJSONLoad(revision, file, reader.result); };
-      reader.readAsText(file);
+      this.readGeoJSONFile(file);
       input.value = '';
     });
+  }
+
+  promptGeoJSONFile() {
+    const input = typeof document !== 'undefined' ? document.getElementById('geojson-file-input') : null;
+    if (input) input.click();
+  }
+
+  readGeoJSONFile(file) {
+    if (!file) return;
+    const app = this.app;
+    const maxBytes = app.geoJSONValidator ? app.geoJSONValidator.limits.maxBytes : 10 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      globalEventBus.emit('toast:show', { message: 'GeoJSON is larger than the 10 MB safety limit.', type: 'error', duration: 6000 });
+      return;
+    }
+    const revision = ++this._geoJsonLoadRevision;
+    if (this._geoJsonReader && this._geoJsonReader.readyState === FileReader.LOADING) this._geoJsonReader.abort();
+    const reader = new FileReader();
+    this._geoJsonReader = reader;
+    reader.onerror = () => this._finishGeoJSONError(revision, 'Could not read GeoJSON: ' + file.name);
+    reader.onabort = () => { if (revision === this._geoJsonLoadRevision) this._geoJsonReader = null; };
+    reader.onprogress = event => {
+      if (revision !== this._geoJsonLoadRevision || !event.lengthComputable) return;
+      const now = Date.now();
+      if (now - this._geoJsonProgressAt < 150 && event.loaded < event.total) return;
+      this._geoJsonProgressAt = now;
+      globalEventBus.emit('ui:status', { message: 'Reading GeoJSON… ' + Math.round(event.loaded / event.total * 100) + '%', isError: false });
+    };
+    reader.onload = () => { this._finishGeoJSONLoad(revision, file, reader.result); };
+    reader.readAsText(file);
+  }
+
+  async _openGeoJSONStudio() {
+    const app = this.app;
+    if (!app.geoJSONImportModal || typeof app.geoJSONImportModal.openWorkspace !== 'function') {
+      this.promptGeoJSONFile();
+      return;
+    }
+    if (app.geoJSONImportModal.isOpen) return;
+    if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') {
+      app.geoJSONLayer.clearGeoJSON();
+    }
+    const sessionRev = ++this._geoJsonLoadRevision;
+    let importConfig = null;
+    try {
+      importConfig = await app.geoJSONImportModal.openWorkspace();
+    } catch (modalErr) {
+      if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') {
+        app.geoJSONLayer.clearGeoJSON();
+      }
+      if (modalErr && modalErr.message === 'GEOJSON_IMPORT_CANCELLED') {
+        globalEventBus.emit('ui:status', { message: 'GeoJSON import cancelled.', isError: false });
+      } else {
+        const msg = 'GeoJSON selection UI failed: ' + (modalErr && modalErr.message ? modalErr.message : 'Unknown error');
+        globalEventBus.emit('toast:show', { message: msg, type: 'error', duration: 6000 });
+        globalEventBus.emit('ui:status', { message: msg, isError: true });
+      }
+      return;
+    }
+    if (!importConfig || !importConfig.validation) return;
+    const fileInfo = importConfig.fileInfo || { name: 'GeoJSON', size: 0 };
+    await this._completeGeoJSONImport(this._geoJsonLoadRevision || sessionRev, importConfig.validation, fileInfo, importConfig);
   }
 
   async _setKeyframeRecording(enabled, options = {}) {
@@ -862,26 +903,48 @@ class ToolbarController {
       globalEventBus.emit('ui:status', { message: validation.error.message, isError: true });
       return;
     }
-    const result = app.geoJSONLayer.loadGeoJSON(validation.data);
-    if (!result || !result.ok) {
-      const message = result && result.error ? result.error.message : 'GeoJSON could not be rendered.';
-      globalEventBus.emit('toast:show', { message, type: 'error', duration: 6000 });
+
+    // If GeoJSON Studio modal is already open, inject the dataset directly inside it
+    if (app.geoJSONImportModal && app.geoJSONImportModal.isOpen && typeof app.geoJSONImportModal.loadValidatedDataset === 'function') {
+      app.geoJSONImportModal.loadValidatedDataset(validation, { name: file.name, size: file.size });
+      globalEventBus.emit('ui:status', { message: `Loaded into GeoJSON Studio: ${file.name}`, isError: false });
       return;
     }
+
     let importConfig = null;
     if (app.geoJSONImportModal && typeof app.geoJSONImportModal.open === 'function') {
+      if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') {
+        app.geoJSONLayer.clearGeoJSON();
+      }
       try {
         importConfig = await app.geoJSONImportModal.open(validation, { name: file.name, size: file.size });
       } catch (modalErr) {
-        if (modalErr && modalErr.message === 'GEOJSON_IMPORT_CANCELLED') {
+        if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') {
           app.geoJSONLayer.clearGeoJSON();
-          globalEventBus.emit('ui:status', { message: 'GeoJSON import cancelled.', isError: false });
-          return;
         }
+        if (modalErr && modalErr.message === 'GEOJSON_IMPORT_CANCELLED') {
+          globalEventBus.emit('ui:status', { message: 'GeoJSON import cancelled.', isError: false });
+        } else {
+          const msg = 'GeoJSON selection UI failed: ' + (modalErr && modalErr.message ? modalErr.message : 'Unknown error');
+          globalEventBus.emit('toast:show', { message: msg, type: 'error', duration: 6000 });
+          globalEventBus.emit('ui:status', { message: msg, isError: true });
+        }
+        return;
+      }
+    } else if (app.geoJSONLayer) {
+      const result = app.geoJSONLayer.loadGeoJSON(validation);
+      if (!result || !result.ok) {
+        const message = result && result.error ? result.error.message : 'GeoJSON could not be rendered.';
+        globalEventBus.emit('toast:show', { message, type: 'error', duration: 6000 });
+        return;
       }
     }
     if (revision !== this._geoJsonLoadRevision) return;
+    await this._completeGeoJSONImport(revision, validation, file, importConfig);
+  }
 
+  async _completeGeoJSONImport(revision, validation, file, importConfig) {
+    const app = this.app;
     if (importConfig && importConfig.fitCamera) {
       const engine = (typeof window !== 'undefined' && window.GeoJSONEngine) ||
         (typeof global !== 'undefined' && global.GeoJSONEngine) ||
@@ -929,7 +992,9 @@ class ToolbarController {
       // AE transaction succeeds, preventing duplicate strokes.
       app.geoJSONLayer.clearGeoJSON();
       const paths = aeResult && Number.isFinite(Number(aeResult.paths)) ? Number(aeResult.paths) : 0;
-      const count = importConfig && importConfig.selectedFeatures ? importConfig.selectedFeatures.length : result.featureCount;
+      const count = importConfig && importConfig.selectedFeatures
+        ? importConfig.selectedFeatures.length
+        : (Array.isArray(validation.features) ? validation.features.length : 0);
       globalEventBus.emit('toast:show', {
         message: `GeoJSON drawn in AE: ${file.name} (${count} features, ${paths} paths)`,
         type: 'success', duration: 5000

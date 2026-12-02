@@ -95,6 +95,13 @@ class App {
     // UI modules
     this.inputHandler = new InputHandler(canvas, this.viewport);
     this.inputHandler.onCanvasClick = (pt) => {
+      if (this.geoJSONImportModal && this.geoJSONImportModal.isOpen && this.geoJSONLayer && typeof this.geoJSONLayer.hitTest === 'function') {
+        const geoHit = this.geoJSONLayer.hitTest(pt.x, pt.y);
+        if (geoHit && typeof this.geoJSONImportModal.toggleFeatureByIndex === 'function') {
+          this.geoJSONImportModal.toggleFeatureByIndex(geoHit.index);
+        }
+        return;
+      }
       if (!this.featureOverlayLayer || typeof this.featureOverlayLayer.hitTest !== 'function') return;
       const hit = this.featureOverlayLayer.hitTest(pt.x, pt.y);
       if (hit) {
@@ -105,6 +112,22 @@ class App {
         }
       } else if (this.featureOverlayLayer.selectedFeatureId) {
         this.featureOverlayLayer.setSelectedFeatureId(null);
+      }
+    };
+    this.inputHandler.onCanvasHover = (pt) => {
+      if (this.geoJSONImportModal && this.geoJSONImportModal.isOpen && this.geoJSONLayer && typeof this.geoJSONLayer.hitTest === 'function') {
+        const geoHit = this.geoJSONLayer.hitTest(pt.x, pt.y);
+        canvas.style.cursor = geoHit ? 'pointer' : 'grab';
+        if (typeof this.geoJSONImportModal.highlightFromMap === 'function') {
+          this.geoJSONImportModal.highlightFromMap(geoHit ? geoHit.index : -1);
+        }
+      } else if (canvas.style.cursor === 'pointer') {
+        canvas.style.cursor = 'grab';
+      }
+    };
+    this.inputHandler.onCanvasLeave = () => {
+      if (this.geoJSONImportModal && this.geoJSONImportModal.isOpen && typeof this.geoJSONImportModal.highlightFromMap === 'function') {
+        this.geoJSONImportModal.highlightFromMap(-1);
       }
     };
     this.searchPanel = new SearchPanel('search-input', 'search-results', this.viewport, this.geographyIdentityResolver);

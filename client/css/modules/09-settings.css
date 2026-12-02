@@ -2,9 +2,7 @@
 .settings-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.72);
   z-index: var(--z-modal-backdrop, 2000);
   display: none;
 }
@@ -133,9 +131,7 @@
 #comp-settings-modal {
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.72);
   z-index: var(--z-modal-backdrop, 2000);
 }
 

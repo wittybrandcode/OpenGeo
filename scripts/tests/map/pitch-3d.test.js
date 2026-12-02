@@ -221,6 +221,75 @@ assert(bridgeDispatcherCode.includes("'trajectory.syncEasing'"), 'bridgeDispatch
 assert(trajectoryScannerCode.includes("type === 'CINEMATIC'"), 'trajectoryScanner supports CINEMATIC 75% keyframe easing preset');
 assert(html.includes('id="keyframe-easing-preset"') && html.includes('id="keyframe-easing-apply-btn"'), 'index.html exposes Keyframe Easing Studio selector and Apply button');
 
+// ----------------------------------------------------
+// 7. Damped 3D Orbit Brake, Axis Lock & Shortest-Path Bearing Unwrap
+// ----------------------------------------------------
+console.log('\n--- 7. Damped 3D Orbit & Shortest-Path Bearing Unwrap Tests ---');
+let mockPitch = 20;
+let mockBearing = 358;
+const mockCanvas = {
+  style: { cursor: 'grab' },
+  addEventListener() {},
+  removeEventListener() {}
+};
+const mockViewport = {
+  get pitch() { return mockPitch; },
+  get bearing() { return mockBearing; },
+  setPitch(v) { mockPitch = v; },
+  setBearing(v) { mockBearing = ((v % 360) + 360) % 360; }
+};
+const InputHandler = loadBrowserClass('client/js/ui/InputHandler.js', 'InputHandler');
+const handler = new InputHandler(mockCanvas, mockViewport);
+handler._tiltStartPoint = { x: 100, y: 100 };
+handler._tiltAxisLock = null;
+handler._orbitRawBearing = mockBearing;
+
+// Large fast horizontal swipe must be braked cleanly (<= 4.5 deg per frame, not raw 0.45*200 = 90 deg!)
+handler._applyOrbitStep(200, 2, { clientX: 300, clientY: 102 });
+assert(handler._tiltAxisLock === 'bearing', 'Smart Axis Lock latches to bearing on horizontal orbit drag');
+assert(mockPitch === 20, 'Pitch stays locked and unchanged when orbiting horizontally');
+const orbitDelta = ((mockBearing - 358 + 540) % 360) - 180;
+assert(orbitDelta > 0 && orbitDelta <= 4.5, `Damped bearing step (${orbitDelta.toFixed(2)} deg) stays within safe <= 4.5 deg frame brake`);
+
+// Precision mode (Alt/Ctrl) further slows rotation (<= 1.5 deg per frame)
+const beforePrecision = mockBearing;
+handler._smoothedTiltDx = 0;
+handler._applyOrbitStep(200, 0, { clientX: 320, clientY: 102, altKey: true });
+const precisionDelta = ((mockBearing - beforePrecision + 540) % 360) - 180;
+assert(precisionDelta > 0 && precisionDelta <= 1.5, `Precision Alt-drag step (${precisionDelta.toFixed(2)} deg) stays within <= 1.5 deg`);
+
+const LocationHudController = loadBrowserClass('client/js/ui/LocationHudController.js', 'LocationHudController');
+const hud = new LocationHudController({ lifecycle: null, viewport: mockViewport });
+assert(hud._resolveContinuousBearing(358) === 358, 'Initial continuous bearing starts at 358 deg');
+assert(hud._resolveContinuousBearing(2) === 362, 'Crossing North 358 -> 2 unwraps smoothly to 362 deg (+4 deg) without reverse 356 deg whip');
+assert(hud._resolveContinuousBearing(359) === 359, 'Crossing back 2 -> 359 unwraps smoothly to 359 deg (-3 deg)');
+
+// Host Shortest-Path Bearing Unwrap test
+const hostSandbox = {
+  $: { _opengeo: {} },
+  Math, Number, parseFloat, isFinite
+};
+const hostUnwrapSource = fs.readFileSync(path.join(projectRoot, 'host/modules/metadataSync.jsx'), 'utf8');
+assert(hostUnwrapSource.includes('opengeoUnwrapTargetBearing'), 'metadataSync defines opengeoUnwrapTargetBearing helper');
+assert(trajectoryScannerCode.includes('opengeoUnwrapTargetBearing'), 'trajectoryScanner uses opengeoUnwrapTargetBearing for shortest-path keyframes');
+vm.runInNewContext(
+  hostUnwrapSource.slice(
+    hostUnwrapSource.indexOf('function opengeoUnwrapTargetBearing'),
+    hostUnwrapSource.indexOf('function opengeoSetCameraControlValue')
+  ),
+  hostSandbox
+);
+const fakeProp = {
+  numKeys: 1,
+  nearestKeyIndex() { return 1; },
+  keyTime() { return 0; },
+  keyValue() { return 350; }
+};
+const unwrappedCW = hostSandbox.opengeoUnwrapTargetBearing(fakeProp, 2.0, 15);
+const unwrappedCCW = hostSandbox.opengeoUnwrapTargetBearing({ numKeys: 1, nearestKeyIndex: () => 1, keyTime: () => 0, keyValue: () => 15 }, 2.0, 350);
+assert(unwrappedCW === 375, `Host unwraps 350 -> 15 keyframe to 375 (+25 deg) instead of -335 reverse spin (got ${unwrappedCW})`);
+assert(unwrappedCCW === -10, `Host unwraps 15 -> 350 keyframe to -10 (-25 deg) instead of +335 reverse spin (got ${unwrappedCCW})`);
+
 console.log('====================================');
 console.log(`3D Pitch Tests: Passed: ${passed} | Failed: ${failed}`);
 console.log('====================================');

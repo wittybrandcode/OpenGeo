@@ -399,8 +399,8 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
         opengeoSetCameraControlValue(pitchProperty, comp.time, clampedPitch, recordKeyframe === true);
       }
       if (bearingProperty && bearing !== undefined && bearing !== null && isFinite(parseFloat(bearing))) {
-        var normBearing = ((parseFloat(bearing) % 360) + 360) % 360;
-        opengeoSetCameraControlValue(bearingProperty, comp.time, normBearing, recordKeyframe === true);
+        var unwrappedBearing = opengeoUnwrapTargetBearing(bearingProperty, comp.time, bearing);
+        opengeoSetCameraControlValue(bearingProperty, comp.time, unwrappedBearing, recordKeyframe === true);
       }
     }
 
@@ -511,6 +511,36 @@ function opengeoFindCameraKeyAtTime(property, time) {
 function opengeoCanSetCameraControlValue(property, time, recordKeyframe) {
   if (!property) return false;
   return recordKeyframe === true || property.numKeys === 0 || opengeoFindCameraKeyAtTime(property, time) > 0;
+}
+
+function opengeoUnwrapTargetBearing(property, time, targetBearing) {
+  var numTarget = parseFloat(targetBearing);
+  if (!isFinite(numTarget)) return 0;
+  var normTarget = ((numTarget % 360) + 360) % 360;
+  if (!property || !property.numKeys || property.numKeys === 0) {
+    return normTarget;
+  }
+
+  var refVal = null;
+  try {
+    var nearIdx = property.nearestKeyIndex(time);
+    var keyIdx = nearIdx;
+    var frameTolerance = 1 / 240;
+    if (Math.abs(property.keyTime(nearIdx) - time) > frameTolerance) {
+      // New keyframe time: take shortest path from the previous keyframe
+      if (property.keyTime(nearIdx) > time && nearIdx > 1) {
+        keyIdx = nearIdx - 1;
+      }
+    }
+    refVal = property.keyValue(keyIdx);
+  } catch (e) {
+    refVal = null;
+  }
+
+  if (refVal === null || !isFinite(refVal)) return normTarget;
+  var refMod = ((refVal % 360) + 360) % 360;
+  var delta = ((normTarget - refMod + 540) % 360) - 180;
+  return refVal + delta;
 }
 
 function opengeoSetCameraControlValue(property, time, value, recordKeyframe) {

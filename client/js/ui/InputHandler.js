@@ -16,11 +16,19 @@ class InputHandler {
     this._wheelAnimationPoint = null;
     this._wheelAnchorGeo = null;
     this._wheelAnimationFrameId = null;
+    this._tiltStartPoint = null;
+    this._tiltAxisLock = null;
+    this._smoothedTiltDx = 0;
+    this._smoothedTiltDy = 0;
+    this._orbitRawBearing = null;
+    this._hoverRafId = null;
+    this._hoverClientPoint = null;
     this._boundHandlers = {
       pointerdown: this._onPointerDown.bind(this),
       pointermove: this._onPointerMove.bind(this),
       pointerup: this._onPointerUp.bind(this),
       pointercancel: this._onPointerCancel.bind(this),
+      pointerleave: this._onPointerLeave.bind(this),
       wheel: this._onWheel.bind(this),
       dblclick: this._onDoubleClick.bind(this)
     };
@@ -33,6 +41,7 @@ class InputHandler {
     this.canvas.addEventListener('pointermove', this._boundHandlers.pointermove);
     this.canvas.addEventListener('pointerup', this._boundHandlers.pointerup);
     this.canvas.addEventListener('pointercancel', this._boundHandlers.pointercancel);
+    this.canvas.addEventListener('pointerleave', this._boundHandlers.pointerleave);
     this.canvas.addEventListener('wheel', this._boundHandlers.wheel, { passive: false });
     this.canvas.addEventListener('dblclick', this._boundHandlers.dblclick);
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -45,6 +54,11 @@ class InputHandler {
     this._downPoint = { x: e.clientX, y: e.clientY };
     this.isTilt = (e.button === 2) || (e.shiftKey && e.button === 0);
     this.lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
+    this._tiltStartPoint = { x: e.clientX, y: e.clientY };
+    this._tiltAxisLock = null;
+    this._smoothedTiltDx = 0;
+    this._smoothedTiltDy = 0;
+    this._orbitRawBearing = this.viewport && Number.isFinite(this.viewport.bearing) ? this.viewport.bearing : 0;
     this.velBuffer = [];
     this._cancelWheelAnimation();
     
@@ -63,8 +77,84 @@ class InputHandler {
     this.inertia.lastTime = null;
   }
 
+  _applyOrbitStep(dx, dy, modifiers = {}) {
+    // Latch dominant axis after small intentional motion to prevent unintended spin while tilting
+    if (!this._tiltAxisLock && this._tiltStartPoint && Number.isFinite(modifiers.clientX) && Number.isFinite(modifiers.clientY)) {
+      const totalDx = Math.abs(modifiers.clientX - this._tiltStartPoint.x);
+      const totalDy = Math.abs(modifiers.clientY - this._tiltStartPoint.y);
+      if (totalDx > 6 || totalDy > 6) {
+        if (totalDy > totalDx * 1.8) this._tiltAxisLock = 'pitch';
+        else if (totalDx > totalDy * 1.8) this._tiltAxisLock = 'bearing';
+        else this._tiltAxisLock = 'free';
+        if (this.canvas && this.canvas.style) {
+          this.canvas.style.cursor = this._tiltAxisLock === 'bearing'
+            ? 'ew-resize'
+            : (this._tiltAxisLock === 'pitch' ? 'ns-resize' : 'move');
+        }
+      }
+    }
+
+    const isPrecision = Boolean(modifiers.altKey || modifiers.ctrlKey || modifiers.metaKey);
+    const pitchScale = isPrecision ? 0.08 : 0.22;
+    const bearingScale = isPrecision ? 0.045 : 0.14;
+    const maxStepDeg = isPrecision ? 1.5 : 4.5;
+
+    // Exponential motion damping prevents fast mouse flicks from causing multi-360 spins
+    this._smoothedTiltDx = this._smoothedTiltDx * 0.45 + dx * 0.55;
+    this._smoothedTiltDy = this._smoothedTiltDy * 0.45 + dy * 0.55;
+
+    if (this._tiltAxisLock !== 'bearing') {
+      const pitchDelta = Math.max(-maxStepDeg, Math.min(maxStepDeg, -this._smoothedTiltDy * pitchScale));
+      if (Math.abs(pitchDelta) > 1e-4) {
+        const currentPitch = this.viewport.pitch || 0;
+        this.viewport.setPitch(Math.max(0, Math.min(45, currentPitch + pitchDelta)));
+      }
+    }
+
+    if (this._tiltAxisLock !== 'pitch' && typeof this.viewport.setBearing === 'function') {
+      const bearingDelta = Math.max(-maxStepDeg, Math.min(maxStepDeg, this._smoothedTiltDx * bearingScale));
+      if (Math.abs(bearingDelta) > 1e-4) {
+        const base = Number.isFinite(this._orbitRawBearing) ? this._orbitRawBearing : (this.viewport.bearing || 0);
+        this._orbitRawBearing = base + bearingDelta;
+        let nextBearing = this._orbitRawBearing;
+        // Soft magnetic detent near North (0 deg) when not in precision mode
+        if (!isPrecision) {
+          const distFromNorth = ((nextBearing % 360) + 540) % 360 - 180;
+          if (Math.abs(distFromNorth) <= 1.2) {
+            nextBearing = 0;
+          }
+        }
+        this.viewport.setBearing(nextBearing);
+      }
+    }
+  }
+
+  _onPointerLeave() {
+    this._hoverClientPoint = null;
+    if (this._hoverRafId !== null) {
+      cancelAnimationFrame(this._hoverRafId);
+      this._hoverRafId = null;
+    }
+    if (!this.dragging && typeof this.onCanvasLeave === 'function') {
+      this.onCanvasLeave();
+    }
+  }
+
   _onPointerMove(e) {
-    if (!this.dragging || !this.lastPointer) return;
+    if (!this.dragging || !this.lastPointer) {
+      if (!this.dragging && typeof this.onCanvasHover === 'function') {
+        this._hoverClientPoint = { clientX: e.clientX, clientY: e.clientY };
+        if (this._hoverRafId === null) {
+          this._hoverRafId = requestAnimationFrame(() => {
+            this._hoverRafId = null;
+            if (!this.dragging && this._hoverClientPoint && typeof this.onCanvasHover === 'function') {
+              this.onCanvasHover(this._getScreenPoint(this._hoverClientPoint));
+            }
+          });
+        }
+      }
+      return;
+    }
     e.preventDefault();
     
     const now = Date.now();
@@ -76,13 +166,13 @@ class InputHandler {
     const dt = Math.max(1, now - this.lastPointer.t);
 
     if (this.isTilt) {
-      const currentPitch = this.viewport.pitch || 0;
-      const newPitch = Math.max(0, Math.min(45, currentPitch - dy * 0.4));
-      this.viewport.setPitch(newPitch);
-      if (Math.abs(dx) > 0 && typeof this.viewport.setBearing === 'function') {
-        const currentBearing = this.viewport.bearing || 0;
-        this.viewport.setBearing(currentBearing + dx * 0.45);
-      }
+      this._applyOrbitStep(dx, dy, {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        altKey: e.altKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey
+      });
       this.lastPointer = { x: e.clientX, y: e.clientY, t: now };
       return;
     }
@@ -288,6 +378,9 @@ class InputHandler {
     this.inertia.lastTime = null;
     if (this.inertia.frameId !== null) cancelAnimationFrame(this.inertia.frameId);
     if (this._panFrameId !== null) cancelAnimationFrame(this._panFrameId);
+    if (this._hoverRafId !== null) cancelAnimationFrame(this._hoverRafId);
+    this._hoverRafId = null;
+    this._hoverClientPoint = null;
     this._panFrameId = null;
     this._panDx = 0;
     this._panDy = 0;
@@ -296,6 +389,7 @@ class InputHandler {
     this.canvas.removeEventListener('pointermove', this._boundHandlers.pointermove);
     this.canvas.removeEventListener('pointerup', this._boundHandlers.pointerup);
     this.canvas.removeEventListener('pointercancel', this._boundHandlers.pointercancel);
+    this.canvas.removeEventListener('pointerleave', this._boundHandlers.pointerleave);
     this.canvas.removeEventListener('wheel', this._boundHandlers.wheel);
     this.canvas.removeEventListener('dblclick', this._boundHandlers.dblclick);
     this._boundHandlers = null;

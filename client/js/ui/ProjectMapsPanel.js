@@ -107,7 +107,7 @@ class ProjectMapsPanel {
       note.textContent = 'Only the first 200 OpenGeo maps are shown.';
       this.listElement.appendChild(note);
     }
-    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.listElement }), 0);
   }
 
   _createCard(map, loadThumbnail) {
@@ -594,7 +594,7 @@ class ProjectMapsPanel {
     const element = document.createElement('i'); element.setAttribute('data-lucide', icon || 'map');
     const text = document.createElement('span'); text.textContent = message;
     empty.appendChild(element); empty.appendChild(text); this.listElement.appendChild(empty);
-    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons(), 0);
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.listElement }), 0);
   }
 
   _clearAutoPlayTimers() {

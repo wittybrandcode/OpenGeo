@@ -570,6 +570,21 @@ class VectorMapManager {
     return payload;
   }
 
+  _buildSelectedSignatureMaterial(layerName, mode, selectedFeatures) {
+    const parts = [layerName.toLowerCase(), mode, String(selectedFeatures.length)];
+    const limit = Math.min(selectedFeatures.length, 250);
+    for (let i = 0; i < limit; i++) {
+      const f = selectedFeatures[i];
+      if (!f) continue;
+      const g = f.geometry || {};
+      const p = f.properties || {};
+      const name = p.name || p.NAME || f.id || '';
+      const cLen = Array.isArray(g.coordinates) ? g.coordinates.length : 0;
+      parts.push(`${g.type || ''}:${name}:${cLen}`);
+    }
+    return parts.join('|');
+  }
+
   _buildCustomGeoJSONPayload(validation, fileName, importConfig) {
     const engine = this._getGeoJSONEngine();
     const isBloc = importConfig.mode === 'bloc';
@@ -578,7 +593,7 @@ class VectorMapManager {
       ? importConfig.selectedFeatures
       : validation.features;
 
-    const identityMaterial = `${layerName.toLowerCase()}|${importConfig.mode}|${JSON.stringify(selectedFeatures)}`;
+    const identityMaterial = this._buildSelectedSignatureMaterial(layerName, importConfig.mode, selectedFeatures);
     const featureSignature = `geojson-${this._hashText(identityMaterial)}`;
     const layers = [];
     const labels = [];
@@ -615,6 +630,16 @@ class VectorMapManager {
           }
         }
       }
+      // Preserve lines and points from original selection when merged only unioned polygons
+      if (merged && merged.geometry) {
+        for (let i = 0; i < selectedFeatures.length; i++) {
+          const g = selectedFeatures[i] && selectedFeatures[i].geometry;
+          if (!g) continue;
+          if (g.type === 'LineString' || g.type === 'MultiLineString' || g.type === 'Point' || g.type === 'MultiPoint') {
+            this._collectGeoJSONGeometry(g, groups);
+          }
+        }
+      }
 
       if (groups.polygons.length > 1) {
         const getArea = (r) => (engine && typeof engine.signedRingArea === 'function')
@@ -631,9 +656,14 @@ class VectorMapManager {
       if (importConfig.autoSimplify && engine && typeof engine.simplifyMercatorRing === 'function') {
         let totalPts = 0;
         for (let r = 0; r < groups.polygons.length; r++) totalPts += groups.polygons[r].length;
+        for (let l = 0; l < groups.lines.length; l++) totalPts += groups.lines[l].length;
         if (totalPts > 3500) {
           const tol = Math.max(2, (totalPts - 3500) / 400);
           groups.polygons = groups.polygons.map(ring => engine.simplifyMercatorRing(ring, tol));
+          if (typeof engine.douglasPeucker === 'function') {
+            const sqTol = tol * tol;
+            groups.lines = groups.lines.map(line => (line.length > 8 ? engine.douglasPeucker(line, sqTol) : line));
+          }
         }
       }
 
@@ -654,6 +684,29 @@ class VectorMapManager {
           strokeOpacity: 100
         });
       }
+      if (groups.lines.length) {
+        layers.push({
+          id: 'geojson-bloc-lines',
+          title: `${blocName} (Lines)`.toUpperCase(),
+          isClosed: false,
+          features: [{ id: 'geojson-bloc-lines', name: `${blocName} Lines`, isClosed: false, rings: groups.lines }],
+          fillOpacity: 0,
+          strokeColor: [blocColor[0], blocColor[1], blocColor[2], 1.0],
+          strokeOpacity: 100
+        });
+      }
+      if (groups.points.length) {
+        layers.push({
+          id: 'geojson-bloc-points',
+          title: `${blocName} (Points)`.toUpperCase(),
+          isClosed: true,
+          features: [{ id: 'geojson-bloc-points', name: `${blocName} Points`, isClosed: true, rings: groups.points }],
+          fillColor: [blocColor[0], blocColor[1], blocColor[2], 1.0],
+          fillOpacity: 100,
+          strokeColor: [1.0, 1.0, 1.0, 1.0],
+          strokeOpacity: 100
+        });
+      }
 
       if (importConfig.createLabels && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
         const geom = merged ? merged.geometry : (selectedFeatures[0] && selectedFeatures[0].geometry);
@@ -661,8 +714,19 @@ class VectorMapManager {
         if (labelEntry) labels.push(labelEntry);
       }
     } else {
-      // Separate Features mode
+      // Separate Features mode with global vertex budget auto-simplification
       const metas = importConfig.featureMetas || [];
+      let totalSelectedVerts = 0;
+      if (importConfig.autoSimplify && engine && typeof engine.countGeometryVertices === 'function') {
+        for (let i = 0; i < selectedFeatures.length; i++) {
+          totalSelectedVerts += engine.countGeometryVertices(selectedFeatures[i] && selectedFeatures[i].geometry);
+        }
+      }
+      const globalTol = (importConfig.autoSimplify && totalSelectedVerts > 4000)
+        ? Math.max(1.5, Math.min(18, (totalSelectedVerts - 4000) / 800))
+        : 0;
+      const createLabelLimit = 250;
+
       for (let i = 0; i < selectedFeatures.length; i++) {
         const feat = selectedFeatures[i];
         if (!feat || !feat.geometry) continue;
@@ -678,9 +742,14 @@ class VectorMapManager {
         if (importConfig.autoSimplify && engine && typeof engine.simplifyMercatorRing === 'function') {
           let pts = 0;
           for (let r = 0; r < featGroups.polygons.length; r++) pts += featGroups.polygons[r].length;
-          if (pts > 4000) {
-            const tol = Math.max(2, (pts - 4000) / 400);
-            featGroups.polygons = featGroups.polygons.map(ring => engine.simplifyMercatorRing(ring, tol));
+          for (let l = 0; l < featGroups.lines.length; l++) pts += featGroups.lines[l].length;
+          const localTol = pts > 4000 ? Math.max(2, (pts - 4000) / 400) : globalTol;
+          if (localTol > 0) {
+            featGroups.polygons = featGroups.polygons.map(ring => (ring.length > 16 ? engine.simplifyMercatorRing(ring, localTol) : ring));
+            if (typeof engine.douglasPeucker === 'function') {
+              const sqTol = localTol * localTol;
+              featGroups.lines = featGroups.lines.map(line => (line.length > 16 ? engine.douglasPeucker(line, sqTol) : line));
+            }
           }
         }
 
@@ -726,7 +795,7 @@ class VectorMapManager {
           });
         }
 
-        if (importConfig.createLabels && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
+        if (importConfig.createLabels && labels.length < createLabelLimit && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
           const labelEntry = this._buildGeoJSONLabel(meta.name, engine.computeFeatureVisualLabelPosition(feat.geometry));
           if (labelEntry) labels.push(labelEntry);
         }

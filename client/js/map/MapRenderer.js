@@ -5,6 +5,18 @@ class MapRenderer {
     this.width = 300;
     this.height = 500;
     this._frameTime = 0;
+    this._is3DTransform = false;
+    this.bufferX = 1.0;
+    this.bufferY = 1.0;
+  }
+
+  set3DTransform(active) {
+    const next = !!active;
+    if (this._is3DTransform === next) return;
+    this._is3DTransform = next;
+    if (this.width > 0 && this.height > 0) {
+      this.resize(this.width, this.height);
+    }
   }
 
   attachCanvas(canvas) {
@@ -28,10 +40,10 @@ class MapRenderer {
     this.width = width;
     this.height = height;
     
-    // Frustum horizon buffer: expand canvas dimensions so when tilted in 3D (rotateX),
-    // the plane extends fully to the horizon and sides without top clipping or trapezoid cutoffs.
-    this.bufferX = 2.2;
-    this.bufferY = 2.8;
+    // Frustum horizon buffer: allocate 2.2x2.8 overscan ONLY when 3D pitch/bearing is active.
+    // Flat 2D mode uses exact 1:1 viewport pixels (~6x fewer pixels cleared/composited per frame).
+    this.bufferX = this._is3DTransform ? 2.2 : 1.0;
+    this.bufferY = this._is3DTransform ? 2.8 : 1.0;
 
     const canvasW = Math.round(width * this.bufferX);
     const canvasH = Math.round(height * this.bufferY);
@@ -41,7 +53,7 @@ class MapRenderer {
     this.offsetY = Math.round((canvasH - height) / 2);
 
     if (this.canvas && this.ctx) {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
       this.canvas.width = canvasW * dpr;
       this.canvas.height = canvasH * dpr;
       this.canvas.style.width = canvasW + 'px';
@@ -155,30 +167,11 @@ class MapRenderer {
   }
 
   _drawShimmer(ctx, x, y, w, h) {
-    const phase = ((this._frameTime || 0) * 0.03) % 1;
-    const gx1 = x - 60 + phase * (w + 120);
-    const gx2 = gx1 + 80;
-    
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    
-    ctx.fillStyle = '#282828';
+    ctx.fillStyle = '#24262b';
     ctx.fillRect(x, y, w, h);
-    
-    const grad = ctx.createLinearGradient(gx1, y, gx2, y);
-    grad.addColorStop(0, 'rgba(60,60,60,0)');
-    grad.addColorStop(0.5, 'rgba(80,80,80,0.5)');
-    grad.addColorStop(1, 'rgba(60,60,60,0)');
-    
-    ctx.fillStyle = grad;
-    ctx.fillRect(x, y, w, h);
-    
-    ctx.strokeStyle = '#333';
+    ctx.strokeStyle = '#33363d';
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    ctx.restore();
   }
 
   _drawPlaceholder(ctx, w, h) {

@@ -158,8 +158,10 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
       pitchProp.setValueAtTime(t, clampedPitch);
     }
     if (bearingProp && bearing !== undefined && bearing !== null && isFinite(parseFloat(bearing))) {
-      var normalizedBearing = ((parseFloat(bearing) % 360) + 360) % 360;
-      bearingProp.setValueAtTime(t, normalizedBearing);
+      var unwrappedBearing = typeof opengeoUnwrapTargetBearing === 'function'
+        ? opengeoUnwrapTargetBearing(bearingProp, t, bearing)
+        : (((parseFloat(bearing) % 360) + 360) % 360);
+      bearingProp.setValueAtTime(t, unwrappedBearing);
     }
     
     return 'success';

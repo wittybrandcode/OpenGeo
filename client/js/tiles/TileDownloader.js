@@ -5,6 +5,7 @@ class TileDownloader {
     this.timeout = options.timeout || 15000;
 
     this._queue = [];
+    this._priorityBuckets = [[], [], []];
     this._active = 0;
     this._pending = new Map();
     this._completedCount = 0;
@@ -13,17 +14,29 @@ class TileDownloader {
     this._settledErrors = new Map();
   }
 
+  _queueLength() {
+    return this._priorityBuckets[0].length + this._priorityBuckets[1].length + this._priorityBuckets[2].length;
+  }
+
+  _dequeueTask() {
+    for (let p = 0; p < this._priorityBuckets.length; p++) {
+      if (this._priorityBuckets[p].length > 0) return this._priorityBuckets[p].shift();
+    }
+    return null;
+  }
+
   addTile(key, urls, priority) {
     if (this._pending.has(key)) return;
 
     const urlList = Array.isArray(urls) ? urls : [{ source: 'default', url: urls }];
     if (!urlList.length) return;
 
+    const prio = Math.max(0, Math.min(2, Number.isFinite(Number(priority)) ? Math.floor(Number(priority)) : 1));
     const task = {
       key,
       urls: urlList,
       urlIndex: 0,
-      priority: priority || 1,
+      priority: prio,
       retries: this.maxRetries,
       active: false,
       cancelled: false,
@@ -34,8 +47,7 @@ class TileDownloader {
     };
 
     this._pending.set(key, task);
-    this._queue.push(task);
-    this._queue.sort((a, b) => a.priority - b.priority);
+    this._priorityBuckets[prio].push(task);
     this._processNext();
   }
 
@@ -47,8 +59,9 @@ class TileDownloader {
     if (task.controller) task.controller.abort();
     this._clearRetryTimer(key);
 
-    const idx = this._queue.indexOf(task);
-    if (idx !== -1) this._queue.splice(idx, 1);
+    const bucket = this._priorityBuckets[task.priority] || this._priorityBuckets[1];
+    const idx = bucket.indexOf(task);
+    if (idx !== -1) bucket.splice(idx, 1);
 
     if (!task.active) this._pending.delete(key);
   }
@@ -58,6 +71,7 @@ class TileDownloader {
     for (const task of tasks) {
       this.cancelTile(task.key);
     }
+    this._priorityBuckets = [[], [], []];
     this._queue = [];
   }
 
@@ -82,7 +96,7 @@ class TileDownloader {
   getStats() {
     return {
       active: this._active,
-      queued: this._queue.length,
+      queued: this._queueLength(),
       loaded: this._completedCount,
       errors: this._errors.size,
       pending: this._pending.size,
@@ -92,8 +106,8 @@ class TileDownloader {
   }
 
   _processNext() {
-    while (this._active < this.maxConcurrency && this._queue.length) {
-      const task = this._queue.shift();
+    while (this._active < this.maxConcurrency && this._queueLength() > 0) {
+      const task = this._dequeueTask();
       if (!task || task.cancelled) continue;
 
       this._active++;
@@ -106,7 +120,7 @@ class TileDownloader {
         this._pending.delete(task.key);
         this._processNext();
 
-        if (this._active === 0 && this._queue.length === 0 && typeof globalEventBus !== 'undefined') {
+        if (this._active === 0 && this._queueLength() === 0 && typeof globalEventBus !== 'undefined') {
           const hasUnsettled = Array.from(this._pending.values()).some(t =>
             t.state === 'retry-wait' || t.state === 'error-final' || t.state === 'loading' || t.state === 'queued'
           );
@@ -117,7 +131,7 @@ class TileDownloader {
       });
     }
 
-    if (this._active === 0 && this._queue.length === 0 && typeof globalEventBus !== 'undefined') {
+    if (this._active === 0 && this._queueLength() === 0 && typeof globalEventBus !== 'undefined') {
       const hasUnsettled = Array.from(this._pending.values()).some(t =>
         t.state === 'retry-wait' || t.state === 'error-final' || t.state === 'loading' || t.state === 'queued'
       );
