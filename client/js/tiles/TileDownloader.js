@@ -124,15 +124,6 @@ class TileDownloader {
           this._pending.delete(task.key);
         }
         this._processNext();
-
-        if (this._active === 0 && this._queueLength() === 0 && typeof globalEventBus !== 'undefined') {
-          const hasUnsettled = Array.from(this._pending.values()).some(t =>
-            t.state === 'retry-wait' || t.state === 'error-final' || t.state === 'loading' || t.state === 'queued'
-          );
-          if (!hasUnsettled) {
-            globalEventBus.emit('tiles:allLoaded');
-          }
-        }
       });
     }
 

@@ -501,9 +501,10 @@ class SearchPanel {
         ? this.identityResolver.resolveContinentQuery(query) : null;
       if (continentMatch && continentMatch.continent) {
         const cont = continentMatch.continent;
+        const isArabicQuery = /[\u0600-\u06FF]/.test(String(query || ''));
         const contItem = {
-          name: cont.nameAr ? `${cont.nameAr} (${cont.name})` : cont.name,
-          display_name: cont.nameAr ? `${cont.nameAr} — قارة موحدة بدون بلدان` : `${cont.name} — Unified Continent (No country borders)`,
+          name: (isArabicQuery && cont.nameAr) ? `${cont.nameAr} (${cont.name})` : cont.name,
+          display_name: (isArabicQuery && cont.nameAr) ? `${cont.nameAr} — قارة موحدة بدون بلدان` : `${cont.name} — Unified Continent (No country borders)`,
           lat: cont.centerLat !== undefined ? cont.centerLat : (cont.code === 'AFR' ? 2.5 : 20.0),
           lon: cont.centerLng !== undefined ? cont.centerLng : (cont.code === 'AFR' ? 21.0 : 0.0),
           isContinent: true,

@@ -76,10 +76,10 @@ class OsmBoundaryService {
       }
     }
     if (projected.length < 3) return null;
-    // Ensure ring is closed
+    // Ensure ring is closed, unless it is a polar-encircling ring spanning >= halfWorld
     const first = projected[0];
     const last = projected[projected.length - 1];
-    if (first[0] !== last[0] || first[1] !== last[1]) {
+    if ((first[0] !== last[0] || first[1] !== last[1]) && Math.abs(first[0] - last[0]) <= halfWorld) {
       projected.push([first[0], first[1]]);
     }
     return projected;
@@ -213,11 +213,12 @@ class OsmBoundaryService {
     }
 
     // Deduplicate concurrent network fetches for identical (iso3, zoomBucket)
-    if (this._pendingRequests.has(cacheKey)) {
-      return this._pendingRequests.get(cacheKey);
-    }
-
-    const requestPromise = (async () => {
+    // with per-caller AbortSignal isolation via reference-counted AbortController.
+    let flight = this._pendingRequests.get(cacheKey);
+    if (!flight) {
+      const sharedController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const sharedSignal = sharedController ? sharedController.signal : null;
+      const requestPromise = (async () => {
     // Query GeoBoundaries gbOpen High-Resolution OSM-Derived Boundaries
     const apiUrl = `https://www.geoboundaries.org/api/current/gbOpen/${encodeURIComponent(iso3)}/ADM0/`;
     
@@ -230,8 +231,8 @@ class OsmBoundaryService {
     }
 
     try {
-      const meta = await this._fetchJson(apiValidation.url, signal);
-      if (signal && signal.aborted) {
+      const meta = await this._fetchJson(apiValidation.url, sharedSignal);
+      if (sharedSignal && sharedSignal.aborted) {
         return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
       }
       if (!meta || !meta.boundaryISO) {
@@ -268,13 +269,13 @@ class OsmBoundaryService {
 
       let geojsonData = null;
       try {
-        geojsonData = await this._fetchJson(downloadValidation.url, signal);
+        geojsonData = await this._fetchJson(downloadValidation.url, sharedSignal);
       } catch (primaryErr) {
-        if (signal && signal.aborted) throw primaryErr;
+        if (sharedSignal && sharedSignal.aborted) throw primaryErr;
         if (meta.simplifiedGeometryGeoJSON && rawDownloadUrl !== meta.simplifiedGeometryGeoJSON) {
           const simplifiedUrl = normalizeUrl(meta.simplifiedGeometryGeoJSON);
           try {
-            geojsonData = await this._fetchJson(simplifiedUrl, signal);
+            geojsonData = await this._fetchJson(simplifiedUrl, sharedSignal);
           } catch (_secErr) {
             throw primaryErr;
           }
@@ -282,7 +283,7 @@ class OsmBoundaryService {
           throw primaryErr;
         }
       }
-      if (signal && signal.aborted) {
+      if (sharedSignal && sharedSignal.aborted) {
         return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
       }
 
@@ -326,7 +327,7 @@ class OsmBoundaryService {
       return result;
 
     } catch (fetchErr) {
-      if ((signal && signal.aborted) || (fetchErr && fetchErr.name === 'AbortError')) {
+      if ((sharedSignal && sharedSignal.aborted) || (fetchErr && fetchErr.name === 'AbortError')) {
         return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
       }
       return {
@@ -337,14 +338,55 @@ class OsmBoundaryService {
     }
     })();
 
-    this._pendingRequests.set(cacheKey, requestPromise);
-    try {
-      return await requestPromise;
-    } finally {
-      if (this._pendingRequests.get(cacheKey) === requestPromise) {
-        this._pendingRequests.delete(cacheKey);
-      }
+      flight = { promise: requestPromise, controller: sharedController, activeCallers: 0 };
+      this._pendingRequests.set(cacheKey, flight);
+      requestPromise.finally(() => {
+        if (this._pendingRequests.get(cacheKey) === flight) {
+          this._pendingRequests.delete(cacheKey);
+        }
+      });
     }
+
+    flight.activeCallers++;
+    let callerAborted = false;
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        if (signal && onAbort) {
+          try { signal.removeEventListener('abort', onAbort); } catch (_e) {}
+        }
+        resolve(val);
+      };
+      const onAbort = () => {
+        if (callerAborted) return;
+        callerAborted = true;
+        flight.activeCallers = Math.max(0, flight.activeCallers - 1);
+        if (flight.activeCallers === 0 && flight.controller) {
+          try { flight.controller.abort(); } catch (_e) {}
+        }
+        finish({ ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false });
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      flight.promise.then((res) => {
+        if (!callerAborted) flight.activeCallers = Math.max(0, flight.activeCallers - 1);
+        finish(res);
+      }, (err) => {
+        if (!callerAborted) flight.activeCallers = Math.max(0, flight.activeCallers - 1);
+        finish({
+          ok: false,
+          message: `Ultra OSM boundary fetch failed: ${err && err.message ? err.message : err}`,
+          fallbackRequired: true
+        });
+      });
+    });
   }
 
   _buildResultFromRaw(iso3, countryName, meta, allRings, targetZoom) {

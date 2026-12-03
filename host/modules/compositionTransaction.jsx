@@ -331,8 +331,8 @@ function opengeoPrepareCompositionRevision(jsonData) {
             var opacityProp = tileLayer.property('Opacity') || (tileLayer.property('ADBE Transform Group') && tileLayer.property('ADBE Transform Group').property('ADBE Opacity'));
             if (opacityProp && typeof opacityProp.setValueAtTime === 'function') {
               var effectiveZ = (tile.sourceZoom !== undefined ? tile.sourceZoom : tile.z);
-              var minInTime = null;
-              var maxOutTime = null;
+              var firstHigherTr = null;
+              var lastHigherTr = null;
               for (var trIdx = 0; trIdx < data.zoomTransitions.length; trIdx++) {
                 var tr = data.zoomTransitions[trIdx];
                 var isZoomIn = tr.toZoom > tr.fromZoom;
@@ -340,17 +340,22 @@ function opengeoPrepareCompositionRevision(jsonData) {
                 var higherZ = Math.max(tr.fromZoom, tr.toZoom);
 
                 if (effectiveZ === higherZ) {
+                  // Track earliest and latest transition affecting this higher-zoom tier
+                  if (!firstHigherTr || tr.startTime < firstHigherTr.startTime) {
+                    firstHigherTr = { startTime: tr.startTime, endTime: tr.endTime, isZoomIn: isZoomIn };
+                  }
+                  if (!lastHigherTr || tr.endTime > lastHigherTr.endTime) {
+                    lastHigherTr = { startTime: tr.startTime, endTime: tr.endTime, isZoomIn: isZoomIn };
+                  }
                   // Higher zoom layer sits on TOP: animate its opacity across the transition
                   if (isZoomIn) {
                     // Zoom-in: higher detail dissolves IN (0% -> 100%) over solid lower layer
                     opacityProp.setValueAtTime(tr.startTime, 0);
                     opacityProp.setValueAtTime(tr.endTime, 100);
-                    if (minInTime === null || tr.startTime < minInTime) minInTime = Math.max(0, tr.startTime - 0.05);
                   } else {
                     // Zoom-out: higher detail dissolves OUT (100% -> 0%) revealing solid lower layer
                     opacityProp.setValueAtTime(tr.startTime, 100);
                     opacityProp.setValueAtTime(tr.endTime, 0);
-                    if (maxOutTime === null || tr.endTime > maxOutTime) maxOutTime = Math.min(resolved.mapComp.duration, tr.endTime + 0.05);
                   }
                 } else if (effectiveZ === lowerZ) {
                   // Lower zoom layer sits UNDERNEATH: MUST REMAIN 100% SOLID throughout transition window!
@@ -359,11 +364,16 @@ function opengeoPrepareCompositionRevision(jsonData) {
                   opacityProp.setValueAtTime(tr.endTime, 100);
                 }
               }
-              if (minInTime !== null && minInTime > 0 && (maxOutTime === null || minInTime < maxOutTime)) {
-                tileLayer.inPoint = minInTime;
+              // Only trim inPoint when the earliest transition for this tier is a zoom-in,
+              // and only trim outPoint when the latest transition is a zoom-out, so multi-cycle
+              // zoom animations (e.g. z4->z6->z4->z6) never truncate active segments.
+              var trimIn = (firstHigherTr && firstHigherTr.isZoomIn) ? Math.max(0, firstHigherTr.startTime - 0.05) : null;
+              var trimOut = (lastHigherTr && !lastHigherTr.isZoomIn) ? Math.min(resolved.mapComp.duration, lastHigherTr.endTime + 0.05) : null;
+              if (trimIn !== null && trimIn > 0 && (trimOut === null || trimIn < trimOut)) {
+                tileLayer.inPoint = trimIn;
               }
-              if (maxOutTime !== null && maxOutTime < resolved.mapComp.duration && (minInTime === null || maxOutTime > minInTime)) {
-                tileLayer.outPoint = maxOutTime;
+              if (trimOut !== null && trimOut < resolved.mapComp.duration && (trimIn === null || trimOut > trimIn)) {
+                tileLayer.outPoint = trimOut;
               }
             }
           } catch (opacityError) {
@@ -525,27 +535,8 @@ function opengeoCommitCompositionRevision(args) {
           opengeoEnsureMapBed(resolved.mapComp, mapPivot, documentId, operationId, data.source);
         }
       }
-      try {
-        var existingBalance = findLayerByName(resolved.mapComp, 'OpenGeo Color Balance');
-        if (!existingBalance && resolved.mapComp.layers && typeof resolved.mapComp.layers.addSolid === 'function') {
-          var balLayer = resolved.mapComp.layers.addSolid(
-            [1, 1, 1],
-            'OpenGeo Color Balance',
-            resolved.mapComp.width,
-            resolved.mapComp.height,
-            resolved.mapComp.pixelAspect || 1,
-            resolved.mapComp.duration
-          );
-          balLayer.adjustmentLayer = true;
-          balLayer.guideLayer = false;
-          balLayer.comment = opengeoOwnershipComment(documentId, 'color-balance', operationId);
-          if (typeof balLayer.moveToBeginning === 'function') {
-            balLayer.moveToBeginning();
-          }
-        }
-      } catch (colorBalanceError) {
-        /* color balance layer creation fallback */
-      }
+      // Do not insert a 2D adjustment layer inside the 3D collapsed-transformations mapComp,
+      // as 2D adjustment layers break 3D rasterization order and bleed onto the outer comp.
       try {
         resolved.controller.comment = opengeoOwnershipComment(documentId, 'controller', null);
       } catch (controllerTagError) {
@@ -656,26 +647,49 @@ function opengeoRollbackCompositionRevision(args) {
 function opengeoGetCompositionRevision(args) {
   var data = args || {};
   var documentId = opengeoSanitizeIdentity(data.documentId);
+  var requestedRevision = data.operationId ? opengeoSanitizeIdentity(data.operationId) : null;
+  var expectedCount = Number(data.expected) || 0;
   try {
     var resolved = opengeoResolveTransactionComps(data.compId, documentId);
+    var activeRevision = null;
+    var activeCount = 0;
     for (var layerIndex = 1; layerIndex <= resolved.mapComp.numLayers; layerIndex++) {
-      var ownership = opengeoReadOwnership(resolved.mapComp.layer(layerIndex).comment);
+      var layer = resolved.mapComp.layer(layerIndex);
+      if (!layer || layer.enabled !== true) continue;
+      var ownership = opengeoReadOwnership(layer.comment);
       if (ownership.document === documentId &&
-          (ownership.role === 'final-active' || ownership.role === 'final-staging') &&
-          resolved.mapComp.layer(layerIndex).enabled === true) {
-        var metadataApplied = false;
-        try {
-          var metadata = JSON.parse(resolved.containingComp.comment || '{}');
-          metadataApplied = !!(metadata.opengeo && metadata.opengeo.activeRevision === ownership.revision);
-        } catch (ignoreMetadata) {
-          /* metadata JSON parse fallback */
-        }
-        return JSON.stringify({ ok: true, documentId: documentId, activeRevision: ownership.revision || null, commitState: 'committed', metadataApplied: metadataApplied });
+          (ownership.role === 'final-active' || ownership.role === 'final-staging')) {
+        if (requestedRevision && ownership.revision !== requestedRevision) continue;
+        if (!activeRevision) activeRevision = ownership.revision || null;
+        if (ownership.revision === activeRevision) activeCount++;
       }
     }
-    return JSON.stringify({ ok: true, documentId: documentId, activeRevision: null, commitState: 'not-started' });
+    if (activeCount > 0 && (!expectedCount || activeCount >= expectedCount)) {
+      var metadataApplied = false;
+      try {
+        var metadata = JSON.parse(resolved.containingComp.comment || '{}');
+        metadataApplied = !!(metadata.opengeo && metadata.opengeo.activeRevision === activeRevision);
+      } catch (ignoreMetadata) {
+        /* metadata JSON parse fallback */
+      }
+      return JSON.stringify({
+        ok: true,
+        documentId: documentId,
+        activeRevision: activeRevision,
+        activeCount: activeCount,
+        commitState: 'committed',
+        metadataApplied: metadataApplied
+      });
+    }
+    return JSON.stringify({
+      ok: true,
+      documentId: documentId,
+      activeRevision: activeRevision,
+      activeCount: activeCount,
+      commitState: activeCount > 0 ? 'incomplete' : 'not-started'
+    });
   } catch (revisionError) {
-    return JSON.stringify({ ok: false, documentId: documentId, activeRevision: null, commitState: 'unknown', warnings: [revisionError.toString()] });
+    return JSON.stringify({ ok: false, documentId: documentId, activeRevision: null, activeCount: 0, commitState: 'unknown', warnings: [revisionError.toString()] });
   }
 }
 

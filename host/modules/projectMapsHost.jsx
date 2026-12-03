@@ -217,8 +217,8 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
   var name = String(baseDisplayName || 'OpenGeo Map').replace(/^\s+|\s+$/g, '');
   if (!app.project || !app.project.items) return name + ' (Copy)';
 
-  // Check if baseName follows bullet-number format e.g. "OpenGeo Map \u2022 3016"
-  var dotPattern = /^(.*?)\s*\u2022\s*(\d+)$/;
+  // Check if baseName follows bullet-number or dash-number format e.g. "OpenGeo Map • 3016"
+  var dotPattern = /^(.*?)\s*(?:\u2022|-)\s*(\d+)$/;
   var dotMatch = dotPattern.exec(name);
   if (dotMatch) {
     var prefix = dotMatch[1];
@@ -405,12 +405,26 @@ function opengeoDuplicateProjectMap(compId, documentId) {
         var newDouble = '"' + targetCtrlName.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
         var oldSingle = '\'' + oldMapcompName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
         var newSingle = '\'' + targetCtrlName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
+        var escapeUniDouble = function(val) {
+          return '"' + String(val || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\u007f-\uffff]/g, function(c) {
+            return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+          }) + '"';
+        };
+        var escapeUniSingle = function(val) {
+          return '\'' + String(val || '').replace(/\\/g, '\\\\').replace(/'/g, '\\\'').replace(/[\u007f-\uffff]/g, function(c) {
+            return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+          }) + '\'';
+        };
+        var oldUniDouble = escapeUniDouble(oldMapcompName);
+        var newUniDouble = escapeUniDouble(targetCtrlName);
+        var oldUniSingle = escapeUniSingle(oldMapcompName);
+        var newUniSingle = escapeUniSingle(targetCtrlName);
         var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation', 'Z Rotation', 'ADBE Position', 'ADBE Anchor Point', 'ADBE Scale', 'ADBE Orientation', 'ADBE Rotate Z'];
         for (var dIdx = 1; dIdx <= newOuterComp.numLayers; dIdx++) {
           try {
             var depLayer = newOuterComp.layer(dIdx);
             var depComment = depLayer ? String(depLayer.comment || '') : '';
-            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment === 'opengeo:camera_orbit') {
+            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment === 'opengeo:camera_orbit' || depComment === 'opengeo:camera') {
               var trGroup = null;
               try { trGroup = depLayer.property('ADBE Transform Group') || depLayer.property('Transform'); } catch (trErr) {}
               for (var ep = 0; ep < exprPropNames.length; ep++) {
@@ -422,7 +436,11 @@ function opengeoDuplicateProjectMap(compId, documentId) {
                     : depLayer.property(exprPropNames[ep]);
                 } catch (pFindErr) {}
                 if (pObj && pObj.expression && typeof pObj.expression === 'string') {
-                  var updatedExpr = pObj.expression.split(oldDouble).join(newDouble).split(oldSingle).join(newSingle);
+                  var updatedExpr = pObj.expression
+                    .split(oldDouble).join(newDouble)
+                    .split(oldSingle).join(newSingle)
+                    .split(oldUniDouble).join(newUniDouble)
+                    .split(oldUniSingle).join(newUniSingle);
                   if (updatedExpr !== pObj.expression) {
                     pObj.expression = updatedExpr;
                   }

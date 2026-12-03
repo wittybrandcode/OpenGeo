@@ -164,11 +164,22 @@ var OpenGeo = (function () {
         return r;
       });
     });
-    return Promise.all(promises).then(function () {
+    var finishBatch = function () {
       self._suspendEviction = false;
+      try {
+        if (Engine && typeof Engine.enforceDiskBudget === 'function') {
+          Engine.enforceDiskBudget(self._dir, self._budgetBytes, self._protectedPaths);
+        }
+      } catch (_budgetErr) {
+        /* ignore post-batch disk budget error */
+      }
+      self._protectedPaths.clear();
+    };
+    return Promise.all(promises).then(function () {
+      finishBatch();
       return results;
     }, function (err) {
-      self._suspendEviction = false;
+      finishBatch();
       throw err;
     });
   };
@@ -271,7 +282,12 @@ var OpenGeo = (function () {
   TileDownloader.prototype._httpGet = function (url) {
     if (typeof TileTransport === 'undefined') return Promise.reject(new Error('Shared TileTransport is unavailable'));
     var self = this;
-    var req = TileTransport.request(url, { responseType: 'arraybuffer', timeoutMs: 15000, minBytes: 500, maxBytes: 16 * 1024 * 1024 });
+    var req;
+    try {
+      req = TileTransport.request(url, { responseType: 'arraybuffer', timeoutMs: 15000, minBytes: 500, maxBytes: 16 * 1024 * 1024 });
+    } catch (syncErr) {
+      return Promise.reject(syncErr);
+    }
     self._activeRequests.add(req);
     return req.promise.then(function (buf) {
       self._activeRequests.delete(req);

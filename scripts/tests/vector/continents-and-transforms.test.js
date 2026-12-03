@@ -115,11 +115,15 @@ function runContinentsSuite() {
   };
   vm.createContext(mockContext);
   vm.runInContext(helpersCode, mockContext);
+  const preambleSnippet = vectorHostCode.slice(
+    vectorHostCode.indexOf('function opengeoVectorBuildSafeMapPreamble'),
+    vectorHostCode.indexOf('function opengeoVectorBindToMap')
+  );
   const ctrlFuncSnippet = vectorHostCode.slice(
     vectorHostCode.indexOf('function opengeoVectorCreateController'),
     vectorHostCode.indexOf('function opengeoVectorCreateShapeLayer')
   );
-  vm.runInContext(ctrlFuncSnippet, mockContext);
+  vm.runInContext(preambleSnippet + '\n' + ctrlFuncSnippet, mockContext);
 
   let createdComment = null;
   let createdExpr = null;
@@ -150,12 +154,12 @@ function runContinentsSuite() {
   const resultCtrl = mockContext.opengeoVectorCreateController(mockOuterComp, 'OpenGeo Map', payload, 'continent-AFR', 'opengeo:feature:continent-AFR:');
   assert(resultCtrl, 'opengeoVectorCreateController should return controller layer');
   assert(resultCtrl.comment === 'opengeo:feature:continent-AFR:controller', 'Controller comment should match prefix');
-  assert(createdExpr && createdExpr.includes('opengeo:feature:continent-AFR:shape'), 'Position expression must reference shape comment correctly');
+  assert(createdExpr && !createdExpr.includes('shp.comment') && createdExpr.includes('Position Offset'), 'Position expression must read shape offsets without illegal Layer.comment');
 
   const fastCtrl = mockContext.opengeoVectorCreateController(mockOuterComp, 'OpenGeo Map', payload, 'continent-AFR', 'opengeo:feature:continent-AFR:', 'OG - Africa - FILL');
   assert(fastCtrl, 'opengeoVectorCreateController with primaryShapeLayerName should return controller layer');
   assert(createdExpr && createdExpr.includes('thisComp.layer("OG - Africa - FILL")'), 'Fast-path expression must reference primary shape layer directly in O(1)');
-  assert(createdExpr && createdExpr.includes('opengeo:feature:continent-AFR:shape'), 'Fast-path expression must retain comment scan fallback for renamed layers');
+  assert(createdExpr && !createdExpr.includes('shp.comment'), 'Fast-path expression must not use illegal Layer.comment in AE expressions');
 
   const vectorStyleCode = fs.readFileSync(path.join(root, 'host', 'modules', 'vector', 'vectorStyleEngine.jsx'), 'utf8');
   assert(vectorStyleCode.includes('Position Offset'), 'vectorStyleEngine.jsx must include Position Offset control');

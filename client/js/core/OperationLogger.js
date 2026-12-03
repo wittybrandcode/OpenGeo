@@ -37,7 +37,14 @@ class OperationLogger {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : null;
       if (cs && typeof SystemPath !== 'undefined') {
         const userData = cs.getSystemPath(SystemPath.USER_DATA);
-        if (userData) return this.path.join(decodeURIComponent(userData).replace(/^file:\/{2,3}/, ''), 'OpenGeo', 'logs');
+        if (userData) {
+          let decoded = decodeURIComponent(userData);
+          if (/^file:\/\//i.test(decoded)) {
+            decoded = decoded.replace(/^file:\/\//i, '');
+            if (/^\/[a-zA-Z]:/.test(decoded)) decoded = decoded.slice(1);
+          }
+          return this.path.join(decoded, 'OpenGeo', 'logs');
+        }
       }
     } catch (ignoreCepPath) {
       /* CEP interface unavailable, fallback to process.env */
@@ -127,12 +134,17 @@ class OperationLogger {
     if (Array.isArray(value)) return value.slice(0, 100).map(item => this._redact(item, depth + 1));
     const result = {};
     for (const key of Object.keys(value)) {
-      if (/(?:api.?keys?|keys?|tokens?|authorization|secret|password|signature)/i.test(key)) result[key] = '[REDACTED]';
-      else if (key === 'stack') result[key] = String(value[key] || '').split('\n').slice(0, 8).join('\n');
-      else if (/(?:path|filePath|url|href|src)/i.test(key) && typeof value[key] === 'string') {
+      const isDiagnosticKey = /^(?:sourceKey|placementKey|downloadKey|cacheKey|providerSignature|featureSignature|cacheSignature)$/i.test(key);
+      if (!isDiagnosticKey && /(?:^keys?$|api.?keys?|access.?tokens?|tokens?|authorization|secret|password|auth.?signature|^signature$)/i.test(key)) {
+        result[key] = '[REDACTED]';
+      } else if (key === 'stack') {
+        const clipped = String(value[key] || '').split('\n').slice(0, 8).join('\n');
+        result[key] = this._redact(clipped, depth + 1);
+      } else if (/(?:path|filePath|url|href|src)/i.test(key) && typeof value[key] === 'string') {
+        result[key] = this._redact(value[key], depth + 1);
+      } else {
         result[key] = this._redact(value[key], depth + 1);
       }
-      else result[key] = this._redact(value[key], depth + 1);
     }
     return result;
   }
@@ -142,6 +154,7 @@ class OperationLogger {
     try {
       return this.fs.readdirSync(this.logDir)
         .filter(name => /^operations(?:-\d+)?\.jsonl$/.test(name))
+        .sort()
         .map(name => this.path.join(this.logDir, name));
     } catch (error) { return []; }
   }

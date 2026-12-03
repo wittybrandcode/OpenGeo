@@ -319,10 +319,10 @@ class VectorMapManager {
       this.osmBoundaryService = osmService;
     }
 
-    const currentZoom = (this.app && this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
-      ? this.app.session.mapState.compZoom : 6;
-    const center = (this.app && this.app.session && this.app.session.mapState && this.app.session.mapState.center)
-      ? this.app.session.mapState.center : null;
+    const mapState = this.app && this.app.session && this.app.session.mapState;
+    const currentZoom = (mapState && Number.isFinite(mapState.compZoom)) ? mapState.compZoom : 6;
+    const centerLat = (mapState && Number.isFinite(mapState.latitude)) ? mapState.latitude : null;
+    const centerLng = (mapState && Number.isFinite(mapState.longitude)) ? mapState.longitude : null;
 
     if (typeof globalEventBus !== 'undefined') {
       globalEventBus.emit('ui:status', { message: `Fetching Ultra OSM boundary for ${countryName} (adapting to Zoom ${currentZoom.toFixed(1)})...`, isError: false });
@@ -330,8 +330,8 @@ class VectorMapManager {
 
     let resolved = await osmService.resolveCountryBoundaryAsync(countryCode, countryName, data && data.item, {
       compZoom: currentZoom,
-      centerLat: center ? center.lat : null,
-      centerLng: center ? center.lng : null
+      centerLat,
+      centerLng
     });
 
     // If Ultra OSM query fails or network is offline, gracefully fall back to Studio 10m Ultra-HD
@@ -363,14 +363,15 @@ class VectorMapManager {
     const labelPoint = resolved.country.label || null;
     const labelLatLng = labelPoint ? this._worldPointToLatLng(labelPoint[0], labelPoint[1]) : null;
 
+    const canonicalCode = String((resolved.country && resolved.country.iso3) || countryCode || '').trim().toUpperCase();
     const payload = {
       dataTier: 'ultra-osm',
-      dataset: `osm-boundaries/${countryCode}.json`,
+      dataset: `osm-boundaries/${canonicalCode}.json`,
       selectionRule: 'OpenStreetMap Admin Level 2 exterior boundary with high-precision coastline',
       layerName: layerName,
       displayName: layerName,
-      featureId: `country-${countryCode}-ultra-osm`,
-      sourceId: `${countryCode}-ultra-osm`,
+      featureId: `country-${canonicalCode}-ultra-osm`,
+      sourceId: `${canonicalCode}-ultra-osm`,
       featureSignature: featureSignature,
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
@@ -440,10 +441,11 @@ class VectorMapManager {
    * only the bounded, temporary-file-backed AE transaction.
    */
   async drawGeoJSONInAE(validation, fileInfo = {}) {
-    const activeTarget = (this.app.compositionController && typeof this.app.compositionController.resolveActiveMapTarget === 'function')
+    const hasResolver = this.app && this.app.compositionController &&
+      typeof this.app.compositionController.resolveActiveMapTarget === 'function';
+    const compId = hasResolver
       ? await this.app.compositionController.resolveActiveMapTarget()
-      : null;
-    const compId = this.app.activeCompId || activeTarget || (this.app.compositionController && this.app.compositionController.activeCompId);
+      : (this.app ? this.app.activeCompId : null);
     if (!compId) {
       const error = new Error('Create a Map composition before drawing GeoJSON in After Effects.');
       error.code = 'GEOJSON_COMP_REQUIRED';
@@ -578,6 +580,14 @@ class VectorMapManager {
         fnv = Math.imul(fnv, 16777619);
       }
     };
+    const sampleCoords = (node) => {
+      if (!Array.isArray(node) || !node.length) return '';
+      if (typeof node[0] === 'number') return `${Number(node[0]).toFixed(4)},${Number(node[1]).toFixed(4)}`;
+      const first = sampleCoords(node[0]);
+      const mid = node.length > 2 ? sampleCoords(node[Math.floor(node.length / 2)]) : '';
+      const last = node.length > 1 ? sampleCoords(node[node.length - 1]) : '';
+      return `${node.length}:${first}:${mid}:${last}`;
+    };
     const count = Array.isArray(selectedFeatures) ? selectedFeatures.length : 0;
     for (let i = 0; i < count; i++) {
       const f = selectedFeatures[i];
@@ -585,8 +595,10 @@ class VectorMapManager {
       const g = f.geometry || {};
       const p = f.properties || {};
       const name = p.name || p.NAME || f.id || '';
-      const cLen = Array.isArray(g.coordinates) ? g.coordinates.length : 0;
-      mix(`${i}:${g.type || ''}:${name}:${cLen}|`);
+      const coordSig = g.type === 'GeometryCollection' && Array.isArray(g.geometries)
+        ? g.geometries.slice(0, 4).map(sub => sub && sub.coordinates ? sampleCoords(sub.coordinates) : '').join(';')
+        : sampleCoords(g.coordinates);
+      mix(`${i}:${g.type || ''}:${name}:${coordSig}|`);
     }
     const modeColor = mode === 'bloc' && blocColor ? String(blocColor).toLowerCase() : '';
     return `${String(layerName || '').toLowerCase()}|${mode}|${modeColor}|${count}|${(fnv >>> 0).toString(36)}`;

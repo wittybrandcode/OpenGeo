@@ -207,7 +207,7 @@ function opengeoGetActiveState() {
       var orbitLayer = findLayerByComment(comp, 'opengeo:camera_orbit') || findLayerByName(comp, 'OpenGeo Camera Orbit');
       if (orbitLayer && opengeoIsValidObject(orbitLayer)) {
         try {
-          var zRotProp = orbitLayer.property('Z Rotation') || orbitLayer.property('ADBE Rotate Z');
+          var zRotProp = opengeoTransformProp(orbitLayer, 'ADBE Rotate Z', 'Z Rotation');
           if (zRotProp) {
             var rotVal = zRotProp.value;
             if (isFinite(rotVal) && (!bearingProp || (bearingProp.property(1) && bearingProp.property(1).numKeys === 0 && Math.abs(rotVal - bearing) > 0.5))) {
@@ -264,6 +264,21 @@ function opengeoGetActiveState() {
 }
 
 function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, pitch, bearing) {
+  var numLat = parseFloat(lat);
+  var numLng = parseFloat(lng);
+  var numZoom = parseFloat(zoom);
+  if (!isFinite(numLat) || !isFinite(numLng) || !isFinite(numZoom)) {
+    return JSON.stringify({
+      applied: false,
+      disposition: 'invalid-camera',
+      reason: 'Camera coordinates must be finite numbers'
+    });
+  }
+  lat = Math.max(-85.05112878, Math.min(85.05112878, numLat));
+  lng = ((((numLng + 180) % 360) + 360) % 360) - 180;
+  zoom = Math.max(0, Math.min((typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23, numZoom));
+
+  return withUndoGroup('OpenGeo: Update Camera', function() {
   try {
     var comp = ensureComp(compId);
     if (!comp) {
@@ -410,11 +425,13 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
         ? opengeoEnsureCameraOrbitNull(comp, controller, comp.width, comp.height)
         : null;
       var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
+      var newlyCreatedCamera = false;
       if (!cameraLayer && comp.layers && typeof comp.layers.addCamera === 'function') {
         try {
           cameraLayer = comp.layers.addCamera('OpenGeo Camera', [comp.width / 2, comp.height / 2]);
           cameraLayer.comment = 'opengeo:camera';
           cameraLayer.moveToBeginning();
+          newlyCreatedCamera = true;
         } catch (addCamErr) {
           /* camera creation fallback */
         }
@@ -423,6 +440,11 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       if (cameraLayer && opengeoIsValidObject(cameraLayer)) {
         if (orbitLayer && cameraLayer.parent !== orbitLayer) {
           try { cameraLayer.parent = orbitLayer; } catch (pErr) {}
+        }
+        if (newlyCreatedCamera && typeof opengeoInstallCameraExpressions === 'function') {
+          try {
+            opengeoInstallCameraExpressions(cameraLayer, orbitLayer, controller, comp.width, comp.height);
+          } catch (instCamErr) {}
         }
         var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
         var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
@@ -500,6 +522,7 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
     }
     return 'error: ' + e.toString();
   }
+  });
 }
 
 function opengeoFindCameraKeyAtTime(property, time) {

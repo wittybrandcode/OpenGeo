@@ -36,7 +36,7 @@ function findZXPSignCmd() {
   return null;
 }
 
-function buildZXP(cmdBin, sign, certPath, certPass) {
+function buildZXP(cmdBin, sign, certPath, certPass, tsaUrl) {
   log('Packaging ZXP from: ' + STAGE_DIR);
 
   if (!fs.existsSync(STAGE_DIR)) {
@@ -54,7 +54,16 @@ function buildZXP(cmdBin, sign, certPath, certPass) {
     let activeCertPath = certPath;
     let activeCertPass = certPass;
 
-    if (!sign || !activeCertPath || !activeCertPass) {
+    if (sign) {
+      if (!activeCertPath || !activeCertPass) {
+        log('ERROR: --sign requires both --cert <path.p12> and --pass <password>.');
+        process.exit(1);
+      }
+      if (!fs.existsSync(activeCertPath)) {
+        log('ERROR: Certificate file not found: ' + activeCertPath);
+        process.exit(1);
+      }
+    } else {
       tempCertDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-zxp-'));
       activeCertPath = path.join(tempCertDir, 'selfsigned.p12');
       activeCertPass = crypto.randomBytes(16).toString('hex');
@@ -65,9 +74,11 @@ function buildZXP(cmdBin, sign, certPath, certPass) {
     }
 
     log('Signing ZXP package...');
-    execFileSync(cmdBin, [
-      '-sign', STAGE_DIR, PACKAGE_DEST, activeCertPath, activeCertPass, '-expiresDays', '3650'
-    ], { stdio: 'inherit' });
+    const signArgs = ['-sign', STAGE_DIR, PACKAGE_DEST, activeCertPath, activeCertPass];
+    if (tsaUrl) {
+      signArgs.push('-tsa', tsaUrl);
+    }
+    execFileSync(cmdBin, signArgs, { stdio: 'inherit' });
 
     log('ZXP package created: ' + PACKAGE_DEST);
     log('Size: ' + (fs.statSync(PACKAGE_DEST).size / 1024).toFixed(1) + ' KB');
@@ -90,6 +101,8 @@ const certIndex = args.indexOf('--cert');
 const certPath = certIndex >= 0 ? args[certIndex + 1] : null;
 const passIndex = args.indexOf('--pass');
 const certPass = passIndex >= 0 ? args[passIndex + 1] : null;
+const tsaIndex = args.indexOf('--tsa');
+const tsaUrl = (tsaIndex >= 0 ? args[tsaIndex + 1] : null) || process.env.OPENGEO_ZXP_TSA || null;
 
 const cmdBin = findZXPSignCmd();
 if (!cmdBin) {
@@ -98,4 +111,4 @@ if (!cmdBin) {
   process.exit(allowMissing ? 0 : 1);
 }
 
-buildZXP(cmdBin, shouldSign, certPath, certPass);
+buildZXP(cmdBin, shouldSign, certPath, certPass, tsaUrl);

@@ -124,6 +124,7 @@ class FinalizeController {
       this._commitState = 'prepared';
       this._assertCurrentRun(runId, activeCompId, documentId, snapshot);
 
+      transaction.expectedCount = stitched.tiles.length;
       transaction.state = 'commit-in-progress';
       this._commitState = 'commit-in-progress';
       if (this.fsm && this.fsm.canTransition('HOST_COMMITTING')) this.fsm.transition('HOST_COMMITTING');
@@ -159,10 +160,18 @@ class FinalizeController {
       return true;
 
     } catch (error) {
-      if (transaction && transaction.state === 'commit-in-progress') {
+      const isExplicitCommitValidationFailure = !!(error && (
+        error.code === 'FINALIZE_COMMIT_FAILED' ||
+        error.code === 'FINALIZE_COMMIT_ASSET_ID_MISMATCH' ||
+        error.code === 'FINALIZE_COMMIT_UNCONFIRMED'
+      ));
+      if (transaction && transaction.state === 'commit-in-progress' && !isExplicitCommitValidationFailure) {
         const reconciliation = await this._reconcileCommit(transaction);
+        const expectedCount = Number(transaction.expectedCount) || 0;
+        const countComplete = !expectedCount || !Number.isFinite(Number(reconciliation && reconciliation.activeCount)) ||
+          Number(reconciliation.activeCount) >= expectedCount;
         if (reconciliation && reconciliation.commitState === 'committed' &&
-            reconciliation.activeRevision === transaction.revisionId) {
+            reconciliation.activeRevision === transaction.revisionId && countComplete) {
           transaction.state = 'committed';
           this._commitState = 'committed';
           await this._applyCommittedFinalizeState(transaction, reconciliation, transaction.assets || this._lastFinalizeAssets);
@@ -684,18 +693,33 @@ class FinalizeController {
   async evaluateFinalizeBudget(plan, snapshot, options = {}) {
     let budgetConfig = null;
     try {
-      if (this.app && this.app.config) {
-        budgetConfig = this.app.config;
+      const appCfg = this.app && this.app.config;
+      if (appCfg && (appCfg.preflight || appCfg.fourK)) {
+        budgetConfig = appCfg;
       } else if (typeof require !== 'undefined') {
         const path = require('path');
         const fs = require('fs');
-        const candidates = [
-          path.resolve(__dirname, '../../../config/performance-budgets.json'),
-          path.resolve(__dirname, '../../config/performance-budgets.json'),
-          path.resolve(__dirname, '../config/performance-budgets.json'),
-          path.resolve(process.cwd(), 'config/performance-budgets.json'),
-          path.resolve(process.cwd(), '../config/performance-budgets.json')
-        ];
+        const candidates = [];
+        try {
+          if (typeof CSInterface !== 'undefined') {
+            const cs = new CSInterface();
+            const extPath = cs.getSystemPath(SystemPath.EXTENSION);
+            if (extPath) candidates.push(path.join(extPath, 'config', 'performance-budgets.json'));
+          }
+        } catch (_csErr) {}
+        if (typeof __dirname === 'string' && __dirname) {
+          candidates.push(
+            path.resolve(__dirname, '../../../config/performance-budgets.json'),
+            path.resolve(__dirname, '../../config/performance-budgets.json'),
+            path.resolve(__dirname, '../config/performance-budgets.json')
+          );
+        }
+        if (typeof process !== 'undefined' && typeof process.cwd === 'function') {
+          candidates.push(
+            path.resolve(process.cwd(), 'config/performance-budgets.json'),
+            path.resolve(process.cwd(), '../config/performance-budgets.json')
+          );
+        }
         for (const c of candidates) {
           if (fs.existsSync(c)) {
             budgetConfig = JSON.parse(fs.readFileSync(c, 'utf8'));
@@ -819,7 +843,9 @@ class FinalizeController {
         zoom: resolvedZoom,
         pitch: snapshot.camera.pitch || 0,
         bearing: snapshot.camera.bearing || 0
-      }
+      },
+      providerSignature: snapshot.providerSignature || snapshot.sourceKey || null,
+      tileSize: snapshot.sourceTileSize || null
     });
     const metadataSaved = (commitResult && commitResult.metadataApplied === true) ||
       await this.app.metadataManager.saveSnapshotToComp(
@@ -838,9 +864,10 @@ class FinalizeController {
     transaction.revisionDir = null;
     if (this.fsm && this.fsm.canTransition('FINALIZED')) this.fsm.transition('FINALIZED');
     this.closeProgressUI();
-    if (assets) this._lastFinalizeAssets = assets;
+    const captureAssets = Array.isArray(assets) ? assets.slice() : null;
     const trajectory = transaction.trajectory;
-    this._autoCaptureThumbnail(activeCompId, snapshot, trajectory).catch(err => {
+    this._lastFinalizeAssets = null;
+    this._autoCaptureThumbnail(activeCompId, snapshot, trajectory, captureAssets).catch(err => {
       console.warn('[FinalizeController] Auto-thumbnail capture skipped:', err && err.message);
     });
   }
@@ -989,9 +1016,9 @@ class FinalizeController {
     globalEventBus.emit('ui:download_modal', { show: false });
   }
 
-  async _autoCaptureThumbnail(activeCompId, snapshot, trajectory) {
+  async _autoCaptureThumbnail(activeCompId, snapshot, trajectory, passedAssets = null) {
     try {
-      const assets = this._lastFinalizeAssets || null;
+      const assets = passedAssets || this._lastFinalizeAssets || null;
       if (!this.app || !this.app.aeBridge) return;
       const documentId = snapshot && snapshot.documentId;
       if (!documentId) return;

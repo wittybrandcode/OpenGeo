@@ -227,6 +227,9 @@ class TileManager {
     this._unsubscribeError = null;
     const activeCacheKeys = new Set(Array.from(this._activeTiles.values()).map(entry => entry.cacheKey));
     for (const cacheKey of activeCacheKeys) this.downloader.cancelTile(cacheKey);
+    if (this.downloader && typeof this.downloader.dispose === 'function') {
+      this.downloader.dispose();
+    }
     this._activeTiles.clear();
     this.cache.clear();
   }

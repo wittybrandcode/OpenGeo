@@ -384,33 +384,46 @@ class PolylineMath {
       return rings.map(ring => ring.slice());
     }
 
-    // Allocate quotas across rings proportionally without exceeding total limit
-    const minFloor = Math.max(4, Math.min(8, Math.floor(limit / Math.max(1, rings.length))));
-    const ringBudgets = new Array(rings.length);
+    // Keep only the largest rings if rings.length * 4 exceeds targetBudget so we never breach the vertex ceiling
+    let activeRings = rings;
+    const maxRingsForBudget = Math.max(1, Math.floor(targetBudget / 4));
+    if (rings.length > maxRingsForBudget) {
+      activeRings = rings
+        .map((ring, idx) => ({ ring, idx, len: Array.isArray(ring) ? ring.length : 0 }))
+        .sort((a, b) => b.len - a.len)
+        .slice(0, maxRingsForBudget)
+        .sort((a, b) => a.idx - b.idx)
+        .map(item => item.ring);
+      totalPoints = activeRings.reduce((sum, r) => sum + (Array.isArray(r) ? r.length : 0), 0);
+    }
+
+    // Allocate quotas across rings proportionally without exceeding targetBudget
+    const minFloor = Math.max(4, Math.min(8, Math.floor(targetBudget / Math.max(1, activeRings.length))));
+    const ringBudgets = new Array(activeRings.length);
     let allocated = 0;
-    for (let r = 0; r < rings.length; r++) {
-      const len = rings[r].length;
-      const share = Math.round((len / totalPoints) * targetBudget);
+    for (let r = 0; r < activeRings.length; r++) {
+      const len = activeRings[r].length;
+      const share = Math.round((len / Math.max(1, totalPoints)) * targetBudget);
       const ringBudget = Math.max(minFloor, Math.min(len, share));
       ringBudgets[r] = ringBudget;
       allocated += ringBudget;
     }
 
-    // If slight excess above limit due to minimum floors, scale down largest rings
-    let diff = allocated - limit;
+    // Trim any excess above targetBudget starting from largest rings
+    let diff = allocated - targetBudget;
     if (diff > 0) {
-      const sortedIndices = rings.map((r, i) => ({ i, len: r.length })).sort((a, b) => b.len - a.len);
+      const sortedIndices = activeRings.map((r, i) => ({ i, len: r.length })).sort((a, b) => b.len - a.len);
       for (const item of sortedIndices) {
         if (diff <= 0) break;
-        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - Math.max(4, minFloor)));
+        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - 4));
         ringBudgets[item.i] -= reduce;
         diff -= reduce;
       }
     }
 
     const simplified = [];
-    for (let r = 0; r < rings.length; r++) {
-      const ring = rings[r];
+    for (let r = 0; r < activeRings.length; r++) {
+      const ring = activeRings[r];
       if (ring.length <= ringBudgets[r]) {
         simplified.push(ring.slice());
       } else {

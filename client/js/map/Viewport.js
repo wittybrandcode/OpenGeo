@@ -150,21 +150,26 @@ class Viewport {
 
   pan(dx, dy) {
     if (!dx && !dy) return;
+    const pitch = Math.max(0, Math.min(45, this.pitch || 0));
+    const pitchScaleY = pitch > 1e-4 ? (1 / Math.max(0.5, Math.cos((pitch * Math.PI) / 180))) : 1;
     let panDx = dx;
-    let panDy = dy;
+    let panDy = dy * pitchScaleY;
     const bearing = this.bearing || 0;
     if (Math.abs(bearing) > 1e-4) {
       const rad = (bearing * Math.PI) / 180;
       const cosB = Math.cos(rad);
       const sinB = Math.sin(rad);
-      panDx = dx * cosB - dy * sinB;
-      panDy = dx * sinB + dy * cosB;
+      const rotX = panDx * cosB - panDy * sinB;
+      const rotY = panDx * sinB + panDy * cosB;
+      panDx = rotX;
+      panDy = rotY;
     }
     let newCenter;
     if (typeof ViewportAnchor !== 'undefined' && ViewportAnchor.calculatePanCenter) {
       newCenter = ViewportAnchor.calculatePanCenter(panDx, panDy, this.centerLat, this.centerLng, this.zoom, this.width, this.height, this.tileSize);
     } else {
-      newCenter = this.screenToLatLng(this.width / 2 - panDx, this.height / 2 - panDy);
+      const centerWorld = this._effectiveCenterWorld();
+      newCenter = MercatorProjection.worldPointToLatLng(centerWorld.x - panDx, centerWorld.y - panDy, this.zoom, this.tileSize);
     }
     this._commitCamera({ lat: newCenter.lat, lng: newCenter.lng });
     this._emitChanged();

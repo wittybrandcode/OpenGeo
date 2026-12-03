@@ -13,22 +13,44 @@ function opengeoVectorEscapeExpressionString(value) {
   });
 }
 
+function opengeoVectorBuildSafeMapPreamble(safeMapLayerName) {
+  return (
+    'var map = null;\n' +
+    'try {\n' +
+    '  var candidate = thisComp.layer("' + safeMapLayerName + '");\n' +
+    '  if (candidate && candidate.effect("Latitude") && candidate.effect("Longitude") && candidate.effect("Zoom")) { map = candidate; }\n' +
+    '} catch(e) { /* map layer lookup fallback */ }\n' +
+    'if (!map) {\n' +
+    '  for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
+    '    try {\n' +
+    '      var l = thisComp.layer(i);\n' +
+    '      if (l && l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { map = l; break; }\n' +
+    '    } catch(err) { /* layer scan fallback */ }\n' +
+    '  }\n' +
+    '}\n'
+  );
+}
+
+function opengeoVectorCommentMatchesPinId(cmt, cleanId) {
+  if (!cleanId) return false;
+  var text = String(cmt || '');
+  if (text.indexOf('opengeo:pin_child:' + cleanId + ':') === 0 || text === 'opengeo:pin_child:' + cleanId) {
+    return true;
+  }
+  if (text.indexOf('opengeo:pin:') === 0) {
+    var parts = text.split(';');
+    for (var i = 1; i < parts.length; i++) {
+      if (parts[i] === 'id=' + cleanId) return true;
+    }
+  }
+  return false;
+}
+
 function opengeoVectorBindToMap(layer, mapLayerName) {
   layer.threeDLayer = true;
   var safeMapLayerName = opengeoVectorEscapeExpressionString(mapLayerName);
   var maxZ = (typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23;
-  var resolveMapPreamble =
-    'var map = null;\n' +
-    'try { map = thisComp.layer("' + safeMapLayerName + '"); } catch(e) { /* map layer lookup fallback */ }\n' +
-    'if (!map || !map.effect || !map.effect("Latitude")) {\n' +
-    '  for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
-    '    try {\n' +
-    '      var l = thisComp.layer(i);\n' +
-    '      if (l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { map = l; break; }\n' +
-    '      if (l.comment && (l.comment.indexOf("opengeo:controller") !== -1 || l.comment.indexOf("role=controller") !== -1)) { map = l; break; }\n' +
-    '    } catch(err) { /* layer scan fallback */ }\n' +
-    '  }\n' +
-    '}\n';
+  var resolveMapPreamble = opengeoVectorBuildSafeMapPreamble(safeMapLayerName);
 
   opengeoTransformProp(layer, 'ADBE Position', 'Position').expression =
     resolveMapPreamble +
@@ -39,7 +61,7 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
 
   opengeoTransformProp(layer, 'ADBE Anchor Point', 'Anchor Point').expression =
     resolveMapPreamble +
-    'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
+    'if (!map) { value; } else {\n' +
     '  try {\n' +
     '    var myTime = time;\n' +
     '    var latEff = map.effect("Latitude")(1);\n' +
@@ -60,10 +82,12 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
     resolveMapPreamble +
     'var sm = 1.0;\n' +
     'try { sm = effect("Scale Multiplier %")(1) / 100; } catch(e) {}\n' +
-    'if (!map || !map.effect || !map.effect("Zoom")) { value * sm; } else {\n' +
-    '  var zoom = Math.max(0, Math.min(' + maxZ + ', map.effect("Zoom")(1).value));\n' +
-    '  var s = 3.125 * Math.pow(2, zoom) * sm;\n' +
-    '  [s, s, s];\n' +
+    'if (!map) { value * sm; } else {\n' +
+    '  try {\n' +
+    '    var zoom = Math.max(0, Math.min(' + maxZ + ', map.effect("Zoom")(1).value));\n' +
+    '    var s = 3.125 * Math.pow(2, zoom) * sm;\n' +
+    '    [s, s, s];\n' +
+    '  } catch(scaleErr) { value * sm; }\n' +
     '}';
 
   try {
@@ -152,48 +176,20 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
   var safePrimaryShapeName = primaryShapeLayerName ? opengeoVectorEscapeExpressionString(primaryShapeLayerName) : '';
   var ptX = Number(point[0]) || 0;
   var ptY = Number(point[1]) || 0;
-  var resolveMapPreamble =
-    'var map = null;\n' +
-    'try { map = thisComp.layer("' + safeMapLayerName + '"); } catch(e) { /* map layer lookup fallback */ }\n' +
-    'if (!map || !map.effect || !map.effect("Latitude")) {\n' +
-    '  for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
-    '    try {\n' +
-    '      var l = thisComp.layer(i);\n' +
-    '      if (l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { map = l; break; }\n' +
-    '      if (l.comment && (l.comment.indexOf("opengeo:controller") !== -1 || l.comment.indexOf("role=controller") !== -1)) { map = l; break; }\n' +
-    '    } catch(err) { /* layer scan fallback */ }\n' +
-    '  }\n' +
-    '}\n';
+  var resolveMapPreamble = opengeoVectorBuildSafeMapPreamble(safeMapLayerName);
   var resolveShapeOffsets = safePrimaryShapeName
     ? '    var shp = null;\n' +
-      '    try { shp = thisComp.layer("' + safePrimaryShapeName + '"); } catch(eShp) {}\n' +
-      '    if (!shp || !shp.comment || shp.comment.indexOf("' + featurePrefix + 'shape") === -1) {\n' +
-      '      shp = null;\n' +
-      '      try {\n' +
-      '        for (var k = 1; k <= thisComp.numLayers; k++) {\n' +
-      '          var l = thisComp.layer(k);\n' +
-      '          if (l && l.comment && l.comment.indexOf("' + featurePrefix + 'shape") !== -1) { shp = l; break; }\n' +
-      '        }\n' +
-      '      } catch(e) {}\n' +
-      '    }\n'
-    : '    var shp = null;\n' +
-      '    try {\n' +
-      '      for (var k = 1; k <= thisComp.numLayers; k++) {\n' +
-      '        var l = thisComp.layer(k);\n' +
-      '        if (l && l.comment && l.comment.indexOf("' + featurePrefix + 'shape") !== -1) { shp = l; break; }\n' +
-      '      }\n' +
-      '    } catch(e) {}\n';
+      '    try { shp = thisComp.layer("' + safePrimaryShapeName + '"); } catch(eShp) {}\n'
+    : '    var shp = null;\n';
   var readShapeEffects =
-    '    try {\n' +
-    '      if (shp) {\n' +
-    '        if (shp.effect && shp.effect("Position Offset")) { var pOff = shp.effect("Position Offset")(1); ox = pOff[0]; oy = pOff[1]; }\n' +
-    '        if (shp.effect && shp.effect("Altitude (Z Offset)")) { oz = shp.effect("Altitude (Z Offset)")(1); }\n' +
-    '      }\n' +
-    '    } catch(eOff) {}\n';
+    '    if (shp) {\n' +
+    '      try { var pOff = shp.effect("Position Offset")(1); ox = pOff[0]; oy = pOff[1]; } catch(eOffP) {}\n' +
+    '      try { oz = shp.effect("Altitude (Z Offset)")(1); } catch(eOffZ) {}\n' +
+    '    }\n';
 
   opengeoTransformProp(controller, 'ADBE Position', 'Position').expression =
     resolveMapPreamble +
-    'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
+    'if (!map) { value; } else {\n' +
     '  try {\n' +
     '    var myTime = time;\n' +
     '    var latEff = map.effect("Latitude")(1);\n' +
@@ -309,7 +305,10 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
     var sourceText = textLayer.property("ADBE Text Properties").property("ADBE Text Document");
     var document = sourceText.value;
     document.fontSize = 22;
-    document.fillColor = (label && label.color) || payload.labelColor || [1.0, 1.0, 1.0];
+    var rawColor = (label && label.color) || payload.labelColor || [1.0, 1.0, 1.0];
+    document.fillColor = (rawColor instanceof Array && rawColor.length >= 3)
+      ? [Number(rawColor[0]) || 0, Number(rawColor[1]) || 0, Number(rawColor[2]) || 0]
+      : [1.0, 1.0, 1.0];
     document.justification = ParagraphJustification.CENTER_JUSTIFY;
     sourceText.setValue(document);
   } catch (textStyleError) {
@@ -318,26 +317,30 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
 
   if (controller) {
     textLayer.parent = controller;
-    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').setValue([0, 0]);
-    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100]);
+    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').setValue([0, 0, 0]);
+    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100, 100]);
     if (visibilityLayerName) {
       var safeShapeName = opengeoVectorEscapeExpressionString(visibilityLayerName);
       var safeMapName = opengeoVectorEscapeExpressionString(mapLayerName);
       opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
         'var shp = null;\n' +
         'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
-        'if (shp && shp.effect && shp.effect("Label Offset X") && shp.effect("Label Offset Y")) {\n' +
-        '  var ox = shp.effect("Label Offset X")(1);\n' +
-        '  var oy = shp.effect("Label Offset Y")(1);\n' +
-        '  [ox, oy];\n' +
+        'if (shp) {\n' +
+        '  try {\n' +
+        '    var ox = shp.effect("Label Offset X")(1);\n' +
+        '    var oy = shp.effect("Label Offset Y")(1);\n' +
+        '    [ox, oy, 0];\n' +
+        '  } catch(eOff) { value; }\n' +
         '} else { value; }';
 
       opengeoTransformProp(textLayer, 'ADBE Orientation', 'Orientation').expression =
         'var shp = null;\n' +
         'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
-        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0) : 1;\n' +
+        'var autoOrient = 1;\n' +
+        'if (shp) { try { autoOrient = shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0; } catch(eAo) {} }\n' +
         'if (autoOrient == 1) {\n' +
-        '  var cam = thisComp.activeCamera;\n' +
+        '  var cam = null;\n' +
+        '  try { cam = thisComp.activeCamera; } catch(eCam) {}\n' +
         '  if (cam && cam.hasVideo) {\n' +
         '    lookAt(toWorld(anchorPoint), cam.toWorld([0,0,0]));\n' +
         '  } else { value; }\n' +
@@ -346,21 +349,25 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').expression =
         'var shp = null;\n' +
         'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
-        'if (!shp || !shp.effect || !shp.effect("Label Size")) { value; } else {\n' +
-        '  var baseSize = shp.effect("Label Size")(1);\n' +
-        '  var scaleWithZoom = shp.effect("Scale with Zoom") && shp.effect("Scale with Zoom")(1) == 1;\n' +
+        'var baseSize = null;\n' +
+        'if (shp) { try { baseSize = shp.effect("Label Size")(1); } catch(eSz) {} }\n' +
+        'if (baseSize === null) { value; } else {\n' +
+        '  var scaleWithZoom = false;\n' +
+        '  try { scaleWithZoom = shp.effect("Scale with Zoom")(1) == 1; } catch(eSwz) {}\n' +
         '  if (!scaleWithZoom) {\n' +
-        '    [baseSize, baseSize];\n' +
+        '    [baseSize, baseSize, baseSize];\n' +
         '  } else {\n' +
-        '    var refZoom = shp.effect("Reference Zoom") ? shp.effect("Reference Zoom")(1) : 10;\n' +
-        '    var minS = shp.effect("Min Zoom Scale") ? shp.effect("Min Zoom Scale")(1) / 100 : 0.25;\n' +
-        '    var maxS = shp.effect("Max Zoom Scale") ? shp.effect("Max Zoom Scale")(1) / 100 : 4;\n' +
+        '    var refZoom = 10, minS = 0.25, maxS = 4;\n' +
+        '    try { refZoom = shp.effect("Reference Zoom")(1); } catch(eRz) {}\n' +
+        '    try { minS = shp.effect("Min Zoom Scale")(1) / 100; } catch(eMn) {}\n' +
+        '    try { maxS = shp.effect("Max Zoom Scale")(1) / 100; } catch(eMx) {}\n' +
         '    var map = null;\n' +
         '    try { map = thisComp.layer("' + safeMapName + '"); } catch(eM) {}\n' +
-        '    var curZoom = (map && map.effect && map.effect("Zoom")) ? map.effect("Zoom")(1).value : refZoom;\n' +
+        '    var curZoom = refZoom;\n' +
+        '    if (map) { try { curZoom = map.effect("Zoom")(1).value; } catch(eZ) {} }\n' +
         '    var factor = Math.max(minS, Math.min(maxS, Math.pow(2, curZoom - refZoom)));\n' +
         '    var finalS = baseSize * factor;\n' +
-        '    [finalS, finalS];\n' +
+        '    [finalS, finalS, finalS];\n' +
         '  }\n' +
         '}';
     }
@@ -368,21 +375,10 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
     var safeMapLayerName = opengeoVectorEscapeExpressionString(mapLayerName);
     var x = Number(label.point[0]) || 0;
     var y = Number(label.point[1]) || 0;
-    var resolveMapPreamble =
-      'var map = null;\n' +
-      'try { map = thisComp.layer("' + safeMapLayerName + '"); } catch(e) { /* map layer lookup fallback */ }\n' +
-      'if (!map || !map.effect || !map.effect("Latitude")) {\n' +
-      '  for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
-      '    try {\n' +
-      '      var l = thisComp.layer(i);\n' +
-      '      if (l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { map = l; break; }\n' +
-      '      if (l.comment && (l.comment.indexOf("opengeo:controller") !== -1 || l.comment.indexOf("role=controller") !== -1)) { map = l; break; }\n' +
-      '    } catch(err) { /* layer scan fallback */ }\n' +
-      '  }\n' +
-      '}\n';
+    var resolveMapPreamble = opengeoVectorBuildSafeMapPreamble(safeMapLayerName);
     opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
       resolveMapPreamble +
-      'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
+      'if (!map) { value; } else {\n' +
       '  try {\n' +
       '    var myTime = time;\n' +
       '    var latEff = map.effect("Latitude")(1);\n' +
@@ -404,15 +400,17 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '    [mapPos[0] + (pt[0] - camX) * s, mapPos[1] + (pt[1] - camY) * s, -1];\n' +
       '  } catch(posErr) { value; }\n' +
       '}';
-    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100]);
+    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100, 100]);
     if (visibilityLayerName) {
       var safeShapeName2 = opengeoVectorEscapeExpressionString(visibilityLayerName);
       opengeoTransformProp(textLayer, 'ADBE Orientation', 'Orientation').expression =
         'var shp = null;\n' +
         'try { shp = thisComp.layer("' + safeShapeName2 + '"); } catch(e) {}\n' +
-        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0) : 1;\n' +
+        'var autoOrient = 1;\n' +
+        'if (shp) { try { autoOrient = shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0; } catch(eAo) {} }\n' +
         'if (autoOrient == 1) {\n' +
-        '  var cam = thisComp.activeCamera;\n' +
+        '  var cam = null;\n' +
+        '  try { cam = thisComp.activeCamera; } catch(eCam) {}\n' +
         '  if (cam && cam.hasVideo) {\n' +
         '    lookAt(toWorld(anchorPoint), cam.toWorld([0,0,0]));\n' +
         '  } else { value; }\n' +
@@ -424,10 +422,11 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
     opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression =
       'var shp = null;\n' +
       'try { shp = thisComp.layer("' + safeVisibilityLayerName + '"); } catch(e) {}\n' +
-      'if (!shp || !shp.effect || !shp.effect("Visible")) { value; } else {\n' +
-      '  var vis = shp.effect("Visible")(1) == 1;\n' +
-      '  var showLbl = (!shp.effect("Show Label")) ? true : (shp.effect("Show Label")(1) == 1);\n' +
-      '  (vis && showLbl) ? 100 : 0;\n' +
+      'if (!shp) { value; } else {\n' +
+      '  var hasVis = false, vis = true, showLbl = true;\n' +
+      '  try { vis = shp.effect("Visible")(1) == 1; hasVis = true; } catch(eV) {}\n' +
+      '  try { showLbl = shp.effect("Show Label")(1) == 1; } catch(eSL) {}\n' +
+      '  hasVis ? ((vis && showLbl) ? 100 : 0) : value;\n' +
       '}';
   }
   return textLayer;
@@ -928,19 +927,15 @@ function opengeoFeatureSetVisibility(compId, featureId, visible) {
   var comp = ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
   var cleanId = opengeoVectorNormalizeFeatureId(featureId);
-  var prefix = opengeoVectorFeaturePrefix(featureId);
+  if (!cleanId) return 'error: invalid featureId.';
+  var prefix = opengeoVectorFeaturePrefix(cleanId);
   var changed = 0;
   return withUndoGroup('OpenGeo: Feature Visibility', function() {
     for (var index = 1; index <= comp.numLayers; index++) {
       var layer = comp.layer(index);
       if (!layer) continue;
       var cmt = String(layer.comment || '');
-      if (cmt.indexOf('opengeo:pin:') === 0 && cmt.indexOf(';id=' + cleanId) !== -1) {
-        layer.enabled = visible === true;
-        changed++;
-        continue;
-      }
-      if (cmt.indexOf('opengeo:pin_child:' + cleanId) === 0) {
+      if (opengeoVectorCommentMatchesPinId(cmt, cleanId)) {
         layer.enabled = visible === true;
         changed++;
         continue;
@@ -1038,16 +1033,15 @@ function opengeoFeatureDelete(compId, featureId) {
   var comp = ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
   var cleanId = opengeoVectorNormalizeFeatureId(featureId);
-  var prefix = opengeoVectorFeaturePrefix(featureId);
+  if (!cleanId) return 'error: invalid featureId.';
+  var prefix = opengeoVectorFeaturePrefix(cleanId);
   return withUndoGroup('OpenGeo: Delete Feature', function() {
     var removed = 0;
     for (var index = comp.numLayers; index >= 1; index--) {
       var layer = comp.layer(index);
       if (!layer) continue;
       var cmt = String(layer.comment || '');
-      if (cmt.indexOf(prefix) === 0 ||
-          cmt.indexOf('opengeo:pin_child:' + cleanId) === 0 ||
-          (cmt.indexOf('opengeo:pin:') === 0 && cmt.indexOf(';id=' + cleanId) !== -1)) {
+      if (cmt.indexOf(prefix) === 0 || opengeoVectorCommentMatchesPinId(cmt, cleanId)) {
         layer.remove();
         removed++;
       }

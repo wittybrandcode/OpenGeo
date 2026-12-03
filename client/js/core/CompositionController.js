@@ -66,11 +66,12 @@ class CompositionController {
     }
   }
 
-  async load(compId) {
+  async load(compId, options = {}) {
     const revision = ++this.loadRevision;
     this._isLoading = true;
+    const liveCamera = options && options.liveCamera ? options.liveCamera : null;
     const previewDrafts = this.app.featureManager
-      ? this.app.featureManager.registry.list().filter(item => item.hostPresent === false && item.previewPayload)
+      ? this.app.featureManager.registry.list().filter(item => item.hostPresent === false && item.previewPayload && !item.wasHostPresent)
       : [];
     this.app.activeCompId = compId;
     this.cancelPendingSave();
@@ -90,22 +91,48 @@ class CompositionController {
       if (!state) {
         if (this.app.featureManager) await this.app.featureManager.hydrate([]);
         if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
+        if (liveCamera && this.app.coordinator && typeof this.app.coordinator._onAeCamera === 'function') {
+          this.app.coordinator._onAeCamera(liveCamera);
+        }
         return false;
       }
-      this.hydrate(state, compId);
-      if (this.app.syncEngine) this.app.syncEngine._lastAeCamState = null;
+      const mergedState = liveCamera ? Object.assign({}, state, {
+        centerLat: Number.isFinite(Number(liveCamera.lat)) ? Number(liveCamera.lat) : state.centerLat,
+        centerLng: Number.isFinite(Number(liveCamera.lng)) ? Number(liveCamera.lng) : state.centerLng,
+        zoom: Number.isFinite(Number(liveCamera.zoom)) ? Number(liveCamera.zoom) : state.zoom,
+        pitch: Number.isFinite(Number(liveCamera.pitch)) ? Number(liveCamera.pitch) : state.pitch,
+        bearing: Number.isFinite(Number(liveCamera.bearing)) ? Number(liveCamera.bearing) : state.bearing
+      }) : state;
+      this.hydrate(mergedState, compId);
+      if (this.app.syncEngine) {
+        this.app.syncEngine._lastAeCamState = liveCamera
+          ? `${liveCamera.lat}_${liveCamera.lng}_${liveCamera.zoom}_${liveCamera.bearing || 0}_${liveCamera.pitch || 0}`
+          : null;
+      }
       if (this.app.featureManager) {
         const features = Array.isArray(state.features) ? state.features.slice() : [];
         const known = {};
         features.forEach(item => { if (item && item.id) known[String(item.id)] = true; });
-        previewDrafts.forEach(item => { if (!known[String(item.id)]) features.push(item); });
-        await this.app.featureManager.hydrate(features);
+        const preservedPayloads = {};
+        previewDrafts.forEach(item => {
+          if (!known[String(item.id)]) {
+            features.push(item);
+            if (item.previewPayload) preservedPayloads[String(item.id)] = item.previewPayload;
+          }
+        });
+        await this.app.featureManager.hydrate(features, { preservedPayloads });
       }
       if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
       this.app._triggerTileUpdate();
       this.app._updateUIInfo();
       globalEventBus.emit('ui:status', { message: 'Loaded comp state', isError: false });
       return true;
+    } catch (loadErr) {
+      const msg = loadErr && loadErr.message ? loadErr.message : 'Failed to load composition state.';
+      console.warn('[CompositionController] Load failed:', msg);
+      globalEventBus.emit('ui:status', { message: msg, isError: true });
+      globalEventBus.emit('toast:show', { message: msg, type: 'warning', duration: 5000 });
+      return false;
     } finally {
       if (revision === this.loadRevision) this._isLoading = false;
     }

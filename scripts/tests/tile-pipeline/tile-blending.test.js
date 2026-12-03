@@ -242,9 +242,7 @@ runTest('TB.8: trajectoryScanner serializes time property in frame samples', () 
 runTest('TB.9: OpenGeo Color Balance adjustment layer created in commitCompositionRevision', () => {
   const transactionCode = fs.readFileSync(sourcePath('host/modules/compositionTransaction.jsx'), 'utf8');
 
-  assert(transactionCode.includes('OpenGeo Color Balance'), 'Host must manage OpenGeo Color Balance layer');
-  assert(transactionCode.includes('balLayer.adjustmentLayer = true'), 'Layer must be marked as adjustment layer');
-  assert(transactionCode.includes('balLayer.moveToBeginning()'), 'Layer must move to top of map comp');
+  assert(!transactionCode.includes('balLayer.adjustmentLayer = true'), '3D collapsed mapComp must not insert 2D adjustment layer that breaks 3D rasterization');
 });
 
 // ----------------------------------------------------------------------------

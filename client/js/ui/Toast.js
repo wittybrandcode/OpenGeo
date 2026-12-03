@@ -1,6 +1,10 @@
 class Toast {
   constructor(containerId = 'toast-container') {
     this.container = document.getElementById(containerId);
+    if (this.container) {
+      this.container.setAttribute('role', 'status');
+      this.container.setAttribute('aria-live', 'polite');
+    }
     this._timers = new Set();
     
     if (typeof globalEventBus !== 'undefined') {
@@ -10,9 +14,13 @@ class Toast {
 
   show(message, type = 'info', duration = 3000) {
     if (!this.container) return;
+    while (this.container.children && this.container.children.length >= 4) {
+      this.container.removeChild(this.container.firstChild);
+    }
     
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
     const icon = document.createElement('i');
     icon.className = 'toast-icon';
     icon.setAttribute('data-lucide', type === 'error' ? 'circle-alert' : (type === 'success' ? 'circle-check' : (type === 'warning' ? 'triangle-alert' : 'info')));

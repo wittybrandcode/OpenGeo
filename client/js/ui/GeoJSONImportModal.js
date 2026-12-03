@@ -66,6 +66,7 @@
       this._searchQuery = '';
       this._hoveredRawIndex = null;
       this._highlightedRawIndex = -1;
+      this._userTouchedSimplify = false;
       this._filterDebounceTimer = null;
       this._scrollRafId = null;
       this._mapRenderRafId = null;
@@ -292,7 +293,10 @@
         el.optFitCamera.addEventListener('change', () => this._syncOptionChipStates());
       }
       if (el.optSimplify) {
-        el.optSimplify.addEventListener('change', () => this._syncOptionChipStates());
+        el.optSimplify.addEventListener('change', () => {
+          this._userTouchedSimplify = true;
+          this._syncOptionChipStates();
+        });
       }
       if (el.selectedCollapseBtn) {
         el.selectedCollapseBtn.addEventListener('click', () => {
@@ -607,6 +611,7 @@
       this._searchQuery = '';
       this._hoveredRawIndex = null;
       this._highlightedRawIndex = -1;
+      this._userTouchedSimplify = false;
       this.togglePeekMode(false);
       this._toggleBoxSelectMode(false);
 
@@ -732,8 +737,9 @@
       });
     }
 
-    close() {
-      if (this.app && this.app.toolbarController && typeof this.app.toolbarController.cancelPendingGeoJSONRead === 'function') {
+    close(options = {}) {
+      const cancelling = !options || options.cancelling !== false;
+      if (cancelling && this.app && this.app.toolbarController && typeof this.app.toolbarController.cancelPendingGeoJSONRead === 'function') {
         this.app.toolbarController.cancelPendingGeoJSONRead();
       }
       if (this._filterDebounceTimer) {
@@ -780,6 +786,7 @@
       this.boxSelectMode = false;
       this._hoveredRawIndex = null;
       this._highlightedRawIndex = -1;
+      this._userTouchedSimplify = false;
       this._clearMapHover();
       this.validation = null;
       this.fileInfo = null;
@@ -1037,7 +1044,9 @@
     }
 
     _fitModalView() {
-      const rawFeatures = (this.validation && this.validation.features) || this.features.map(f => f.rawFeature);
+      const rawFeatures = this.features && this.features.length
+        ? this.features.map(f => f.rawFeature).filter(Boolean)
+        : ((this.validation && this.validation.features) || []);
       if (!rawFeatures || !rawFeatures.length) return;
       if (this.engine && typeof this.engine.computeCameraFramingForFeatures === 'function') {
         const framing = this.engine.computeCameraFramingForFeatures(
@@ -1760,8 +1769,10 @@
         if (selectedPts > 4000) {
           badge.className = 'geojson-lod-badge warning';
           badge.title = 'Over 4,000 points. Auto-simplification is recommended to prevent AE slowdown.';
-          badge.textContent = `⚠️ High Point Count: ${selectedPts.toLocaleString()} (Auto-LOD Enabled)`;
-          if (this._elements.optSimplify) this._elements.optSimplify.checked = true;
+          badge.textContent = `⚠️ High Point Count: ${selectedPts.toLocaleString()} (Auto-LOD Recommended)`;
+          if (this._elements.optSimplify && !this._userTouchedSimplify) {
+            this._elements.optSimplify.checked = true;
+          }
         } else {
           badge.className = 'geojson-lod-badge safe';
           badge.textContent = `✓ Safe Complexity: ${selectedPts.toLocaleString()} pts`;
@@ -1844,6 +1855,19 @@
       if (!propKey || !this.engine || typeof this.engine.computeChoroplethColors !== 'function') {
         this._choroplethSummary = null;
         if (legendEl) legendEl.textContent = '';
+        let restored = false;
+        for (let i = 0; i < this.features.length; i++) {
+          if (this.features[i]._preChoroplethFillColor) {
+            this.features[i].fillColor = this.features[i]._preChoroplethFillColor;
+            delete this.features[i]._preChoroplethFillColor;
+            restored = true;
+          }
+        }
+        if (restored) {
+          this._renderRows();
+          this._syncMapPreview();
+          this._renderSelectedSidebar();
+        }
         return;
       }
       const rawFeatures = this.features.map(f => f.rawFeature);
@@ -1851,6 +1875,9 @@
       const mode = (modeSel && modeSel.value) || 'linear';
       const result = this.engine.computeChoroplethColors(rawFeatures, propKey, rampId, mode);
       for (let i = 0; i < this.features.length && i < result.colors.length; i++) {
+        if (!this.features[i]._preChoroplethFillColor) {
+          this.features[i]._preChoroplethFillColor = this.features[i].fillColor;
+        }
         this.features[i].fillColor = result.colors[i];
       }
       this._choroplethSummary = result;
@@ -1882,7 +1909,7 @@
         blocColor: this._elements.blocColor ? this._elements.blocColor.value : '#10b981'
       };
 
-      this.close();
+      this.close({ cancelling: false });
       if (this._resolveConfirm) {
         this._resolveConfirm(importPayload);
         this._resolveConfirm = null;
@@ -1891,11 +1918,17 @@
     }
 
     dispose() {
-      this.close();
+      this.close({ cancelling: true });
+      if (this._resizeObserver) {
+        try { this._resizeObserver.disconnect(); } catch (_roErr) {}
+        this._resizeObserver = null;
+      }
       if (typeof document !== 'undefined' && this._onModalKeyDown) {
         document.removeEventListener('keydown', this._onModalKeyDown);
         this._onModalKeyDown = null;
       }
+      this._modalLayer = null;
+      this._modalViewport = null;
       this._elements = {};
       this._bound = false;
     }

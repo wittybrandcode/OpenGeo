@@ -117,12 +117,16 @@ class GeographyIdentityResolver {
       return { code: matchedCode, continent: this.continents[matchedCode] };
     }
 
+    // Do not hijack exact country names (e.g. "South Africa", "North Korea", "South Korea")
+    if (this._countryAliases && this._countryAliases.has(norm)) {
+      return null;
+    }
+
+    // Allow safe prefix matching only for queries >= 4 chars (or >= 3 chars for single-word aliases)
+    // and never match multi-word landmark/country queries via arbitrary contained words.
     for (const [alias, code] of this._continentAliases.entries()) {
-      const paddedAlias = ` ${alias} `;
-      const paddedNorm = ` ${norm} `;
-      const isPrefix = alias.indexOf(norm) === 0;
-      const isWordMatch = paddedAlias.indexOf(paddedNorm) !== -1 || paddedNorm.indexOf(paddedAlias) !== -1;
-      if (norm === alias || isPrefix || isWordMatch) {
+      const isPrefix = norm.length >= 4 && alias.indexOf(norm) === 0;
+      if (norm === alias || isPrefix) {
         if (this.continents[code]) {
           return { code: code, continent: this.continents[code] };
         }

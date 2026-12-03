@@ -42,12 +42,17 @@ class PreviewController {
   setMode(mode, options = {}) {
     const nextMode = mode === 'vector' ? 'vector' : 'raster';
     if (nextMode === 'vector' && (!this.app.vectorPreviewLayer || !this.app.vectorPreviewLayer.load())) {
+      if (this.mode === 'vector') {
+        this.mode = 'raster';
+        this.app.previewMode = 'raster';
+        try { localStorage.setItem('opengeo_preview_mode', 'raster'); } catch (_e) {}
+      }
       if (!options.silent) globalEventBus.emit('toast:show', { message: 'Offline vector boundaries are unavailable.', type: 'error' });
       return false;
     }
     this.mode = nextMode;
     this.app.previewMode = nextMode;
-    localStorage.setItem('opengeo_preview_mode', nextMode);
+    try { localStorage.setItem('opengeo_preview_mode', nextMode); } catch (_e) {}
     const button = document.getElementById('preview-mode-btn');
     if (button) {
       const vector = nextMode === 'vector';
@@ -57,8 +62,6 @@ class PreviewController {
     }
     if (nextMode === 'vector' && this.app.tileManager && this.app.tileManager.downloader) {
       this.app.tileManager.downloader.cancelAll();
-    } else if (nextMode === 'raster' && this.app.tileManager) {
-      this.app.tileManager.setSource(this.app.tileManager.source, this.app.tileManager.sourceSignature);
     }
     this.triggerTileUpdate();
     if (!options.silent) globalEventBus.emit('ui:status', {

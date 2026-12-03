@@ -32,11 +32,18 @@ function inventoryRuntimeLimits(projectRoot, failures) {
     tileDownloadConcurrency: captureNumber(downloader, /concurrency\s*\|\|\s*(\d+)/, 'tileDownloadConcurrency', failures),
     vectorChunkConcurrency: captureNumber(vector, /_chunkLoadConcurrency\s*=\s*(\d+)/, 'vectorChunkConcurrency', failures),
     vectorPointBudget: captureNumber(vector, /_chunkPointBudget\s*=\s*(\d+)/, 'vectorPointBudget', failures),
-    vectorUnloadDelayMs: captureNumber(vector, /\},\s*(\d+)\);\s*\n\s*\}/, 'vectorUnloadDelayMs', failures),
+    vectorUnloadDelayMs: captureNumber(vector, /\},\s*(\d+)\);\s*\r?\n\s*\}/, 'vectorUnloadDelayMs', failures),
     trajectoryPreviewTiles: captureNumber(sync, /maxTrajectoryPreviewTiles\s*=\s*(\d+)/, 'trajectoryPreviewTiles', failures),
     finalizeTiles: captureNumber(finalize, /plan\.length\s*>\s*(\d+)/, 'finalizeTiles', failures),
     cameraWriteRevisions: captureNumber(aeSync, /_cameraWrites\.size\s*>\s*(\d+)/, 'cameraWriteRevisions', failures),
-    operationLogBytes: captureNumber(logger, /maxBytes\)\s*\|\|\s*(\d+)\s*\*\s*(\d+)/, 'operationLogBytes', failures),
+    operationLogBytes: (() => {
+      const m = logger.match(/maxBytes\)\s*\|\|\s*(\d+)\s*\*\s*(\d+)/);
+      if (!m) {
+        failures.push('Unable to locate runtime limit: operationLogBytes.');
+        return null;
+      }
+      return Number(m[1]) * Number(m[2]);
+    })(),
     operationLogFiles: captureNumber(logger, /maxFiles\)\s*\|\|\s*(\d+)/, 'operationLogFiles', failures)
   };
 }

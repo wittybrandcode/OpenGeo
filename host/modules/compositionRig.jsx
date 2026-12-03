@@ -57,78 +57,7 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
       }
       if (cameraLayer) {
         cameraCreated = true;
-        var ctrlNameEscaped = String(mapLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        var defaultZoom = 1874;
-        try {
-          var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
-          var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
-          if (camZoomProp) {
-            defaultZoom = camZoomProp.value;
-          }
-        } catch(zErr) {
-          /* camera zoom property lookup fallback */
-        }
-
-        if (orbitLayer && cameraLayer.parent !== orbitLayer) {
-          try { cameraLayer.parent = orbitLayer; } catch (parentErr) { /* parent assignment fallback */ }
-        }
-
-        var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
-        if (camPoi) {
-          if (orbitLayer) {
-            camPoi.expression = '[0, 0, 0];\n';
-          } else {
-            camPoi.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
-              'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
-              '  var p = ctrl.transform.position;\n' +
-              '  [p[0], p[1], 0];\n' +
-              '} else {\n' +
-              '  [' + (compWidth / 2) + ', ' + (compHeight / 2) + ', 0];\n' +
-              '}\n';
-          }
-        }
-
-        var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
-        if (camPos) {
-          if (orbitLayer) {
-            camPos.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
-              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
-              '  [0, 0, -' + defaultZoom + '];\n' +
-              '} else {\n' +
-              '  var p = ctrl.effect("Pitch")(1).value;\n' +
-              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
-              '  var d = ' + defaultZoom + ';\n' +
-              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
-              '    try { d = cameraOption.zoom; } catch(err2) { /* zoom option fallback */ }\n' +
-              '  }\n' +
-              '  [0, d * Math.sin(rad), -d * Math.cos(rad)];\n' +
-              '}\n';
-          } else {
-            camPos.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
-              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
-              '  value;\n' +
-              '} else {\n' +
-              '  var p = ctrl.effect("Pitch")(1).value;\n' +
-              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
-              '  var b = 0;\n' +
-              '  try { if (ctrl.effect("Bearing")) b = ctrl.effect("Bearing")(1).value; } catch(bErr) {}\n' +
-              '  var radB = b * 0.017453292519943295;\n' +
-              '  var d = ' + defaultZoom + ';\n' +
-              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
-              '    try { d = cameraOption.zoom; } catch(err2) { /* zoom option fallback */ }\n' +
-              '  }\n' +
-              '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
-              '  try { poi = pointOfInterest; } catch(poiErr) { /* 1-node camera fallback */ }\n' +
-              '  [poi[0] - d * Math.sin(rad) * Math.sin(radB), poi[1] + d * Math.sin(rad) * Math.cos(radB), -d * Math.cos(rad)];\n' +
-              '}\n';
-          }
-        }
+        opengeoInstallCameraExpressions(cameraLayer, orbitLayer, mapLayer, compWidth, compHeight);
       }
     } catch(camErr) {
       hError('Camera setup failed: ' + camErr);
@@ -199,6 +128,91 @@ function opengeoSynchronizeControllerCamera(mapLayer, time, camera) {
   return { applied: true, preservedAnimation: false };
 }
 
+function opengeoEscapeDoubleQuoteString(value) {
+  var str = String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '').replace(/\n/g, ' ');
+  return str.replace(/[\u007f-\uffff]/g, function(c) {
+    return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
+function opengeoInstallCameraExpressions(cameraLayer, orbitLayer, mapLayer, compWidth, compHeight) {
+  if (!cameraLayer || !mapLayer) return;
+  var ctrlNameEscaped = opengeoEscapeDoubleQuoteString(mapLayer.name);
+  var defaultZoom = 1874;
+  try {
+    var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+    var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
+    if (camZoomProp) {
+      defaultZoom = camZoomProp.value;
+    }
+  } catch (zErr) {
+    /* camera zoom property lookup fallback */
+  }
+
+  if (orbitLayer && cameraLayer.parent !== orbitLayer) {
+    try { cameraLayer.parent = orbitLayer; } catch (parentErr) { /* parent assignment fallback */ }
+  }
+
+  var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
+  if (camPoi) {
+    if (orbitLayer) {
+      camPoi.expression = '[0, 0, 0];\n';
+    } else {
+      camPoi.expression =
+        'var ctrl = null;\n' +
+        'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
+        'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
+        '  var p = ctrl.transform.position;\n' +
+        '  [p[0], p[1], 0];\n' +
+        '} else {\n' +
+        '  [' + (compWidth / 2) + ', ' + (compHeight / 2) + ', 0];\n' +
+        '}\n';
+    }
+  }
+
+  var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
+  if (camPos) {
+    if (orbitLayer) {
+      camPos.expression =
+        'var ctrl = null;\n' +
+        'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
+        'var hasPitch = false, p = 0;\n' +
+        'if (ctrl) { try { p = ctrl.effect("Pitch")(1).value; hasPitch = true; } catch(eP) {} }\n' +
+        'if (!hasPitch) {\n' +
+        '  [0, 0, -' + defaultZoom + '];\n' +
+        '} else {\n' +
+        '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
+        '  var d = ' + defaultZoom + ';\n' +
+        '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
+        '    try { d = cameraOption.zoom; } catch(err2) { /* zoom option fallback */ }\n' +
+        '  }\n' +
+        '  [0, d * Math.sin(rad), -d * Math.cos(rad)];\n' +
+        '}\n';
+    } else {
+      camPos.expression =
+        'var ctrl = null;\n' +
+        'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* layer lookup fallback */ }\n' +
+        'var hasPitch = false, p = 0;\n' +
+        'if (ctrl) { try { p = ctrl.effect("Pitch")(1).value; hasPitch = true; } catch(eP) {} }\n' +
+        'if (!hasPitch) {\n' +
+        '  value;\n' +
+        '} else {\n' +
+        '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
+        '  var b = 0;\n' +
+        '  try { b = ctrl.effect("Bearing")(1).value; } catch(bErr) {}\n' +
+        '  var radB = b * 0.017453292519943295;\n' +
+        '  var d = ' + defaultZoom + ';\n' +
+        '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
+        '    try { d = cameraOption.zoom; } catch(err2) { /* zoom option fallback */ }\n' +
+        '  }\n' +
+        '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
+        '  try { poi = pointOfInterest; } catch(poiErr) { /* 1-node camera fallback */ }\n' +
+        '  [poi[0] - d * Math.sin(rad) * Math.sin(radB), poi[1] + d * Math.sin(rad) * Math.cos(radB), -d * Math.cos(rad)];\n' +
+        '}\n';
+    }
+  }
+}
+
 function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compHeight) {
   if (!containingComp || !containingComp.layers || !mapLayer) return null;
   try {
@@ -210,7 +224,7 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
     }
     orbitLayer.threeDLayer = true;
     orbitLayer.enabled = false;
-    var ctrlNameEscaped = String(mapLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    var ctrlNameEscaped = opengeoEscapeDoubleQuoteString(mapLayer.name);
     var orbitPos = opengeoTransformProp(orbitLayer, 'ADBE Position', 'Position');
     if (orbitPos) {
       orbitPos.expression =
@@ -228,9 +242,9 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
       zRot.expression =
         'var ctrl = null;\n' +
         'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) {}\n' +
-        'if (ctrl && ctrl.effect && ctrl.effect("Bearing")) {\n' +
-        '  ctrl.effect("Bearing")(1).value;\n' +
-        '} else { 0; }\n';
+        'var b = 0;\n' +
+        'if (ctrl) { try { b = ctrl.effect("Bearing")(1).value; } catch(eB) {} }\n' +
+        'b;\n';
     }
     return orbitLayer;
   } catch (orbitErr) {
@@ -305,5 +319,6 @@ $._opengeo.rig = {
   ensureMapController: opengeoEnsureMapController,
   synchronizeControllerCamera: opengeoSynchronizeControllerCamera,
   escapeExpressionString: opengeoEscapeExpressionString,
+  installCameraExpressions: opengeoInstallCameraExpressions,
   installMapPivotExpressions: opengeoInstallMapPivotExpressions
 };

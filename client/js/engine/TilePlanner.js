@@ -77,6 +77,7 @@ class TilePlanner {
           if (prevTr && startTime < prevTr.endTime) {
             const mid = Number(((prevTr.boundaryTime + boundaryTime) / 2).toFixed(4));
             prevTr.endTime = Math.min(prevTr.endTime, mid);
+            prevTr.duration = Number(Math.max(0, prevTr.endTime - prevTr.startTime).toFixed(4));
             startTime = Math.max(startTime, mid);
           }
 
@@ -100,7 +101,7 @@ class TilePlanner {
     const samples = [];
     
     // Spatial Cache to prevent redundant calculations for identical/near-identical frames
-    let lastFrameState = { lat: null, lon: null, zoom: null, pitch: null, bearing: null, extraZooms: [], tiles: [] };
+    let lastFrameState = { lat: null, lon: null, zoom: null, rawZoom: null, pitch: null, bearing: null, extraZooms: [], tiles: [] };
 
     for (let frameIndex = 0; frameIndex < resolvedFrames.length; frameIndex++) {
       const frame = resolvedFrames[frameIndex];
@@ -121,6 +122,7 @@ class TilePlanner {
 
       // Check Spatial Cache (if camera hasn't moved significantly, reuse tiles)
       const zoomDiff = Math.abs(frameDownloadZoom - lastFrameState.zoom);
+      const rawZoomDiff = lastFrameState.rawZoom !== null ? Math.abs(frame.zoom - lastFrameState.rawZoom) : Infinity;
       const pitchDiff = Math.abs((Number(frame.pitch) || 0) - (Number(lastFrameState.pitch) || 0));
       const rawBearDiff = Math.abs((((Number(frame.bearing) || 0) % 360 + 360) % 360) - (((Number(lastFrameState.bearing) || 0) % 360 + 360) % 360));
       const bearingDiff = Math.min(rawBearDiff, 360 - rawBearDiff);
@@ -134,8 +136,9 @@ class TilePlanner {
       const hasCachedFrame = lastFrameState.lat !== null && lastFrameState.lon !== null && lastFrameState.zoom !== null;
       
       // A geographic epsilon changes meaning with latitude and zoom. Reuse is
-      // safe only when the projected camera movement is below one source pixel and transitions match.
-      if (hasCachedFrame && movementPixels < 1 && zoomDiff === 0 && pitchDiff < 0.5 && bearingDiff < 1 && !extraZoomChanged) {
+      // safe only when the projected camera movement is below one source pixel,
+      // continuous camera zoom has not shifted meaningfully, and transitions match.
+      if (hasCachedFrame && movementPixels < 1 && zoomDiff === 0 && rawZoomDiff < 0.02 && pitchDiff < 0.5 && bearingDiff < 1 && !extraZoomChanged) {
         samples.push({
           sampleId: frame.sampleId !== undefined ? frame.sampleId : `frame-${frameIndex}`,
           camera: frame,
@@ -204,6 +207,7 @@ class TilePlanner {
           lat: frame.lat,
           lon: frame.lon,
           zoom: frameDownloadZoom,
+          rawZoom: frame.zoom,
           pitch: frame.pitch || 0,
           bearing: frame.bearing || 0,
           extraZooms: extraZooms.slice(),

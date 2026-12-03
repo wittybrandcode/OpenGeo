@@ -300,16 +300,38 @@ class GeoJSONLayer {
     if (!this.viewport || typeof this.viewport.screenToLatLng !== 'function' || !this.viewport.width || !this.viewport.height) {
       return null;
     }
+    const w = this.viewport.width;
+    const h = this.viewport.height;
     const worldSize = (this.viewport.tileSize || 256) * Math.pow(2, this.viewport.zoom || 2);
-    const nw = this.viewport.screenToLatLng(0, 0);
-    const se = this.viewport.screenToLatLng(this.viewport.width, this.viewport.height);
-    if (!nw || !se) return null;
+    const is3D = (Math.abs(this.viewport.pitch || 0) > 0.1) || (Math.abs(this.viewport.bearing || 0) > 0.1);
+    const padX = is3D ? w * 0.6 : 0;
+    const padY = is3D ? h * 0.9 : 0;
+    const samplePoints = [
+      [-padX, -padY], [w / 2, -padY], [w + padX, -padY],
+      [-padX, h / 2], [w + padX, h / 2],
+      [-padX, h + padY], [w / 2, h + padY], [w + padX, h + padY],
+      [0, 0], [w, 0], [0, h], [w, h]
+    ];
+    let minLat = Infinity, maxLat = -Infinity;
+    let minLng = Infinity, maxLng = -Infinity;
+    let validCount = 0;
+    for (let i = 0; i < samplePoints.length; i++) {
+      const pt = this.viewport.screenToLatLng(samplePoints[i][0], samplePoints[i][1]);
+      if (!pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) continue;
+      validCount++;
+      if (pt.lat < minLat) minLat = pt.lat;
+      if (pt.lat > maxLat) maxLat = pt.lat;
+      if (pt.lng < minLng) minLng = pt.lng;
+      if (pt.lng > maxLng) maxLng = pt.lng;
+    }
+    if (validCount < 2) return null;
+    const wraps = (w >= worldSize * 0.85) || ((maxLng - minLng) > 180) || is3D && (maxLng - minLng) > 160;
     return {
-      minLat: Math.min(nw.lat, se.lat) - 2,
-      maxLat: Math.max(nw.lat, se.lat) + 2,
-      minLng: nw.lng - 2,
-      maxLng: se.lng + 2,
-      wrapsAntimeridian: (this.viewport.width >= worldSize * 0.85) || (nw.lng > se.lng)
+      minLat: minLat - 2,
+      maxLat: maxLat + 2,
+      minLng: minLng - 2,
+      maxLng: maxLng + 2,
+      wrapsAntimeridian: wraps
     };
   }
 
@@ -452,17 +474,24 @@ class GeoJSONLayer {
   }
 
   _hitTestCompiledLine(arr, px, py, maxDistPx, projector) {
+    if (!arr || arr.length < 4) return false;
     const maxSq = maxDistPx * maxDistPx;
-    let prev = null;
-    for (let i = 0; i < arr.length; i += 2) {
-      const cur = projector.toScreen(arr[i], arr[i + 1]);
-      if (prev) {
-        const dx = cur.x - prev.x, dy = cur.y - prev.y;
-        const lenSq = dx * dx + dy * dy;
-        const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - prev.x) * dx + (py - prev.y) * dy) / lenSq)) : 0;
-        const cx = prev.x + t * dx, cy = prev.y + t * dy;
-        if ((px - cx) * (px - cx) + (py - cy) * (py - cy) <= maxSq) return true;
-      }
+    let prev = projector.toScreenUnwrapped
+      ? projector.toScreenUnwrapped(arr[0], arr[1], null, 0)
+      : projector.toScreen(arr[0], arr[1]);
+    let prevRawX = arr[0];
+    let prevDx = prev.dx || 0;
+    for (let i = 2; i < arr.length; i += 2) {
+      const cur = projector.toScreenUnwrapped
+        ? projector.toScreenUnwrapped(arr[i], arr[i + 1], prevRawX, prevDx)
+        : projector.toScreen(arr[i], arr[i + 1]);
+      prevRawX = arr[i];
+      if (cur.dx !== undefined) prevDx = cur.dx;
+      const dx = cur.x - prev.x, dy = cur.y - prev.y;
+      const lenSq = dx * dx + dy * dy;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - prev.x) * dx + (py - prev.y) * dy) / lenSq)) : 0;
+      const cx = prev.x + t * dx, cy = prev.y + t * dy;
+      if ((px - cx) * (px - cx) + (py - cy) * (py - cy) <= maxSq) return true;
       prev = cur;
     }
     return false;
@@ -473,11 +502,26 @@ class GeoJSONLayer {
     for (let r = 0; r < rings.length; r++) {
       const arr = rings[r].full;
       if (!arr || arr.length < 6) continue;
+      const pts = [];
+      const p0 = projector.toScreenUnwrapped
+        ? projector.toScreenUnwrapped(arr[0], arr[1], null, 0)
+        : projector.toScreen(arr[0], arr[1]);
+      pts.push(p0);
+      let prevRawX = arr[0];
+      let prevDx = p0.dx || 0;
+      for (let i = 2; i < arr.length; i += 2) {
+        const cur = projector.toScreenUnwrapped
+          ? projector.toScreenUnwrapped(arr[i], arr[i + 1], prevRawX, prevDx)
+          : projector.toScreen(arr[i], arr[i + 1]);
+        prevRawX = arr[i];
+        if (cur.dx !== undefined) prevDx = cur.dx;
+        pts.push(cur);
+      }
       let ringInside = false;
-      const n = arr.length;
-      for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
-        const pi = projector.toScreen(arr[i], arr[i + 1]);
-        const pj = projector.toScreen(arr[j], arr[j + 1]);
+      const count = pts.length;
+      for (let i = 0, j = count - 1; i < count; j = i++) {
+        const pi = pts[i];
+        const pj = pts[j];
         const intersect = ((pi.y > y) !== (pj.y > y)) && (x < ((pj.x - pi.x) * (y - pi.y)) / ((pj.y - pi.y) || 1e-12) + pi.x);
         if (intersect) ringInside = !ringInside;
       }
@@ -570,11 +614,11 @@ class GeoJSONLayer {
       ctx.strokeStyle = isHighlighted ? '#f59e0b' : (isExcluded ? '#6b7280' : '#ffffff');
       ctx.lineWidth = isHighlighted ? 2.5 : 1.5;
       const r = isHighlighted ? 6.5 : 4.5;
-      const w = this.viewport.width, h = this.viewport.height;
+      const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: this.viewport.width, maxY: this.viewport.height };
       ctx.beginPath();
       for (let i = 0; i < arr.length; i += 2) {
         const px = projector.toScreen(arr[i], arr[i + 1]);
-        if (px.x < -12 || px.x > w + 12 || px.y < -12 || px.y > h + 12) continue;
+        if (px.x < vr.minX - 12 || px.x > vr.maxX + 12 || px.y < vr.minY - 12 || px.y > vr.maxY + 12) continue;
         ctx.moveTo(px.x + r, px.y);
         ctx.arc(px.x, px.y, r, 0, Math.PI * 2);
       }
@@ -708,7 +752,8 @@ class GeoJSONLayer {
 
   _drawGeoJSONPoint(ctx, coords, state, isHighlighted) {
     const px = this.viewport.latLngToScreen(coords[1], coords[0]);
-    if (px.x < -12 || px.x > this.viewport.width + 12 || px.y < -12 || px.y > this.viewport.height + 12) return;
+    const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: this.viewport.width, maxY: this.viewport.height };
+    if (px.x < vr.minX - 12 || px.x > vr.maxX + 12 || px.y < vr.minY - 12 || px.y > vr.maxY + 12) return;
     const isExcluded = state && state.selected === false;
     ctx.save();
     ctx.beginPath();

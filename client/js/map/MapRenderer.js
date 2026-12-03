@@ -27,14 +27,19 @@ class MapRenderer {
     try {
       this.ctx = canvas.getContext('2d');
     } catch (e) {
+      this.ctx = null;
       if (canvas) {
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#1a1a1a';
-        ctx.fillRect(0, 0, canvas.width || 300, canvas.height || 200);
-        ctx.fillStyle = '#e34850';
-        ctx.font = '11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('Render error: ' + e.message, (canvas.width || 300) / 2, (canvas.height || 200) / 2);
+        try {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(0, 0, canvas.width || 300, canvas.height || 200);
+            ctx.fillStyle = '#e34850';
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Render error: ' + e.message, (canvas.width || 300) / 2, (canvas.height || 200) / 2);
+          }
+        } catch (_fallbackErr) {}
       }
     }
   }
@@ -54,6 +59,14 @@ class MapRenderer {
     this.canvasH = canvasH;
     this.offsetX = Math.round((canvasW - width) / 2);
     this.offsetY = Math.round((canvasH - height) / 2);
+    this.viewRect = {
+      minX: -this.offsetX,
+      minY: -this.offsetY,
+      maxX: width + this.offsetX,
+      maxY: height + this.offsetY,
+      width: canvasW,
+      height: canvasH
+    };
 
     if (this.canvas && this.ctx) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -137,15 +150,17 @@ class MapRenderer {
         }
       }
 
-      // Draw overlays (GeoJSON, Markers)
+      // Draw overlays (GeoJSON, Markers) with 3D overscan viewRect metadata
+      this.ctx._opengeoViewRect = this.viewRect || { minX: 0, minY: 0, maxX: this.width, maxY: this.height, width: this.width, height: this.height };
       for (const overlay of overlays) {
         overlay.render(this.ctx);
       }
 
       if (needsFadeTick && !this._fadeRafPending && typeof requestAnimationFrame === 'function' && typeof globalEventBus !== 'undefined') {
         this._fadeRafPending = true;
-        requestAnimationFrame(() => {
+        this._fadeRafId = requestAnimationFrame(() => {
           this._fadeRafPending = false;
+          this._fadeRafId = null;
           globalEventBus.emit('overlay:changed');
         });
       }
@@ -163,10 +178,21 @@ class MapRenderer {
       this.ctx.setTransform(1, 0, 0, 1, 0, 0);
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.ctx.restore();
+      this.ctx._opengeoViewRect = this.viewRect || { minX: 0, minY: 0, maxX: this.width, maxY: this.height, width: this.width, height: this.height };
       for (const overlay of overlays) overlay.render(this.ctx);
     } catch (e) {
       this._renderError(e);
     }
+  }
+
+  dispose() {
+    if (this._fadeRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._fadeRafId);
+    }
+    this._fadeRafId = null;
+    this._fadeRafPending = false;
+    this.ctx = null;
+    this.canvas = null;
   }
 
   _drawShimmer(ctx, x, y, w, h) {
@@ -203,7 +229,7 @@ class MapRenderer {
     ctx.fillText('OpenGeo', w / 2, h / 2 - 6);
     ctx.fillStyle = '#444';
     ctx.font = '10px sans-serif';
-    ctx.fillText('اسحب الخريطة لبدء التحميل', w / 2, h / 2 + 14);
+    ctx.fillText('Drag the map to start loading', w / 2, h / 2 + 14);
   }
 
   _renderError(e) {

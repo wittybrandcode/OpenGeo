@@ -41,14 +41,22 @@ class StateHydrator {
     const bearing = ((rawBearing % 360) + 360) % 360;
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(compZoom)) return this._failure('HYDRATION_CAMERA_INVALID', 'Persisted camera values are invalid.');
 
-    const providerCandidate = typeof metadata.source === 'string' && metadata.source ? metadata.source : before.providerId;
+    const isSameComp = !compId || !before.composition || !before.composition.compId ||
+      String(compId) === String(before.composition.compId);
+    const defaultProvider = (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.defaults && OpenGeoConfig.defaults.tileSource)
+      ? OpenGeoConfig.defaults.tileSource
+      : 'esri';
+    const fallbackProvider = isSameComp ? before.providerId : defaultProvider;
+    const providerCandidate = typeof metadata.source === 'string' && metadata.source ? metadata.source : fallbackProvider;
     const providerId = this.providerManager && !this.providerManager.getProvider(providerCandidate)
-      ? before.providerId
+      ? fallbackProvider
       : providerCandidate;
-    const tileSize = metadata.tileSize === undefined ? before.camera.tileSize : metadata.tileSize;
+    const tileSize = metadata.tileSize === undefined
+      ? (isSameComp ? before.camera.tileSize : 256)
+      : metadata.tileSize;
     const documentId = typeof metadata.documentId === 'string' && metadata.documentId
       ? metadata.documentId
-      : before.documentId;
+      : (isSameComp ? before.documentId : `doc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
 
     return {
       ok: true,
@@ -58,12 +66,12 @@ class StateHydrator {
           compId: compId || (before.composition && before.composition.compId) || null,
           width: Number.isFinite(width) && width > 0 ? width : before.layout.compWidth,
           height: Number.isFinite(height) && height > 0 ? height : before.layout.compHeight,
-          displayName: String(metadata.displayName || (before.composition && before.composition.displayName) || 'OpenGeo Map').slice(0, 80)
+          displayName: String(metadata.displayName || (isSameComp && before.composition && before.composition.displayName) || 'OpenGeo Map').slice(0, 80)
         },
         providerId,
         tileSize,
         camera: { lat, lng, compZoom, pitch, bearing },
-        isFinalized: typeof metadata.isFinalized === 'boolean' ? metadata.isFinalized : before.isFinalized,
+        isFinalized: typeof metadata.isFinalized === 'boolean' ? metadata.isFinalized : (isSameComp ? before.isFinalized : false),
         features: Array.isArray(metadata.features) ? metadata.features : []
       }
     };

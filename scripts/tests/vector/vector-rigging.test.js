@@ -56,9 +56,9 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 // 1. Verify text layer is strictly parented to controller with 100% scale
 {
   const parentingMatch = /textLayer\.parent\s*=\s*controller;/.test(vectorHostCode);
-  const textScaleMatch = /(?:textLayer\.property\(["']Scale["']\)|opengeoTransformProp\(textLayer,\s*['"]ADBE Scale['"],\s*['"]Scale['"]\))\.setValue\(\[100,\s*100\]\);/.test(vectorHostCode);
+  const textScaleMatch = /(?:textLayer\.property\(["']Scale["']\)|opengeoTransformProp\(textLayer,\s*['"]ADBE Scale['"],\s*['"]Scale['"]\))\.setValue\(\[100,\s*100(?:,\s*100)?\]\);/.test(vectorHostCode);
   assert(parentingMatch, 'textLayer is directly assigned parent = controller');
-  assert(textScaleMatch, 'textLayer scale is strictly set to [100, 100] without synthetic multipliers');
+  assert(textScaleMatch, 'textLayer scale is strictly set to [100, 100, 100] without synthetic multipliers');
 }
 
 // 2. Verify zero cross-composition circular dependency in vector controller
@@ -155,9 +155,9 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 // 9. Resilient map layer resolution with opengeo comment fallback
 {
   const hasResilientFallback = /thisComp\.numLayers/.test(vectorHostCode) &&
-                               /opengeo:controller/.test(vectorHostCode) &&
-                               /role=controller/.test(vectorHostCode);
-  assert(hasResilientFallback, 'Vector expressions contain resilient fallback to find map controller by comment if layer name is altered');
+                               /l\.effect\("Latitude"\)/.test(vectorHostCode) &&
+                               !/\bl\.comment\b/.test(vectorHostCode);
+  assert(hasResilientFallback, 'Vector expressions contain resilient effect-signature fallback without invalid Layer.comment');
 }
 
 // 10. Atomic keyframe seeding at t=0 to preserve finalized camera state
@@ -171,9 +171,9 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 // 11. SyncManager exportToAE protection for finalized compositions
 {
   const syncManagerCode = fs.readFileSync(path.join(projectRoot, 'client/js/core/SyncManager.js'), 'utf8');
-  const hasProtectedReplaceFinal = /replaceFinal:\s*!snapshot\.isFinalized/.test(syncManagerCode);
+  const hasProtectedReplaceFinal = /replaceFinal:\s*false/.test(syncManagerCode);
   const passesDisplayName = /displayName:\s*snapshot\.composition/.test(syncManagerCode);
-  assert(hasProtectedReplaceFinal, 'SyncManager.exportToAE sets replaceFinal: !snapshot.isFinalized to protect finalized high-res tiles');
+  assert(hasProtectedReplaceFinal, 'SyncManager.exportToAE sets replaceFinal: false to protect finalized high-res tiles');
   assert(passesDisplayName, 'SyncManager.exportToAE passes snapshot composition displayName to prevent layer renaming');
 }
 

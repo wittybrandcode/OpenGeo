@@ -30,7 +30,8 @@ const suites = [
   { name: 'Vector Ultra OSM Quality & Integration Suite', script: 'scripts/tests/vector/vector-ultra-osm.test.js' },
   { name: 'Live Country Highlight & Vector Preview Suite', script: 'scripts/tests/vector/live-country-highlight.test.js' },
   { name: 'Continents Outlines & Effect Controls Suite', script: 'scripts/tests/vector/continents-and-transforms.test.js' },
-  { name: 'GeoJSON Elevation & Bloc Merge Suite', script: 'scripts/tests/vector/geojson-elevation.test.js' }
+  { name: 'GeoJSON Elevation & Bloc Merge Suite', script: 'scripts/tests/vector/geojson-elevation.test.js' },
+  { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' }
 ];
 
 console.log('================================================================');
@@ -59,7 +60,6 @@ for (const suite of suites) {
     console.error(result.stderr || '');
     allPassed = false;
     summary.push({ name: suite.name, status: 'FAILED', duration });
-    break;
   }
 }
 

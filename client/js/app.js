@@ -155,11 +155,9 @@ class App {
     if (this.locationHudController) this.locationHudController.bind();
     this._updateUIInfo();
     // Live Sync is a core interaction, not an optional mode. Starting it here
-    // also restores synchronization for an already-open OpenGeo composition.
+    // restores synchronization for an already-open OpenGeo composition without
+    // issuing a duplicate camera.getActive bridge call on boot.
     this.syncEngine.start();
-    if (this.compositionController && typeof this.compositionController.resolveActiveMapTarget === 'function') {
-      this.compositionController.resolveActiveMapTarget().catch(() => {});
-    }
     
     if (typeof lucide !== 'undefined') {
       lucide.createIcons();
@@ -167,16 +165,28 @@ class App {
     
     // --- Splash Screen Logic ---
     const splash = document.getElementById('splash-screen');
-    const splashLogo = document.getElementById('splash-logo');
     if (splash) {
       const hideSplash = () => {
+        if (this._splashAutoHideTimer) {
+          clearTimeout(this._splashAutoHideTimer);
+          this._splashAutoHideTimer = null;
+        }
         if (!splash.classList.contains('splash-hidden')) {
           splash.classList.add('splash-hidden');
+          splash.setAttribute('aria-hidden', 'true');
         }
       };
-      if (splashLogo) {
-        this._listen(splashLogo, 'click', hideSplash);
-      }
+      this._listen(splash, 'click', hideSplash);
+      this._listen(document, 'keydown', (e) => {
+        if (!splash.classList.contains('splash-hidden') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
+          hideSplash();
+        }
+      });
+      this._splashAutoHideTimer = setTimeout(hideSplash, 900);
+    }
+
+    if (typeof window !== 'undefined') {
+      this._listen(window, 'beforeunload', () => this.dispose());
     }
     
     globalEventBus.emit('ui:status', { message: 'Real Earth satellite map ready', isError: false });
@@ -212,12 +222,17 @@ class App {
   }
 
   dispose() {
+    if (this._splashAutoHideTimer) {
+      clearTimeout(this._splashAutoHideTimer);
+      this._splashAutoHideTimer = null;
+    }
     if (this._resizeObserver) this._resizeObserver.disconnect();
     if (this.inputHandler) this.inputHandler.dispose();
     if (this.searchPanel) this.searchPanel.dispose();
     if (this.settingsPanel) this.settingsPanel.dispose();
     if (this.toast) this.toast.dispose();
     if (this.tileManager) this.tileManager.dispose();
+    if (this.renderer && typeof this.renderer.dispose === 'function') this.renderer.dispose();
     if (this.syncEngine) this.syncEngine.dispose();
     if (this.syncManager) this.syncManager.dispose();
     if (this.finalizeController) this.finalizeController.dispose();
@@ -236,18 +251,19 @@ class App {
     if (this.geoJSONImportModal && typeof this.geoJSONImportModal.dispose === 'function') this.geoJSONImportModal.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
-    if (typeof globalTooltipManager !== 'undefined' && typeof globalTooltipManager.dispose === 'function') globalTooltipManager.dispose();
+    if (this.tooltipManager && typeof this.tooltipManager.dispose === 'function') this.tooltipManager.dispose();
+    else if (typeof globalTooltipManager !== 'undefined' && typeof globalTooltipManager.dispose === 'function') globalTooltipManager.dispose();
     if (this.coordinator) this.coordinator.dispose();
-    if (this.operationLogger) this.operationLogger.dispose();
     if (this.lifecycle) this.lifecycle.dispose();
+    if (this.operationLogger) this.operationLogger.dispose();
   }
 
   _listen(target, eventName, callback, options) {
     return this.lifecycle.listen(target, eventName, callback, options);
   }
 
-  async _loadCompositionState(compId) {
-    return this.compositionController.load(compId);
+  async _loadCompositionState(compId, options = {}) {
+    return this.compositionController.load(compId, options);
   }
 
   _refreshCompositionFrame() {

@@ -12,11 +12,16 @@ class DialogManager {
     this._resolve = null;
     this._mode = 'confirm';
     this._previousFocus = null;
+    this._focusTimer = null;
     this._onConfirm = () => this._finish(this._mode === 'prompt' ? this.inputElement.value : true);
     this._onCancel = () => this._finish(this._mode === 'prompt' ? null : (this._mode === 'alert' ? true : false));
     this._onKeyDown = event => {
       if (!this.overlay || !this.overlay.classList.contains('visible')) return;
-      if (event.key === 'Escape') { event.preventDefault(); this._onCancel(); }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+        this._onCancel();
+      }
       else if (event.key === 'Tab') {
         const controls = [this.closeButton, this.inputElement, this.cancelButton, this.confirmButton]
           .filter(control => control && control.style.display !== 'none' && !control.disabled);
@@ -27,8 +32,14 @@ class DialogManager {
           : (currentIndex < 0 || currentIndex === controls.length - 1 ? 0 : currentIndex + 1);
         event.preventDefault(); controls[nextIndex].focus();
       }
-      else if (event.key === 'Enter' && (this._mode === 'confirm' || this._mode === 'alert' || document.activeElement === this.inputElement)) {
-        event.preventDefault(); this._onConfirm();
+      else if (event.key === 'Enter') {
+        if (document.activeElement === this.cancelButton || document.activeElement === this.closeButton) {
+          event.preventDefault();
+          this._onCancel();
+        } else if (this._mode === 'confirm' || this._mode === 'alert' || document.activeElement === this.inputElement || document.activeElement === this.confirmButton) {
+          event.preventDefault();
+          this._onConfirm();
+        }
       }
     };
     if (this.confirmButton) this.confirmButton.addEventListener('click', this._onConfirm);
@@ -42,7 +53,7 @@ class DialogManager {
   prompt(options = {}) { return this._open('prompt', options); }
 
   _open(mode, options = {}) {
-    if (this._resolve) this._finish(mode === 'prompt' ? null : (mode === 'alert' ? true : false));
+    if (this._resolve) this._finish(this._mode === 'prompt' ? null : (this._mode === 'alert' ? true : false));
     this._mode = mode;
     this._previousFocus = document.activeElement;
     const defaultTitle = mode === 'prompt' ? 'Enter a value' : (mode === 'alert' ? 'Notice' : 'Confirm action');
@@ -89,7 +100,9 @@ class DialogManager {
       this.overlay.classList.toggle('success', options.success === true);
       this.overlay.setAttribute('aria-hidden', 'false');
     }
-    setTimeout(() => {
+    if (this._focusTimer) clearTimeout(this._focusTimer);
+    this._focusTimer = setTimeout(() => {
+      this._focusTimer = null;
       if (mode === 'prompt' && this.inputElement && typeof this.inputElement.focus === 'function') {
         this.inputElement.focus();
       } else if (this.confirmButton && typeof this.confirmButton.focus === 'function') {
@@ -100,6 +113,10 @@ class DialogManager {
   }
 
   _finish(value) {
+    if (this._focusTimer) {
+      clearTimeout(this._focusTimer);
+      this._focusTimer = null;
+    }
     if (!this._resolve) return;
     const resolve = this._resolve;
     this._resolve = null;

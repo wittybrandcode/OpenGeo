@@ -51,9 +51,10 @@ class MarkerLayer {
         const m = this.markers[i];
         const px = this.viewport.latLngToScreen(m.lat, m.lng);
         
-        // Basic culling
-        if (px.x < -20 || px.x > this.viewport.width + 20 ||
-            px.y < -20 || px.y > this.viewport.height + 20) continue;
+        // Overscan-aware culling
+        const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: this.viewport.width, maxY: this.viewport.height };
+        if (px.x < vr.minX - 20 || px.x > vr.maxX + 20 ||
+            px.y < vr.minY - 20 || px.y > vr.maxY + 20) continue;
             
         ctx.beginPath();
         ctx.arc(px.x, px.y - 6, 5, 0, Math.PI * 2);

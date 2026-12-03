@@ -177,22 +177,27 @@ class ThumbnailProcessor {
     let hasBackup = false;
     try {
       await fs.promises.writeFile(temporary, output, { flag: 'wx' });
-      let targetExists = false;
       try {
-        await fs.promises.access(target);
-        targetExists = true;
-      } catch (_missingTargetError) {
-        targetExists = false;
-      }
-      if (targetExists) {
-        await fs.promises.copyFile(target, backup);
-        hasBackup = true;
-        await fs.promises.unlink(target);
-      }
-      await fs.promises.rename(temporary, target);
-      if (hasBackup) {
-        await fs.promises.unlink(backup);
-        hasBackup = false;
+        await fs.promises.rename(temporary, target);
+      } catch (renameErr) {
+        // Fallback for filesystems where rename over existing target fails (EEXIST/EPERM)
+        let targetExists = false;
+        try {
+          await fs.promises.access(target);
+          targetExists = true;
+        } catch (_missingTargetError) {
+          targetExists = false;
+        }
+        if (targetExists) {
+          await fs.promises.copyFile(target, backup);
+          hasBackup = true;
+          await fs.promises.unlink(target);
+        }
+        await fs.promises.rename(temporary, target);
+        if (hasBackup) {
+          await fs.promises.unlink(backup);
+          hasBackup = false;
+        }
       }
     } catch (error) {
       try {
@@ -445,7 +450,8 @@ class ThumbnailProcessor {
             let img = loadedImages.get(filePath);
             if (!img) {
               const buf = await fs.promises.readFile(filePath);
-              const dataUrl = 'data:image/png;base64,' + buf.toString('base64');
+              const mime = /\.jpe?g$/i.test(filePath) ? 'image/jpeg' : 'image/png';
+              const dataUrl = `data:${mime};base64,` + buf.toString('base64');
               img = await this._loadImage(dataUrl);
               loadedImages.set(filePath, img);
             }

@@ -87,24 +87,31 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         offsetCtrl.property(1).setValue(defOffset);
       }
 
-      // Generate the position expression referencing the map controller and Pin's own controls
-      opengeoTransformProp(pin, 'ADBE Position', 'Position').expression =
+      var resolveCtrlPreamble =
         'var ctrl = null;\n' +
-        'try { ctrl = thisComp.layer("' + mapLayerName + '"); } catch(e) { /* layer lookup fallback */ }\n' +
-        'if (!ctrl || !ctrl.effect || !ctrl.effect("Latitude")) {\n' +
+        'try {\n' +
+        '  var cand = thisComp.layer("' + mapLayerName + '");\n' +
+        '  if (cand && cand.effect("Latitude") && cand.effect("Longitude") && cand.effect("Zoom")) { ctrl = cand; }\n' +
+        '} catch(e) { /* layer lookup fallback */ }\n' +
+        'if (!ctrl) {\n' +
         '  for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
         '    try {\n' +
         '      var l = thisComp.layer(i);\n' +
-        '      if (l.effect && l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { ctrl = l; break; }\n' +
-        '      if (l.comment && l.comment.indexOf("opengeo:") === 0 && (l.comment.indexOf("controller") !== -1 || l.comment.indexOf("role=controller") !== -1)) { ctrl = l; break; }\n' +
+        '      if (l && l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { ctrl = l; break; }\n' +
         '    } catch(err) { /* layer scan fallback */ }\n' +
         '  }\n' +
-        '}\n' +
+        '}\n';
+
+      // Generate the position expression referencing the map controller and Pin's own controls
+      opengeoTransformProp(pin, 'ADBE Position', 'Position').expression =
+        resolveCtrlPreamble +
         'if (!ctrl) { value; } else {\n' +
-        '  var latEff = effect("Latitude");\n' +
-        '  var pinLat = (latEff && latEff.numProperties > 0) ? latEff(1).value : ' + lat + ';\n' +
-        '  var lonEff = effect("Longitude");\n' +
-        '  var pinLng = (lonEff && lonEff.numProperties > 0) ? lonEff(1).value : ' + lng + ';\n' +
+        '  var pinLat = ' + lat + ';\n' +
+        '  var pinLng = ' + lng + ';\n' +
+        '  try { pinLat = effect("Latitude")(1).value; } catch(eLat) {}\n' +
+        '  try { pinLng = effect("Longitude")(1).value; } catch(eLon) {}\n' +
+        '  pinLat = Math.max(-85.05112878, Math.min(85.05112878, pinLat));\n' +
+        '  pinLng = ((((pinLng + 180) % 360) + 360) % 360) - 180;\n' +
         '  var sinLat = Math.sin(pinLat * 0.017453292519943295);\n' +
         '  var worldX = ((pinLng + 180) / 360) * 262144;\n' +
         '  var worldY = ((1 - Math.log((1 + sinLat) / (1 - sinLat)) / (2 * Math.PI)) / 2) * 262144;\n' +
@@ -125,7 +132,8 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '    var camY = worldPos[1];\n' +
         '    var s = (Math.pow(2, zoom) * 256) / mapSize;\n' +
         '    var ctrlPos = ctrl.transform.position;\n' +
-        '    var alt = (effect("Altitude (Z)") && effect("Altitude (Z)").numProperties > 0) ? effect("Altitude (Z)")(1).value : 0;\n' +
+        '    var alt = 0;\n' +
+        '    try { alt = effect("Altitude (Z)")(1).value; } catch(eAlt) {}\n' +
         '    [ctrlPos[0] + (worldX - camX) * s, ctrlPos[1] + (worldY - camY) * s, -(alt !== 0 ? alt : 2)];\n' +
         '  } catch(pinErr) { value; }\n' +
         '}';
@@ -133,23 +141,30 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
       // Scale expression supporting Constant Screen Size vs World Scale with map zoom
       var baseZoom = 6;
       try {
-        if (mapLayer.effect && mapLayer.effect('Zoom')) {
-          baseZoom = Math.round(mapLayer.effect('Zoom')(1).value);
+        var mapFx = mapLayer.property('ADBE Effect Parade');
+        var mapZoomFx = mapFx ? mapFx.property('Zoom') : null;
+        if (mapZoomFx && mapZoomFx.property(1)) {
+          baseZoom = Math.round(Number(mapZoomFx.property(1).value));
+          if (!isFinite(baseZoom)) baseZoom = 6;
         }
       } catch (zErr) {
         /* zoom effect lookup fallback */
       }
 
       opengeoTransformProp(pin, 'ADBE Scale', 'Scale').expression =
-        'var baseScale = effect("Size") ? effect("Size")(1).value : 100;\n' +
-        'var maintain = effect("Maintain Screen Size") ? effect("Maintain Screen Size")(1).value : 1;\n' +
+        'var baseScale = 100;\n' +
+        'var maintain = 1;\n' +
+        'try { baseScale = effect("Size")(1).value; } catch(eSz) {}\n' +
+        'try { maintain = effect("Maintain Screen Size")(1).value; } catch(eM) {}\n' +
         'if (maintain == 1) {\n' +
-        '  var cam = thisComp.activeCamera;\n' +
+        '  var cam = null;\n' +
+        '  try { cam = thisComp.activeCamera; } catch(eCam) {}\n' +
         '  if (cam && cam.hasVideo) {\n' +
         '    var camPos = cam.toWorld([0,0,0]);\n' +
         '    var myPos = toWorld(anchorPoint);\n' +
         '    var dist = length(myPos, camPos);\n' +
-        '    var refDist = (cam.cameraOption && cam.cameraOption.zoom) ? cam.cameraOption.zoom : 1874;\n' +
+        '    var refDist = 1874;\n' +
+        '    try { if (cam.cameraOption && cam.cameraOption.zoom) refDist = cam.cameraOption.zoom; } catch(eOpt) {}\n' +
         '    var mult = dist / Math.max(1, refDist);\n' +
         '    var sc = baseScale * mult;\n' +
         '    [sc, sc, sc];\n' +
@@ -157,32 +172,26 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '    [baseScale, baseScale, baseScale];\n' +
         '  }\n' +
         '} else {\n' +
-        '  var ctrl = null;\n' +
-        '  try { ctrl = thisComp.layer("' + mapLayerName + '"); } catch(e) { /* layer lookup fallback */ }\n' +
-        '  if (!ctrl || !ctrl.effect || !ctrl.effect("Zoom")) {\n' +
-        '    for (var i = 1; i <= thisComp.numLayers; i++) {\n' +
-        '      try {\n' +
-        '        var l = thisComp.layer(i);\n' +
-        '        if (l.effect && l.effect("Latitude") && l.effect("Longitude") && l.effect("Zoom")) { ctrl = l; break; }\n' +
-        '        if (l.comment && l.comment.indexOf("opengeo:") === 0 && (l.comment.indexOf("controller") !== -1 || l.comment.indexOf("role=controller") !== -1)) { ctrl = l; break; }\n' +
-        '      } catch(err) { /* layer scan fallback */ }\n' +
-        '    }\n' +
-        '  }\n' +
-        '  if (!ctrl || !ctrl.effect || !ctrl.effect("Zoom")) {\n' +
+        resolveCtrlPreamble +
+        '  if (!ctrl) {\n' +
         '    [baseScale, baseScale, baseScale];\n' +
         '  } else {\n' +
-        '    var curZ = ctrl.effect("Zoom")(1).value;\n' +
-        '    var zFactor = Math.pow(2, curZ - ' + baseZoom + ');\n' +
-        '    var sc = baseScale * zFactor;\n' +
-        '    [sc, sc, sc];\n' +
+        '    try {\n' +
+        '      var curZ = ctrl.effect("Zoom")(1).value;\n' +
+        '      var zFactor = Math.pow(2, curZ - ' + baseZoom + ');\n' +
+        '      var sc = baseScale * zFactor;\n' +
+        '      [sc, sc, sc];\n' +
+        '    } catch(eScaleZ) { [baseScale, baseScale, baseScale]; }\n' +
         '  }\n' +
         '}';
 
       // Orientation expression for 3D Camera Billboarding
       opengeoTransformProp(pin, 'ADBE Orientation', 'Orientation').expression =
-        'var autoOrient = effect("Auto-Orient to Camera") ? effect("Auto-Orient to Camera")(1).value : 0;\n' +
+        'var autoOrient = 0;\n' +
+        'try { autoOrient = effect("Auto-Orient to Camera")(1).value; } catch(eAo) {}\n' +
         'if (autoOrient == 1) {\n' +
-        '  var cam = thisComp.activeCamera;\n' +
+        '  var cam = null;\n' +
+        '  try { cam = thisComp.activeCamera; } catch(eCam) {}\n' +
         '  if (cam && cam.hasVideo) {\n' +
         '    lookAt(toWorld(anchorPoint), cam.toWorld([0,0,0]));\n' +
         '  } else { value; }\n' +

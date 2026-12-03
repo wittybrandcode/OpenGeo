@@ -356,20 +356,18 @@
       const dmsRegex = /([0-9.]+)[°\s]+([0-9.]+)?['\s]*(?:([0-9.]+)["\s]*)?([NSEWnsew])\s*[,/ ]\s*([0-9.]+)[°\s]+([0-9.]+)?['\s]*(?:([0-9.]+)["\s]*)?([NSEWnsew])/i;
       const match = str.match(dmsRegex);
       if (match) {
-        let latDeg = parseFloat(match[1]);
-        let latMin = match[2] ? parseFloat(match[2]) : 0;
-        let latSec = match[3] ? parseFloat(match[3]) : 0;
-        let latDir = match[4].toUpperCase();
+        const d1 = parseFloat(match[1]), m1 = match[2] ? parseFloat(match[2]) : 0, s1 = match[3] ? parseFloat(match[3]) : 0, dir1 = match[4].toUpperCase();
+        const d2 = parseFloat(match[5]), m2 = match[6] ? parseFloat(match[6]) : 0, s2 = match[7] ? parseFloat(match[7]) : 0, dir2 = match[8].toUpperCase();
+        if (m1 >= 60 || s1 >= 60 || m2 >= 60 || s2 >= 60) return null;
+        const isFirstLat = (dir1 === 'N' || dir1 === 'S') && (dir2 === 'E' || dir2 === 'W');
+        const isSecondLat = (dir2 === 'N' || dir2 === 'S') && (dir1 === 'E' || dir1 === 'W');
+        if (!isFirstLat && !isSecondLat) return null;
 
-        let lngDeg = parseFloat(match[5]);
-        let lngMin = match[6] ? parseFloat(match[6]) : 0;
-        let lngSec = match[7] ? parseFloat(match[7]) : 0;
-        let lngDir = match[8].toUpperCase();
-
-        let lat = latDeg + latMin / 60 + latSec / 3600;
+        let lat = isFirstLat ? (d1 + m1 / 60 + s1 / 3600) : (d2 + m2 / 60 + s2 / 3600);
+        let lng = isFirstLat ? (d2 + m2 / 60 + s2 / 3600) : (d1 + m1 / 60 + s1 / 3600);
+        const latDir = isFirstLat ? dir1 : dir2;
+        const lngDir = isFirstLat ? dir2 : dir1;
         if (latDir === 'S') lat = -lat;
-
-        let lng = lngDeg + lngMin / 60 + lngSec / 3600;
         if (lngDir === 'W') lng = -lng;
 
         if (this._isValidCoords(lat, lng)) {
@@ -394,10 +392,17 @@
       const ddmRegex = /([0-9.]+)[°\s]+([0-9.]+)'\s*([NSEWnsew])\s*[,/ ]\s*([0-9.]+)[°\s]+([0-9.]+)'\s*([NSEWnsew])/i;
       const match = str.match(ddmRegex);
       if (match) {
-        let lat = parseFloat(match[1]) + parseFloat(match[2]) / 60;
-        if (match[3].toUpperCase() === 'S') lat = -lat;
-        let lng = parseFloat(match[4]) + parseFloat(match[5]) / 60;
-        if (match[6].toUpperCase() === 'W') lng = -lng;
+        const d1 = parseFloat(match[1]), m1 = parseFloat(match[2]), dir1 = match[3].toUpperCase();
+        const d2 = parseFloat(match[4]), m2 = parseFloat(match[5]), dir2 = match[6].toUpperCase();
+        if (m1 >= 60 || m2 >= 60) return null;
+        const isFirstLat = (dir1 === 'N' || dir1 === 'S') && (dir2 === 'E' || dir2 === 'W');
+        const isSecondLat = (dir2 === 'N' || dir2 === 'S') && (dir1 === 'E' || dir1 === 'W');
+        if (!isFirstLat && !isSecondLat) return null;
+
+        let lat = isFirstLat ? (d1 + m1 / 60) : (d2 + m2 / 60);
+        let lng = isFirstLat ? (d2 + m2 / 60) : (d1 + m1 / 60);
+        if ((isFirstLat ? dir1 : dir2) === 'S') lat = -lat;
+        if ((isFirstLat ? dir2 : dir1) === 'W') lng = -lng;
 
         if (this._isValidCoords(lat, lng)) {
           return {
@@ -474,13 +479,17 @@
      */
     static async resolveShortlink(shortUrl) {
       if (!shortUrl) return null;
+      let normalizedUrl = String(shortUrl).trim();
+      if (/^(?:maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(normalizedUrl)) {
+        normalizedUrl = 'https://' + normalizedUrl;
+      }
       try {
         const netPolicy = typeof NetworkPolicy !== 'undefined'
           ? NetworkPolicy
           : (typeof window !== 'undefined' ? window.NetworkPolicy : (typeof global !== 'undefined' ? global.NetworkPolicy : null));
         const urlCheck = netPolicy && typeof netPolicy.validateHttpsUrl === 'function'
-          ? netPolicy.validateHttpsUrl(shortUrl)
-          : { ok: /^https:\/\/[^\s]+$/i.test(String(shortUrl).trim()), url: String(shortUrl).trim() };
+          ? netPolicy.validateHttpsUrl(normalizedUrl)
+          : { ok: /^https:\/\/[^\s]+$/i.test(normalizedUrl), url: normalizedUrl };
         if (!urlCheck.ok) return null;
 
         let parsedUrl = null;

@@ -1084,7 +1084,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const sync = fs.readFileSync(path.resolve(__dirname, '../client/js/core/SyncManager.js'), 'utf8');
   const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/compBuilder.jsx'), 'utf8');
-  if (!sync.includes('previewGeneration: currentGeneration') || !sync.includes('replaceFinal: !snapshot.isFinalized') ||
+  if (!sync.includes('previewGeneration: currentGeneration') || !sync.includes('replaceFinal: false') ||
       !host.includes('opengeoRemoveDocumentAssets(folders.previewTiles') || !host.includes('var replaceFinal = data.replaceFinal === true')) {
     throw new Error('Preview replacement lifecycle is incomplete');
   }

@@ -58,8 +58,9 @@ class FeatureOverlayLayer {
           }
         }
         if (!screenRings.length) continue;
-        // Fast viewport bounding-box culling when viewport dimensions are positive
-        if (vw > 0 && vh > 0 && (fMaxX < 0 || fMinX > vw || fMaxY < 0 || fMinY > vh)) {
+        // Fast viewport bounding-box culling honoring 3D overscan viewRect
+        const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: vw, maxY: vh };
+        if (vw > 0 && vh > 0 && (fMaxX < vr.minX || fMinX > vr.maxX || fMaxY < vr.minY || fMinY > vr.maxY)) {
           continue;
         }
 

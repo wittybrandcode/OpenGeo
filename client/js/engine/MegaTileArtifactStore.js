@@ -210,7 +210,8 @@ class MegaTileArtifactStore {
       const payload = fs.readFileSync(spec.outputPath);
       const png = this._inspectPng(payload);
       const exact = (left, right) => JSON.stringify((left || []).slice().sort()) === JSON.stringify((right || []).slice().sort());
-      if (manifest.schemaVersion !== 'megatile-manifest/1.0' ||
+      if (!png || png.width !== spec.width || png.height !== spec.height ||
+          manifest.schemaVersion !== 'megatile-manifest/1.0' ||
           manifest.artifactKind !== spec.artifactKind ||
           manifest.providerSignature !== spec.providerSignature ||
           manifest.tileMatrix !== spec.tileMatrix ||

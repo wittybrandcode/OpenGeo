@@ -12,8 +12,11 @@ class JobManager {
     try {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : new window.CSInterface();
       const extUri = cs.getSystemPath(window.SystemPath.USER_DATA);
-      let extPath = extUri.replace(/^file:\/{2,3}/, '');
-      extPath = decodeURIComponent(extPath);
+      let extPath = decodeURIComponent(String(extUri || ''));
+      if (/^file:\/\//i.test(extPath)) {
+        extPath = extPath.replace(/^file:\/\//i, '');
+        if (/^\/[a-zA-Z]:/.test(extPath)) extPath = extPath.slice(1);
+      }
       return this.path.join(extPath, 'OpenGeo', 'temp').replace(/\\/g, '/');
     } catch(e) {
       const os = require('os');
@@ -47,8 +50,9 @@ class JobManager {
    * @returns {string} jobId
    */
   startJob(jobType) {
-    const jobId = `${jobType}_${this.generateUUID()}`;
-    this.activeJobs.set(jobId, { type: jobType, tempFiles: [], startTime: Date.now() });
+    const safeType = String(jobType || 'job').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'job';
+    const jobId = `${safeType}_${this.generateUUID()}`;
+    this.activeJobs.set(jobId, { type: safeType, tempFiles: [], fileSeq: 0, startTime: Date.now() });
     return jobId;
   }
 
@@ -63,7 +67,10 @@ class JobManager {
     if (!job) throw new Error(`Job ${jobId} not found`);
     if (!/^\.[A-Za-z0-9]{1,10}$/.test(extension)) throw new Error('Temporary file extension is invalid');
 
-    const tempFilePath = this.path.join(this.tempDir, `${jobId}${extension}`).replace(/\\/g, '/');
+    const seq = (job.fileSeq || 0);
+    job.fileSeq = seq + 1;
+    const suffix = seq === 0 ? '' : `_${seq}`;
+    const tempFilePath = this.path.join(this.tempDir, `${jobId}${suffix}${extension}`).replace(/\\/g, '/');
     job.tempFiles.push(tempFilePath);
     return tempFilePath;
   }

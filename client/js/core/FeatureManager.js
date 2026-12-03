@@ -177,7 +177,10 @@ class FeatureManager {
     }
   }
 
-  async hydrate(items, preservedPayloads = null) {
+  async hydrate(items, preservedPayloadsOrOptions = null) {
+    const preservedPayloads = (preservedPayloadsOrOptions && preservedPayloadsOrOptions.preservedPayloads)
+      ? preservedPayloadsOrOptions.preservedPayloads
+      : preservedPayloadsOrOptions;
     const revision = ++this._hydrateRevision;
     const compId = this.app.activeCompId || null;
     this.registry.replaceAll(items || []);
@@ -195,6 +198,18 @@ class FeatureManager {
     for (let index = 0; index < current.length; index++) this.registry.attachPreview(current[index].id, previews[current[index].id], { silent: true });
     await this.reconcileHost({ compId, hydrateRevision: revision });
     if (revision !== this._hydrateRevision || this.app.activeCompId !== compId) return false;
+    // Resolve preview payloads for any newly discovered host features not already hydrated
+    const postReconcile = this.registry.list();
+    for (let index = 0; index < postReconcile.length; index++) {
+      const item = postReconcile[index];
+      if (!item.previewPayload) {
+        const discoveredPayload = await this._resolveItemPreviewPayload(item);
+        if (revision !== this._hydrateRevision || this.app.activeCompId !== compId) return false;
+        if (discoveredPayload) {
+          this.registry.attachPreview(item.id, discoveredPayload, { silent: true });
+        }
+      }
+    }
     // Publish one settled hydration snapshot after preview loading and host
     // reconciliation so the panel never renders an intermediate stale state.
     this.registry.replaceAll(this.registry.list());
@@ -236,13 +251,16 @@ class FeatureManager {
         const sourceId = type === 'country'
           ? host.id.substring('country-'.length)
           : (type === 'continent' ? host.id.substring('continent-'.length) : '');
-        const sourcePath = type === 'geojson' ? this._getPayloadPath(host.id) : null;
-        this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, ae: host }, { silent: true });
+        const sourcePath = this._shouldPersistPayload(type) ? this._getPayloadPath(host.id) : null;
+        this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, wasHostPresent: true, ae: host }, { silent: true });
       }
     }
     this.registry.list().forEach(item => {
       if (this._featureOperations && this._featureOperations.has(item.id)) return;
-      if (!seen[item.id]) this.registry.setHostState(item.id, null, { silent: true });
+      if (!seen[item.id]) {
+        if (item.hostPresent) item.wasHostPresent = true;
+        this.registry.setHostState(item.id, null, { silent: true });
+      }
     });
   }
 
@@ -370,6 +388,15 @@ class FeatureManager {
       ae: pinSpec.pinLayerId ? { controllerId: Number(pinSpec.pinLayerId) || null, layerCount: 1 } : null
     };
     this.registry.upsert(descriptor);
+    this._persistPayload(id, descriptor.previewPayload).then((persistedPath) => {
+      if (persistedPath) {
+        const current = this.registry.get(id);
+        if (current) {
+          current.sourcePath = persistedPath;
+          this.app._scheduleMetadataSave();
+        }
+      }
+    }).catch(() => {});
     this.app._scheduleMetadataSave();
     return descriptor;
   }

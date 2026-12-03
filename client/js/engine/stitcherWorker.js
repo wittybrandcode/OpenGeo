@@ -10,6 +10,7 @@ self.onmessage = async function(e) {
     startX, startY, size, gutterPixels, sourceTileSize, outputPath
   } = e.data;
 
+  let canvas = null;
   try {
     const canonicalExpected = (Array.isArray(expectedCells) ? expectedCells : []).map(String).sort();
     const inputCells = (Array.isArray(children) ? children : []).map(child =>
@@ -28,7 +29,7 @@ self.onmessage = async function(e) {
     const edge = Number.isInteger(gutterPixels) && gutterPixels >= 0 ? gutterPixels : 0;
     // The source image is kept at its exact content size; the extra border
     // consists only of duplicated edge texels for the later 3D sampler.
-    let canvas = new OffscreenCanvas(size + (edge * 2), size + (edge * 2));
+    canvas = new OffscreenCanvas(size + (edge * 2), size + (edge * 2));
     const ctx = canvas.getContext('2d');
     
     // Decode all child bitmaps in batches first, then perform a strict 2-pass draw:

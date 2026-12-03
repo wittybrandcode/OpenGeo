@@ -206,11 +206,15 @@ class LayersPanel {
     // Color Swatch
     const swatch = document.createElement('span'); swatch.className = 'feature-layer-swatch';
     const preview = item.previewPayload;
+    const firstLayerFill = (preview && Array.isArray(preview.layers) && preview.layers[0] && Array.isArray(preview.layers[0].fillColor))
+      ? preview.layers[0].fillColor
+      : null;
+    const rawFill = firstLayerFill || (preview && Array.isArray(preview.fillColor) ? preview.fillColor : null);
     let colorHex = '#10b981';
-    if (preview && preview.fillColor && Array.isArray(preview.fillColor)) {
-      const r = Math.round(preview.fillColor[0] * 255);
-      const g = Math.round(preview.fillColor[1] * 255);
-      const b = Math.round(preview.fillColor[2] * 255);
+    if (rawFill && rawFill.length >= 3) {
+      const r = Math.round(rawFill[0] * 255);
+      const g = Math.round(rawFill[1] * 255);
+      const b = Math.round(rawFill[2] * 255);
       colorHex = `rgb(${r},${g},${b})`;
     }
     swatch.style.backgroundColor = colorHex;
@@ -426,9 +430,10 @@ class LayersPanel {
     if (this.styleStrokeColor) this.styleStrokeColor.value = this._rgbArrayToHex(firstLayer.strokeColor || payload.strokeColor, '#ffffff');
     if (this.styleFillOpacity) this.styleFillOpacity.value = String(firstLayer.fillOpacity !== undefined ? firstLayer.fillOpacity : (payload.fillOpacity !== undefined ? payload.fillOpacity : 75));
     if (this.styleStrokeWidth) this.styleStrokeWidth.value = String(payload.strokeWidth !== undefined ? payload.strokeWidth : 3);
-    if (this.styleAltitudeZ) this.styleAltitudeZ.value = '0';
-    if (this.styleShowLabel) this.styleShowLabel.checked = true;
-    if (this.styleAnimateReveal) this.styleAnimateReveal.checked = false;
+    if (this.styleAltitudeZ) this.styleAltitudeZ.value = String(payload.altitude !== undefined ? payload.altitude : 0);
+    if (this.styleShowLabel) this.styleShowLabel.checked = payload.showLabel !== false;
+    if (this.styleAnimateReveal) this.styleAnimateReveal.checked = payload.animateReveal === true;
+    if (this.styleRevealDuration && payload.revealDuration !== undefined) this.styleRevealDuration.value = String(payload.revealDuration);
     this.styleModal.style.display = 'flex';
     this.styleModal.classList.add('visible');
     if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.styleModal }), 0);
@@ -443,23 +448,32 @@ class LayersPanel {
   }
 
   async _executeStyleUpdate() {
-    if (!this._activeStyleFeatureId || !this.app.featureManager) return;
-    const id = this._activeStyleFeatureId;
-    const style = {
-      fillColor: this._hexToRgbArray(this.styleFillColor ? this.styleFillColor.value : '#10b981'),
-      fillOpacity: this.styleFillOpacity ? Number(this.styleFillOpacity.value) : 75,
-      strokeColor: this._hexToRgbArray(this.styleStrokeColor ? this.styleStrokeColor.value : '#ffffff'),
-      strokeWidth: this.styleStrokeWidth ? Number(this.styleStrokeWidth.value) : 3,
-      altitude: this.styleAltitudeZ ? Number(this.styleAltitudeZ.value) || 0 : 0,
-      showLabel: this.styleShowLabel ? this.styleShowLabel.checked : true,
-      animateReveal: this.styleAnimateReveal ? this.styleAnimateReveal.checked : false,
-      revealDuration: this.styleRevealDuration ? Number(this.styleRevealDuration.value) || 2 : 2
-    };
-    const result = await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
-    if (result === false) return;
-    this._closeStyleModal();
-    if (typeof globalEventBus !== 'undefined') {
-      globalEventBus.emit('toast:show', { message: 'Vector style updated.', type: 'success', duration: 2200 });
+    if (this._isSavingStyle || !this._activeStyleFeatureId || !this.app.featureManager) return;
+    this._isSavingStyle = true;
+    try {
+      const id = this._activeStyleFeatureId;
+      const clamp = (val, min, max, fb) => {
+        const n = Number(val);
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fb;
+      };
+      const style = {
+        fillColor: this._hexToRgbArray(this.styleFillColor ? this.styleFillColor.value : '#10b981'),
+        fillOpacity: clamp(this.styleFillOpacity ? this.styleFillOpacity.value : 75, 0, 100, 75),
+        strokeColor: this._hexToRgbArray(this.styleStrokeColor ? this.styleStrokeColor.value : '#ffffff'),
+        strokeWidth: clamp(this.styleStrokeWidth ? this.styleStrokeWidth.value : 3, 0, 50, 3),
+        altitude: clamp(this.styleAltitudeZ ? this.styleAltitudeZ.value : 0, -5000, 5000, 0),
+        showLabel: this.styleShowLabel ? this.styleShowLabel.checked : true,
+        animateReveal: this.styleAnimateReveal ? this.styleAnimateReveal.checked : false,
+        revealDuration: clamp(this.styleRevealDuration ? this.styleRevealDuration.value : 2, 0.2, 30, 2)
+      };
+      const result = await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
+      if (result === false) return;
+      this._closeStyleModal();
+      if (typeof globalEventBus !== 'undefined') {
+        globalEventBus.emit('toast:show', { message: 'Vector style updated.', type: 'success', duration: 2200 });
+      }
+    } finally {
+      this._isSavingStyle = false;
     }
   }
 

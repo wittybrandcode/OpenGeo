@@ -120,19 +120,23 @@ class ProviderManager {
   getResolvedTemplate(id) {
     const validation = this.validateProvider(id);
     if (!validation.ok) return '';
-    return validation.provider.url.replace('{key}', validation.key);
+    return validation.provider.url.replace(/\{key\}/g, () => validation.key);
   }
 
   buildTileUrl(id, x, y, z) {
     const template = this.getResolvedTemplate(id);
     if (!template) return '';
-    return template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+    return template
+      .replace(/\{z\}/g, String(z))
+      .replace(/\{x\}/g, String(x))
+      .replace(/\{y\}/g, String(y));
   }
 
   getSignature(id) {
     const provider = this.getProvider(id);
     if (!provider) return '';
-    const material = `${id}|${provider.tileSize || 256}|${provider.url || ''}`;
+    const activeKey = (this.userSettings && this.userSettings.keys && this.userSettings.keys[id]) ? String(this.userSettings.keys[id]) : '';
+    const material = `${id}|${provider.tileSize || 256}|${provider.url || ''}|${activeKey}`;
     let hash = 2166136261;
     for (let i = 0; i < material.length; i++) {
       hash ^= material.charCodeAt(i);

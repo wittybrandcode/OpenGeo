@@ -472,7 +472,7 @@ function createMockHostEnvironment(options = {}) {
   // 4d. FinalizeController wires auto-capture upon commit completion
   const finalizeSource = fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeController.js'), 'utf8');
   assert(finalizeSource.includes('_autoCaptureThumbnail'), 'FinalizeController includes _autoCaptureThumbnail method');
-  assert(finalizeSource.includes('this._autoCaptureThumbnail(activeCompId, snapshot, trajectory)'), 'FinalizeController triggers auto-capture on finalize completion');
+  assert(finalizeSource.includes('this._autoCaptureThumbnail(activeCompId, snapshot, trajectory'), 'FinalizeController triggers auto-capture on finalize completion');
 
   // 4e. ProjectMapsPanel handles filmstrip & PNG sequence hover/scrub events
   const panelSource = fs.readFileSync(path.join(projectRoot, 'client/js/ui/ProjectMapsPanel.js'), 'utf8');

@@ -65,6 +65,23 @@ class MegaTileStitcher {
         }
       }
       slot.activeJobs = 0;
+      try { instance.terminate(); } catch (_tErr) {}
+      const idx = this.workers.indexOf(slot);
+      if (idx !== -1) {
+        if (!this._destroyed && this.supportsWorker) {
+          try {
+            const replacement = this._createPooledWorker(workerIndex);
+            this.workers[idx] = replacement;
+            if (idx === 0) this.worker = replacement.instance;
+          } catch (_respawnErr) {
+            this.workers.splice(idx, 1);
+            this.worker = this.workers[0] ? this.workers[0].instance : null;
+          }
+        } else {
+          this.workers.splice(idx, 1);
+          this.worker = this.workers[0] ? this.workers[0].instance : null;
+        }
+      }
     };
 
     return slot;
@@ -273,6 +290,11 @@ class MegaTileStitcher {
 
       if (baseZ < 2) {
         for (const t of zTiles) {
+          if (!t || !t.filePath) {
+            done++;
+            if (onProgress) onProgress(done, totalGroups);
+            continue;
+          }
           try {
             allOutputTiles.push(await this._stitchBaseTile(t, sourceTileSize));
           } catch (error) {

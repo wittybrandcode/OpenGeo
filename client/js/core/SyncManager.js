@@ -32,22 +32,45 @@ class SyncManager {
     }
   }
 
+  _isFinalizedViewUnchanged() {
+    if (!this.app.session || !this.app.session.isFinalized || !this.app.session.finalizedCamera) return false;
+    const finalizedCam = this.app.session.finalizedCamera;
+    const mapState = this.app.session.mapState;
+    if (finalizedCam.providerId && this.app.session.providerId && finalizedCam.providerId !== this.app.session.providerId) {
+      return false;
+    }
+    const activeSig = this.app.tileManager && this.app.tileManager.sourceSignature;
+    if (finalizedCam.providerSignature && activeSig && finalizedCam.providerSignature !== activeSig) {
+      return false;
+    }
+    if (finalizedCam.tileSize && mapState.tileSize && finalizedCam.tileSize !== mapState.tileSize) {
+      return false;
+    }
+    const curPitch = Number(mapState.pitch) || 0;
+    const finPitch = Number(finalizedCam.pitch) || 0;
+    if (Math.abs(curPitch - finPitch) >= 0.25) return false;
+    const curBear = (((Number(mapState.bearing) || 0) % 360) + 360) % 360;
+    const finBear = (((Number(finalizedCam.bearing) || 0) % 360) + 360) % 360;
+    const rawBearDiff = Math.abs(curBear - finBear);
+    if (Math.min(rawBearDiff, 360 - rawBearDiff) >= 0.5) return false;
+
+    const currentCam = {
+      lat: mapState.latitude,
+      lng: mapState.longitude,
+      zoom: mapState.compZoom
+    };
+    return typeof MercatorProjection !== 'undefined' && MercatorProjection.camerasEquivalent
+      ? MercatorProjection.camerasEquivalent(currentCam, finalizedCam, { tileSize: mapState.tileSize })
+      : (Math.abs(currentCam.lat - finalizedCam.lat) < 1e-6 && Math.abs(currentCam.lng - finalizedCam.lng) < 1e-6 && Math.abs(currentCam.zoom - finalizedCam.zoom) < 0.001);
+  }
+
   queueAutoExport() {
     if (!this.app.activeCompId) return;
     if (this.app.finalizeController && this.app.finalizeController.isFinalizing) return;
 
     if (this.app.session && this.app.session.isFinalized) {
-      const finalizedCam = this.app.session.finalizedCamera;
-      if (finalizedCam) {
-        const currentCam = {
-          lat: this.app.session.mapState.latitude,
-          lng: this.app.session.mapState.longitude,
-          zoom: this.app.session.mapState.compZoom
-        };
-        const isEquivalent = typeof MercatorProjection !== 'undefined' && MercatorProjection.camerasEquivalent
-          ? MercatorProjection.camerasEquivalent(currentCam, finalizedCam, { tileSize: this.app.session.mapState.tileSize })
-          : (Math.abs(currentCam.lat - finalizedCam.lat) < 1e-6 && Math.abs(currentCam.lng - finalizedCam.lng) < 1e-6 && Math.abs(currentCam.zoom - finalizedCam.zoom) < 0.001);
-        if (isEquivalent) {
+      if (this.app.session.finalizedCamera) {
+        if (this._isFinalizedViewUnchanged()) {
           return;
         }
         if (this.app.isKeyframeRecording || (this.app.toolbarController && this.app.toolbarController.hasPendingKeyframeMutation(this.app.activeCompId))) {
@@ -138,12 +161,17 @@ class SyncManager {
 
   _supersedeOperation(kind) {
     const session = this.app && this.app.session;
-    if (!session || !session.generations || !Object.prototype.hasOwnProperty.call(session.generations, kind)) return;
-    const activeGeneration = session.generations[kind];
-    if (session.operations && session.operations[kind] === 'running') {
-      session.cancelOperation(kind, activeGeneration);
+    if (!session) return;
+    if (session.generations && Object.prototype.hasOwnProperty.call(session.generations, kind)) {
+      const activeGeneration = session.generations[kind];
+      if (session.operations && session.operations[kind] === 'running' && typeof session.cancelOperation === 'function') {
+        session.cancelOperation(kind, activeGeneration);
+      }
+      if (typeof session.nextGeneration === 'function') session.nextGeneration(kind);
+    } else if (typeof session.nextGeneration === 'function' && typeof session.cancelOperation === 'function') {
+      const nextGen = session.nextGeneration(kind);
+      session.cancelOperation(kind, nextGen);
     }
-    session.nextGeneration(kind);
   }
 
   /**
@@ -172,8 +200,7 @@ class SyncManager {
       this._trajectoryOperationGeneration = null;
     }
     if (this._syncDownloadSession || this.app.session.operations.sync === 'running') {
-      const generation = this.app.session.nextGeneration('sync');
-      this.app.session.cancelOperation('sync', generation);
+      this._supersedeOperation('sync');
       const isFinalizing = !!(this.app && this.app.finalizeController && this.app.finalizeController.isFinalizing);
       this._syncModalVisible = false;
       if (!isFinalizing) {
@@ -426,18 +453,8 @@ class SyncManager {
   }
 
   async exportToAE(createIfNeeded, quiet = false, useAeState = false, compSettings = null) {
-    if (!createIfNeeded && this.app.session && this.app.session.isFinalized && this.app.session.finalizedCamera) {
-      const currentCam = {
-        lat: this.app.session.mapState.latitude,
-        lng: this.app.session.mapState.longitude,
-        zoom: this.app.session.mapState.compZoom
-      };
-      const isEquivalent = typeof MercatorProjection !== 'undefined' && MercatorProjection.camerasEquivalent
-        ? MercatorProjection.camerasEquivalent(currentCam, this.app.session.finalizedCamera, { tileSize: this.app.session.mapState.tileSize })
-        : (Math.abs(currentCam.lat - this.app.session.finalizedCamera.lat) < 1e-6 && Math.abs(currentCam.lng - this.app.session.finalizedCamera.lng) < 1e-6 && Math.abs(currentCam.zoom - this.app.session.finalizedCamera.zoom) < 0.001);
-      if (isEquivalent) {
-        return;
-      }
+    if (!createIfNeeded && this._isFinalizedViewUnchanged()) {
+      return;
     }
     const currentGeneration = this.app.session.beginOperation('sync');
     if (this._syncDownloadSession) this._syncDownloadSession.cancel();
@@ -548,7 +565,7 @@ class SyncManager {
         previewGeneration: currentGeneration,
         // Every navigation preview is an overlay. An explicit Finalize is the
         // only operation that replaces a completed final render.
-        replaceFinal: !snapshot.isFinalized,
+        replaceFinal: false,
         source: snapshot.sourceKey,
         documentId: snapshot.documentId,
         displayName: snapshot.composition && snapshot.composition.displayName

@@ -18,6 +18,7 @@ class VectorPreviewLayer {
     this._requestedDetail = '50m';
     this._index10m = null;
     this._pendingLoads = new Map();
+    this._failedLoads = new Map();
     this._chunkLoadQueue = [];
     this._queuedChunkIds = new Set();
     this._activeChunkLoads = 0;
@@ -64,32 +65,50 @@ class VectorPreviewLayer {
 
   _requestOverview() {
     const filename = 'world_vector_layers_50m.json';
-    if (this.datasets['50m'] || this._pendingLoads.has(filename)) return;
+    const lastFail = this._failedLoads ? this._failedLoads.get(filename) : 0;
+    if (this.datasets['50m'] || this._pendingLoads.has(filename) || (lastFail && Date.now() - lastFail < 30000)) return;
     const request = this.repository.loadDatasetAsync(filename, { maxBytes: 5 * 1024 * 1024 }).then(dataset => {
-      if (!dataset) {
-        this._loadError = 'Offline 50m vector overview is unavailable.';
+      if (this._disposed) {
+        if (dataset && this.repository.unloadDataset) this.repository.unloadDataset(filename);
         return;
       }
+      if (!dataset) {
+        this._loadError = 'Offline 50m vector overview is unavailable.';
+        if (this._failedLoads) this._failedLoads.set(filename, Date.now());
+        return;
+      }
+      if (this._failedLoads) this._failedLoads.delete(filename);
       this.datasets['50m'] = dataset;
       this.dataset = dataset;
       this.mapSize = Number(dataset.mapSize) || this.mapSize;
       this.features = this.repository.getDatasetLayer(dataset, 'land');
       this._emitRenderInvalidation();
+    }, () => {
+      if (this._failedLoads) this._failedLoads.set(filename, Date.now());
     });
     this._trackLoad(filename, request);
   }
 
   _request10mIndex() {
     const filename = 'vector-preview/10m/index.json';
-    if (this._index10m || this._pendingLoads.has(filename)) return;
+    const lastFail = this._failedLoads ? this._failedLoads.get(filename) : 0;
+    if (this._index10m || this._pendingLoads.has(filename) || (lastFail && Date.now() - lastFail < 30000)) return;
     const request = this.repository.loadDatasetAsync(filename, { maxBytes: 1024 * 1024 }).then(index => {
-      if (!index || !index.layers || !Array.isArray(index.layers.land)) {
-        this._loadError = 'Offline 10m vector index is unavailable.';
+      if (this._disposed) {
+        if (index && this.repository.unloadDataset) this.repository.unloadDataset(filename);
         return;
       }
+      if (!index || !index.layers || !Array.isArray(index.layers.land)) {
+        this._loadError = 'Offline 10m vector index is unavailable.';
+        if (this._failedLoads) this._failedLoads.set(filename, Date.now());
+        return;
+      }
+      if (this._failedLoads) this._failedLoads.delete(filename);
       this._index10m = index;
       this.mapSize = Number(index.mapSize) || this.mapSize;
       this._emitRenderInvalidation();
+    }, () => {
+      if (this._failedLoads) this._failedLoads.set(filename, Date.now());
     });
     this._trackLoad(filename, request);
   }
@@ -110,7 +129,8 @@ class VectorPreviewLayer {
     const center = MercatorProjection.latLngToWorldPoint(viewport.centerLat, viewport.centerLng, viewport.zoom, viewport.tileSize);
     const centerX = center.x / scale;
     const centerY = center.y / scale;
-    const viewWindow = this._createViewWindow(centerX, centerY, scale, viewport);
+    const viewRect = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: viewport.width, maxY: viewport.height, width: viewport.width, height: viewport.height };
+    const viewWindow = this._createViewWindow(centerX, centerY, scale, viewport, viewRect);
     const simplifyStep = detail === '10m'
       ? (viewport.zoom < 5 ? 5 : viewport.zoom < 6.5 ? 2 : 1)
       : (viewport.zoom < 3 ? 7 : viewport.zoom < 4.2 ? 3 : 1);
@@ -127,7 +147,7 @@ class VectorPreviewLayer {
 
     ctx.save();
     ctx.fillStyle = '#102033';
-    ctx.fillRect(0, 0, viewport.width, viewport.height);
+    ctx.fillRect(viewRect.minX, viewRect.minY, viewRect.maxX - viewRect.minX, viewRect.maxY - viewRect.minY);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
@@ -157,6 +177,7 @@ class VectorPreviewLayer {
 
     const entries = this._index10m.layers[layerName] || [];
     const features = [];
+    let missingVisibleChunks = 0;
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index];
       if (!this._isVisible(entry.bbox, viewWindow)) continue;
@@ -165,10 +186,15 @@ class VectorPreviewLayer {
         chunk.lastUsed = this._renderTick;
         for (let featureIndex = 0; featureIndex < chunk.features.length; featureIndex++) features.push(chunk.features[featureIndex]);
       } else {
+        missingVisibleChunks++;
         this._requestChunk(entry);
       }
     }
-    // Never blank the map while visible 10m chunks are still arriving.
+    // Keep 50m overview visible until ALL visible 10m chunks for this layer arrive
+    // so partially arrived chunks never blank the remaining visible ocean/land.
+    if (missingVisibleChunks > 0 && overview) {
+      return this.repository.getDatasetLayer(overview, layerName);
+    }
     return features.length ? features : (overview ? this.repository.getDatasetLayer(overview, layerName) : []);
   }
 
@@ -264,12 +290,18 @@ class VectorPreviewLayer {
     }
   }
 
-  _createViewWindow(centerX, centerY, scale, viewport) {
+  _createViewWindow(centerX, centerY, scale, viewport, viewRect) {
+    const halfW = viewport.width / 2;
+    const halfH = viewport.height / 2;
+    const minSx = viewRect ? viewRect.minX : 0;
+    const maxSx = viewRect ? viewRect.maxX : viewport.width;
+    const minSy = viewRect ? viewRect.minY : 0;
+    const maxSy = viewRect ? viewRect.maxY : viewport.height;
     return {
-      minX: centerX - viewport.width / (2 * scale),
-      maxX: centerX + viewport.width / (2 * scale),
-      minY: centerY - viewport.height / (2 * scale),
-      maxY: centerY + viewport.height / (2 * scale)
+      minX: centerX + (minSx - halfW) / scale,
+      maxX: centerX + (maxSx - halfW) / scale,
+      minY: centerY + (minSy - halfH) / scale,
+      maxY: centerY + (maxSy - halfH) / scale
     };
   }
 

@@ -32,9 +32,15 @@ class CountryHighlightLayer {
       return;
     }
 
+    const canonicalIso3 = String((resolved.country && resolved.country.iso3) || code).trim().toUpperCase();
+    if (this.activeHighlight && this.activeHighlight.iso3 === canonicalIso3) {
+      if (autoFit) this.zoomToHighlight(48);
+      return;
+    }
+
     const bounds = this._computeBounds(resolved.features);
     this.activeHighlight = {
-      iso3: code,
+      iso3: canonicalIso3,
       country: resolved.country || {},
       features: resolved.features,
       bounds: bounds
@@ -96,12 +102,17 @@ class CountryHighlightLayer {
 
     const sw = MercatorProjection.worldPointToLatLng(minX, maxY, 10, 256);
     const ne = MercatorProjection.worldPointToLatLng(maxX, minY, 10, 256);
+    const baseWorld = 262144;
+    const rawWest = (minX / baseWorld) * 360 - 180;
+    const rawEast = (maxX / baseWorld) * 360 - 180;
+    const west = Number.isFinite(rawWest) ? Math.max(-180, Math.min(180, rawWest)) : sw.lng;
+    const east = Number.isFinite(rawEast) ? Math.max(-180, Math.min(180, rawEast)) : ne.lng;
     return {
       minX, maxX, minY, maxY,
       south: sw.lat,
       north: ne.lat,
-      west: sw.lng,
-      east: ne.lng
+      west,
+      east
     };
   }
 
@@ -200,9 +211,10 @@ class CountryHighlightLayer {
     // 2. Render floating glassmorphic country identification badge at country.label
     if (country && Array.isArray(country.label) && country.label.length >= 2) {
       const labelScreen = this._pointToScreen(country.label, scale, center, baseWorld);
+      const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: this.viewport.width, maxY: this.viewport.height };
       const isVisible = (
-        labelScreen.x >= -60 && labelScreen.x <= this.viewport.width + 60 &&
-        labelScreen.y >= -30 && labelScreen.y <= this.viewport.height + 30
+        labelScreen.x >= vr.minX - 60 && labelScreen.x <= vr.maxX + 60 &&
+        labelScreen.y >= vr.minY - 30 && labelScreen.y <= vr.maxY + 30
       );
 
       if (isVisible) {

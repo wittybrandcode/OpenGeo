@@ -121,14 +121,23 @@ class MapSession {
       const cam = options.camera || {
         lat: this.mapState.latitude,
         lng: this.mapState.longitude,
-        zoom: this.mapState.compZoom
+        zoom: this.mapState.compZoom,
+        pitch: this.mapState.pitch || 0,
+        bearing: this.mapState.bearing || 0
       };
       const resolvedLng = cam.lng !== undefined ? cam.lng : (cam.lon !== undefined ? cam.lon : this.mapState.longitude);
       const resolvedZoom = cam.zoom !== undefined ? cam.zoom : (cam.compZoom !== undefined ? cam.compZoom : this.mapState.compZoom);
+      const resolvedPitch = Number.isFinite(Number(cam.pitch)) ? Number(cam.pitch) : (this.mapState.pitch || 0);
+      const resolvedBearing = Number.isFinite(Number(cam.bearing)) ? ((((Number(cam.bearing) % 360) + 360) % 360)) : (this.mapState.bearing || 0);
       this.finalizedCamera = {
         lat: cam.lat !== undefined ? cam.lat : this.mapState.latitude,
         lng: resolvedLng,
-        zoom: resolvedZoom
+        zoom: resolvedZoom,
+        pitch: resolvedPitch,
+        bearing: resolvedBearing,
+        providerId: options.providerId || this.providerId || null,
+        providerSignature: options.providerSignature || null,
+        tileSize: options.tileSize || this.mapState.tileSize || 256
       };
     } else {
       this.finalizedCamera = null;
@@ -139,6 +148,12 @@ class MapSession {
   hydrateDocument(documentState, options = {}) {
     if (!documentState || typeof documentState !== 'object') throw new Error('Document hydration state is required.');
     const before = this.snapshot();
+    const preservedPreviews = {};
+    if (this.featureRegistry && typeof this.featureRegistry.list === 'function') {
+      this.featureRegistry.list().forEach(item => {
+        if (item && item.id && item.previewPayload) preservedPreviews[item.id] = item.previewPayload;
+      });
+    }
     try {
       if (documentState.documentId !== undefined) {
         if (typeof documentState.documentId !== 'string' || !documentState.documentId) throw new Error('Document identity is invalid.');
@@ -177,11 +192,15 @@ class MapSession {
         this.isFinalized = documentState.isFinalized;
         if (this.isFinalized && documentState.camera) {
           this.finalizedCamera = {
-            lat: documentState.camera.lat,
-            lng: documentState.camera.lng,
-            zoom: documentState.camera.compZoom
+            lat: this.mapState.latitude,
+            lng: this.mapState.longitude,
+            zoom: this.mapState.compZoom,
+            pitch: this.mapState.pitch || 0,
+            bearing: this.mapState.bearing || 0,
+            providerId: this.providerId || null,
+            tileSize: this.mapState.tileSize || 256
           };
-        } else if (!this.isFinalized) {
+        } else {
           this.finalizedCamera = null;
         }
       }
@@ -190,7 +209,7 @@ class MapSession {
         this.featureRegistry.replaceAll(documentState.features, { silent: true });
       }
     } catch (error) {
-      this._restoreSnapshot(before);
+      this._restoreSnapshot(before, preservedPreviews);
       throw error;
     }
     this._notify({ type: 'hydration', origin: options.origin || 'metadata' });
@@ -306,7 +325,7 @@ class MapSession {
     });
   }
 
-  _restoreSnapshot(snapshot) {
+  _restoreSnapshot(snapshot, preservedPreviews = null) {
     this.documentId = snapshot.documentId;
     this.providerId = snapshot.providerId;
     this.isFinalized = snapshot.isFinalized;
@@ -326,7 +345,14 @@ class MapSession {
     if (typeof this.mapState.setBearing === 'function' && Number.isFinite(snapshot.camera.bearing)) {
       this.mapState.setBearing(snapshot.camera.bearing);
     }
-    if (this.featureRegistry) this.featureRegistry.replaceAll(snapshot.features || [], { silent: true });
+    if (this.featureRegistry) {
+      this.featureRegistry.replaceAll(snapshot.features || [], { silent: true });
+      if (preservedPreviews && typeof this.featureRegistry.attachPreview === 'function') {
+        for (const id of Object.keys(preservedPreviews)) {
+          this.featureRegistry.attachPreview(id, preservedPreviews[id], { silent: true });
+        }
+      }
+    }
   }
 
   getOperationId(kind, generation) {

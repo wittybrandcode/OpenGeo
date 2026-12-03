@@ -109,7 +109,13 @@
     const defaultColor = OPENGEO_CURATED_PALETTE[index % OPENGEO_CURATED_PALETTE.length];
     const fillColor = normalizeHexColor(props.fill || props.fillColor || props['fill-color'] || props.color, defaultColor);
     const strokeColor = normalizeHexColor(props.stroke || props.strokeColor || props['stroke-color'], '#ffffff');
-    const fillOpacity = clampNumber(props['fill-opacity'] !== undefined ? props['fill-opacity'] * 100 : 65, 0, 100);
+    const fillOpacity = clampNumber(
+      (props['fill-opacity'] !== undefined && props['fill-opacity'] !== null && Number.isFinite(Number(props['fill-opacity'])))
+        ? Number(props['fill-opacity']) * 100
+        : 65,
+      0,
+      100
+    );
     const strokeWidth = clampNumber(props['stroke-width'] !== undefined ? props['stroke-width'] : 2.5, 0.5, 20);
 
     return {
@@ -215,7 +221,8 @@
         const holeArea = Math.abs(signedRingArea(hole));
         const perimeter = ringPerimeter(hole);
         const compactness = perimeter > 0 ? (4 * Math.PI * holeArea) / (perimeter * perimeter) : 0;
-        return (holeArea / outerArea) > ratioThreshold && compactness > 0.08;
+        // Drop only true slivers (BOTH tiny AND thin); keep legitimate enclaves and large lakes
+        return (holeArea / outerArea) > ratioThreshold || compactness > 0.08;
       });
       return [outerRing].concat(keptHoles);
     }
@@ -458,31 +465,75 @@
 
   function computeFeatureVisualLabelPosition(geometry) {
     if (!geometry) return null;
+    if (geometry.type === 'GeometryCollection' && Array.isArray(geometry.geometries)) {
+      for (let gi = 0; gi < geometry.geometries.length; gi++) {
+        const pos = computeFeatureVisualLabelPosition(geometry.geometries[gi]);
+        if (pos) return pos;
+      }
+      return null;
+    }
     if (geometry.type === 'Point') {
+      if (!Array.isArray(geometry.coordinates) || geometry.coordinates.length < 2) return null;
       return { lon: geometry.coordinates[0], lat: geometry.coordinates[1] };
     }
     if (geometry.type === 'MultiPoint' || geometry.type === 'LineString') {
       const coords = geometry.coordinates;
+      if (!Array.isArray(coords) || coords.length === 0) return null;
       const mid = coords[Math.floor(coords.length / 2)];
+      if (!Array.isArray(mid) || mid.length < 2) return null;
+      return { lon: mid[0], lat: mid[1] };
+    }
+    if (geometry.type === 'MultiLineString') {
+      const lines = Array.isArray(geometry.coordinates) ? geometry.coordinates : [];
+      let bestLine = null;
+      for (let li = 0; li < lines.length; li++) {
+        if (Array.isArray(lines[li]) && (!bestLine || lines[li].length > bestLine.length)) {
+          bestLine = lines[li];
+        }
+      }
+      if (!bestLine || bestLine.length === 0) return null;
+      const mid = bestLine[Math.floor(bestLine.length / 2)];
+      if (!Array.isArray(mid) || mid.length < 2) return null;
       return { lon: mid[0], lat: mid[1] };
     }
 
+    let bestRings = null;
     let bestOuterRing = null;
     let maxArea = -1;
 
-    if (geometry.type === 'Polygon') {
+    if (geometry.type === 'Polygon' && Array.isArray(geometry.coordinates)) {
+      bestRings = geometry.coordinates;
       bestOuterRing = geometry.coordinates[0];
-    } else if (geometry.type === 'MultiPolygon') {
+    } else if (geometry.type === 'MultiPolygon' && Array.isArray(geometry.coordinates)) {
       for (const poly of geometry.coordinates) {
         if (!poly || !poly[0]) continue;
         const area = Math.abs(signedRingArea(poly[0]));
         if (area > maxArea) {
           maxArea = area;
+          bestRings = poly;
           bestOuterRing = poly[0];
         }
       }
     }
     if (!bestOuterRing || bestOuterRing.length < 3) return null;
+    const holes = Array.isArray(bestRings) && bestRings.length > 1 ? bestRings.slice(1) : [];
+    const isInsidePolygonWithHoles = (px, py) => {
+      if (!isPointInRing(px, py, bestOuterRing)) return false;
+      for (let h = 0; h < holes.length; h++) {
+        if (holes[h] && holes[h].length >= 3 && isPointInRing(px, py, holes[h])) return false;
+      }
+      return true;
+    };
+    const minDistSqToBorders = (px, py) => {
+      let dSq = pointToRingDistSq(px, py, bestOuterRing);
+      for (let h = 0; h < holes.length; h++) {
+        if (holes[h] && holes[h].length >= 3) {
+          const hd = pointToRingDistSq(px, py, holes[h]);
+          if (hd < dSq) dSq = hd;
+        }
+      }
+      return dSq;
+    };
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const pt of bestOuterRing) {
@@ -493,8 +544,9 @@
     }
 
     let bestPoint = [(minX + maxX) / 2, (minY + maxY) / 2];
-    let bestDistSq = pointToRingDistSq(bestPoint[0], bestPoint[1], bestOuterRing);
-    if (!isPointInRing(bestPoint[0], bestPoint[1], bestOuterRing)) bestDistSq = -1;
+    let bestDistSq = isInsidePolygonWithHoles(bestPoint[0], bestPoint[1])
+      ? minDistSqToBorders(bestPoint[0], bestPoint[1])
+      : -1;
 
     const steps = 12;
     const stepX = (maxX - minX) / steps;
@@ -504,8 +556,8 @@
         for (let iy = 1; iy < steps; iy++) {
           const px = minX + ix * stepX;
           const py = minY + iy * stepY;
-          if (isPointInRing(px, py, bestOuterRing)) {
-            const dSq = pointToRingDistSq(px, py, bestOuterRing);
+          if (isInsidePolygonWithHoles(px, py)) {
+            const dSq = minDistSqToBorders(px, py);
             if (dSq > bestDistSq) {
               bestDistSq = dSq;
               bestPoint = [px, py];
@@ -522,35 +574,54 @@
   function computeCameraFramingForFeatures(selectedFeatures, compWidth, compHeight, paddingRatio) {
     const pad = paddingRatio !== undefined ? paddingRatio : 0.15;
     let minWX = Infinity, minWY = Infinity, maxWX = -Infinity, maxWY = -Infinity;
+    let minShiftedWX = Infinity, maxShiftedWX = -Infinity;
+    const halfWorld = MAP_SIZE / 2;
 
     function visitCoord(lon, lat) {
-      const safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lat) || 0));
+      if (!Number.isFinite(Number(lon)) || !Number.isFinite(Number(lat))) return;
+      const safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lat)));
       const rad = (safeLat * Math.PI) / 180;
       const mN = Math.log(Math.tan(Math.PI / 4 + rad / 2));
-      const normLon = ((((Number(lon) || 0) + 180) % 360 + 360) % 360) - 180;
+      const normLon = ((((Number(lon) + 180) % 360) + 360) % 360) - 180;
       const wx = ((normLon + 180) / 360) * MAP_SIZE;
       const wy = ((1 - mN / Math.PI) / 2) * MAP_SIZE;
+      const shiftedWX = wx < halfWorld ? (wx + MAP_SIZE) : wx;
       if (wx < minWX) minWX = wx;
       if (wy < minWY) minWY = wy;
       if (wx > maxWX) maxWX = wx;
       if (wy > maxWY) maxWY = wy;
+      if (shiftedWX < minShiftedWX) minShiftedWX = shiftedWX;
+      if (shiftedWX > maxShiftedWX) maxShiftedWX = shiftedWX;
+    }
+
+    function walkCoords(c) {
+      if (!Array.isArray(c) || c.length === 0) return;
+      if (typeof c[0] === 'number') visitCoord(c[0], c[1]);
+      else for (let i = 0; i < c.length; i++) walkCoords(c[i]);
+    }
+
+    function walkGeom(geom) {
+      if (!geom) return;
+      if (geom.type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+        for (let gi = 0; gi < geom.geometries.length; gi++) walkGeom(geom.geometries[gi]);
+      } else if (geom.coordinates) {
+        walkCoords(geom.coordinates);
+      }
     }
 
     for (const feat of (selectedFeatures || [])) {
-      const geom = feat && feat.geometry;
-      if (!geom || !geom.coordinates) continue;
-      (function walk(c) {
-        if (!Array.isArray(c) || c.length === 0) return;
-        if (typeof c[0] === 'number') visitCoord(c[0], c[1]);
-        else for (let i = 0; i < c.length; i++) walk(c[i]);
-      })(geom.coordinates);
+      walkGeom(feat && feat.geometry);
     }
 
     if (!Number.isFinite(minWX)) return null;
 
-    const midWX = (minWX + maxWX) / 2;
+    const normalSpanX = Math.max(1e-3, maxWX - minWX);
+    const shiftedSpanX = Math.max(1e-3, maxShiftedWX - minShiftedWX);
+    const useShifted = shiftedSpanX < normalSpanX;
+    const spanWX = useShifted ? shiftedSpanX : normalSpanX;
+    const rawMidWX = useShifted ? ((minShiftedWX + maxShiftedWX) / 2) : ((minWX + maxWX) / 2);
+    const midWX = ((rawMidWX % MAP_SIZE) + MAP_SIZE) % MAP_SIZE;
     const midWY = (minWY + maxWY) / 2;
-    const spanWX = Math.max(1e-3, maxWX - minWX);
     const spanWY = Math.max(1e-3, maxWY - minWY);
 
     const usableW = Math.max(256, (compWidth || 1920) * (1 - 2 * pad));

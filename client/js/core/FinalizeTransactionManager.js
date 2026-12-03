@@ -105,7 +105,8 @@ class FinalizeTransactionManager {
       return await this.aeBridge.invoke('composition.getRevision', {
         operationId: transaction.revisionId,
         documentId: transaction.snapshot ? transaction.snapshot.documentId : null,
-        compId: transaction.compId
+        compId: transaction.compId,
+        expected: Number(transaction.expectedCount) || 0
       }, { timeoutMs: 30000 });
     } catch (error) {
       console.warn('[FinalizeTransactionManager] Commit reconciliation warning:', error);

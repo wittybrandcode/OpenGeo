@@ -103,6 +103,7 @@
 }
 
 .toolbar-btn {
+  position: relative;
   width: var(--btn-size);
   height: var(--btn-size);
   border: none;

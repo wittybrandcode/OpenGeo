@@ -120,6 +120,9 @@ class ApplicationCoordinator {
 
   _onAeCamera(camera) {
     const app = this.app;
+    if (app.compositionController && app.compositionController._isLoading) {
+      return;
+    }
     if (camera) {
       app._suppressViewportEffects = true;
       app.syncEngine.isApplyingAeState = true;
@@ -152,7 +155,7 @@ class ApplicationCoordinator {
     const app = this.app;
     const compId = data && data.newId ? data.newId : null;
     if (app.toolbarController) app.toolbarController.syncKeyframeRecordingState(compId);
-    return app._loadCompositionState(compId);
+    return app._loadCompositionState(compId, { liveCamera: data && data.camera ? data.camera : null });
   }
 
   updateUIInfo() {

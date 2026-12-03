@@ -17,6 +17,9 @@ const INCLUDES = [
 // Patterns to exclude
 const EXCLUDES = [
   '.debug',
+  '.DS_Store',
+  'Thumbs.db',
+  'desktop.ini',
   'node_modules',
   'src',
   'dist',

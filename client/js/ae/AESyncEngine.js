@@ -20,6 +20,8 @@ class AESyncEngine {
     this._cameraPushTimer = null;
     this._pendingCamera = null;
     this._lastPushedCamera = null;
+    this._cameraPushInFlight = false;
+    this._lastPushCompletedAt = 0;
     this._pollInFlight = false;
     this._pollEpoch = 0;
     this._suspendActiveCompPolling = false;
@@ -211,11 +213,13 @@ class AESyncEngine {
 
       this._cameraWrites.set(camera.revision, camera);
       this._pruneCameraWrites();
+      this._cameraPushInFlight = true;
       try {
         const result = await this.aeBridge.invoke('camera.update', camera, { timeoutMs: 10000 });
         if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         if (result && result.applied === false) {
           this._cameraWrites.delete(camera.revision);
+          this._lastPushedCamera = null;
           if (camera.revision === this._latestLocalIntentRevision) {
             this._latestLocalIntentRevision = this._lastAcknowledgedRevision;
             this._detachedAeCamera = result.camera || null;
@@ -231,6 +235,7 @@ class AESyncEngine {
       } catch (e) {
         if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         this._cameraWrites.delete(camera.revision);
+        this._lastPushedCamera = null;
         if (camera.revision === this._latestLocalIntentRevision) {
           this._latestLocalIntentRevision = this._lastAcknowledgedRevision;
         }
@@ -239,6 +244,9 @@ class AESyncEngine {
         } else {
           console.warn('[AESyncEngine] Camera sync failed', e.message);
         }
+      } finally {
+        this._cameraPushInFlight = false;
+        this._lastPushCompletedAt = Date.now();
       }
     }, 200);
   }
@@ -276,17 +284,24 @@ class AESyncEngine {
           }));
         }
         this._activeControllerId = state.controllerId || null;
+        if (state.camera) {
+          this._lastAeCamState = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.bearing || 0}_${state.camera.pitch || 0}`;
+          this._lastPushedCamera = {
+            compId: state.compId,
+            lat: state.camera.lat,
+            lng: state.camera.lng,
+            zoom: state.camera.zoom,
+            pitch: state.camera.pitch || 0,
+            bearing: state.camera.bearing || 0
+          };
+        }
         if (typeof globalEventBus !== 'undefined') {
           const eventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_COMP_CHANGED : 'sync:compChanged';
-          globalEventBus.emit(eventName, { newId: state.compId, oldId, camera: state.camera });
+          globalEventBus.emit(eventName, { newId: state.compId, oldId, camera: state.camera || null });
         }
-        if (state.camera) {
-          const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.bearing || 0}_${state.camera.pitch || 0}`;
-          this._lastAeCamState = camHash;
-          if (typeof globalEventBus !== 'undefined') {
-            const eventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_AE_CAMERA : 'sync:aeCamera';
-            globalEventBus.emit(eventName, state.camera);
-          }
+        if (state.camera && typeof globalEventBus !== 'undefined') {
+          const camEventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_AE_CAMERA : 'sync:aeCamera';
+          globalEventBus.emit(camEventName, state.camera);
         }
         return;
       }
@@ -312,9 +327,17 @@ class AESyncEngine {
 
       if (state.camera) {
         const camHash = `${state.camera.lat}_${state.camera.lng}_${state.camera.zoom}_${state.camera.bearing || 0}_${state.camera.pitch || 0}`;
-        if (this._shouldIgnoreAeCamera(state.camera, state.appliedRevision)) return;
+        if (this._shouldIgnoreAeCamera(state.camera, state.appliedRevision, startedAt)) return;
         if (camHash !== this._lastAeCamState) {
           this._lastAeCamState = camHash;
+          this._lastPushedCamera = {
+            compId: activeCompId,
+            lat: state.camera.lat,
+            lng: state.camera.lng,
+            zoom: state.camera.zoom,
+            pitch: state.camera.pitch || 0,
+            bearing: state.camera.bearing || 0
+          };
           if (typeof globalEventBus !== 'undefined') {
             const eventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_AE_CAMERA : 'sync:aeCamera';
             globalEventBus.emit(eventName, state.camera);
@@ -329,9 +352,26 @@ class AESyncEngine {
     }
   }
 
-  _shouldIgnoreAeCamera(camera, appliedRevision) {
+  _shouldIgnoreAeCamera(camera, appliedRevision, pollStartedAt) {
     const revision = Number(appliedRevision);
     const hasRevision = isFinite(revision) && revision >= 0;
+
+    // Detect After Effects Undo (Ctrl+Z): if no local push is queued or in flight
+    // and this poll started AFTER our last completed push, a lower revision (or 0)
+    // means AE reverted its Sync Revision slider and we must accept AE's state.
+    const isFreshPostPushPoll = Number.isFinite(pollStartedAt) &&
+      !this._pendingCamera &&
+      !this._cameraPushInFlight &&
+      this._lastPushCompletedAt > 0 &&
+      pollStartedAt > this._lastPushCompletedAt;
+    if (hasRevision && isFreshPostPushPoll && this._lastAcknowledgedRevision > 0 &&
+        (revision === 0 || this._isRevisionAfter(this._lastAcknowledgedRevision, revision))) {
+      this._lastAcknowledgedRevision = revision;
+      this._latestLocalIntentRevision = revision;
+      this._cameraWrites.clear();
+      this._detachedAeCamera = null;
+      return false;
+    }
 
     // Revision zero is the Host sentinel for "no panel write acknowledged";
     // it is not a member of the circular sequence generated by _nextRevision().
@@ -423,10 +463,12 @@ class AESyncEngine {
 
   _resetCameraProtocol() {
     this._lastAeCamState = null;
+    this._lastPushedCamera = null;
     this._activeControllerId = null;
     this._cameraWrites.clear();
     this._lastAcknowledgedRevision = 0;
     this._latestLocalIntentRevision = 0;
+    this._lastPushCompletedAt = 0;
     this._detachedAeCamera = null;
   }
 

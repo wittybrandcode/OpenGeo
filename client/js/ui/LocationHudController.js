@@ -198,7 +198,15 @@ class LocationHudController {
       });
     }
 
-    // Hook finalize-quality changes to update pre-flight tile estimate
+    // Hook finalize-quality changes to update pre-flight tile estimate and CEP 11 .active fallback
+    const syncQualityRadioClasses = (activeValue) => {
+      const labels = document.querySelectorAll('.quality-radio-btn');
+      labels.forEach(lbl => {
+        const input = lbl.querySelector('input[name="finalize-quality-radio"]');
+        const isChecked = input ? (activeValue !== undefined ? input.value === activeValue : input.checked) : false;
+        lbl.classList.toggle('active', isChecked);
+      });
+    };
     const qualitySelect = document.getElementById('finalize-quality');
     if (qualitySelect) {
       this._listen(qualitySelect, 'change', () => {
@@ -206,6 +214,7 @@ class LocationHudController {
         if (matchingRadio && !matchingRadio.checked) {
           matchingRadio.checked = true;
         }
+        syncQualityRadioClasses(qualitySelect.value);
         this.updateEstimate();
       });
     }
@@ -215,6 +224,7 @@ class LocationHudController {
       qualityRadios.forEach(radio => {
         this._listen(radio, 'change', (e) => {
           if (e.target.checked) {
+            syncQualityRadioClasses(e.target.value);
             if (qualitySelect) {
               qualitySelect.value = e.target.value;
               qualitySelect.dispatchEvent(new Event('change'));
@@ -224,6 +234,7 @@ class LocationHudController {
           }
         });
       });
+      syncQualityRadioClasses(qualitySelect ? qualitySelect.value : undefined);
     }
 
     const finalizeSplit = document.getElementById('finalize-split-group');
@@ -441,15 +452,17 @@ class LocationHudController {
     const resolver = this.app.geographyIdentityResolver;
     if (!resolver || !resolver.countries) return null;
 
-    // Fast search across country labels if available in Mercator pixel coordinates
+    // Country label coordinates in country-index-10m.json live in zoom-10 Mercator space (262,144px world)
     if (typeof MercatorProjection !== 'undefined') {
-      const point = MercatorProjection.latLngToWorldPoint(lat, lng, 18, 256);
+      const point = MercatorProjection.latLngToWorldPoint(lat, lng, 10, 256);
       let closestIso3 = null;
       let minDistanceSq = Infinity;
       for (const iso3 in resolver.countries) {
         const country = resolver.countries[iso3];
         if (country && country.label && country.label.length >= 2) {
-          const dx = point.x - country.label[0];
+          let dx = point.x - country.label[0];
+          if (dx > 131072) dx -= 262144;
+          if (dx < -131072) dx += 262144;
           const dy = point.y - country.label[1];
           const distSq = dx * dx + dy * dy;
           if (distSq < minDistanceSq) {
@@ -458,8 +471,8 @@ class LocationHudController {
           }
         }
       }
-      // Proximity threshold
-      if (closestIso3 && minDistanceSq < 1500000000) {
+      // Proximity threshold in zoom-10 Mercator pixels (~15,800px radius covers large countries while rejecting open ocean)
+      if (closestIso3 && minDistanceSq < 250000000) {
         const c = resolver.countries[closestIso3];
         return c.nameLong || c.name || null;
       }

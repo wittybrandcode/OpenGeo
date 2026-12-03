@@ -16,6 +16,21 @@ class NetworkPolicy {
       if (parsed.username || parsed.password) {
         return { ok: false, error: this.createError('NETWORK_URL_CREDENTIALS', 'Credentials are not allowed in network URLs.') };
       }
+      const host = String(parsed.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+      const isPrivateHost = !host ||
+        host === 'localhost' ||
+        host === '::1' ||
+        host === '0.0.0.0' ||
+        /\.local$/i.test(host) ||
+        /^127\./.test(host) ||
+        /^10\./.test(host) ||
+        /^169\.254\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) ||
+        /^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe80:/i.test(host);
+      if (isPrivateHost) {
+        return { ok: false, error: this.createError('NETWORK_HOST_FORBIDDEN', 'Local or private network hosts are not allowed.') };
+      }
       return { ok: true, url: parsed.href, origin: parsed.origin };
     } catch (_error) {
       return { ok: false, error: this.createError('NETWORK_URL_INVALID', 'The network URL is invalid.') };
