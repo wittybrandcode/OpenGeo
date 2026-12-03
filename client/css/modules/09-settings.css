@@ -538,3 +538,34 @@
   height: 13px;
   stroke-width: 2.5;
 }
+
+#provider-settings-modal .settings-panel,
+#spatial-pin-modal .settings-panel {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+#provider-settings-modal .settings-body,
+#spatial-pin-modal .settings-body {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.field-input,
+#disk-cache-limit-mb {
+  background: var(--bg-input, #242424);
+  border: 1px solid var(--border-color, #363636);
+  border-radius: 0px;
+  color: var(--text-primary, #ededed);
+  font-family: var(--font-family);
+  outline: none;
+}
+
+.field-input:focus,
+#disk-cache-limit-mb:focus {
+  border-color: var(--accent-default, #10b981);
+}

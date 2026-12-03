@@ -208,7 +208,7 @@ class App {
     }
     this._resizeHandler = resize;
     this._listen(window, 'resize', this._resizeHandler);
-    setTimeout(resize, 0);
+    resize();
   }
 
   dispose() {
@@ -233,7 +233,10 @@ class App {
     if (this.previewController) this.previewController.dispose();
     if (this.compositionController) this.compositionController.dispose();
     if (this.toolbarController) this.toolbarController.dispose();
+    if (this.geoJSONImportModal && typeof this.geoJSONImportModal.dispose === 'function') this.geoJSONImportModal.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
+    if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
+    if (typeof globalTooltipManager !== 'undefined' && typeof globalTooltipManager.dispose === 'function') globalTooltipManager.dispose();
     if (this.coordinator) this.coordinator.dispose();
     if (this.operationLogger) this.operationLogger.dispose();
     if (this.lifecycle) this.lifecycle.dispose();

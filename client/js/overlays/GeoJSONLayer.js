@@ -28,20 +28,27 @@ class GeoJSONLayer {
     }
     if (!validation.ok) return validation;
 
-    // Transactional replacement: invalid input must never clear the last
-    // successfully rendered layer or install a partially parsed collection.
-    const validFeatures = validation.features.filter(feature => feature && feature.geometry);
-    const compiled = new Array(validFeatures.length);
-    const geoBounds = new Array(validFeatures.length);
-    const worldBounds = new Array(validFeatures.length);
-    const states = new Array(validFeatures.length);
+    // Transactional replacement: preserve 1:1 feature index alignment with GeoJSONImportModal rawIndex
+    const rawFeatures = validation.features.slice();
+    const compiled = new Array(rawFeatures.length);
+    const geoBounds = new Array(rawFeatures.length);
+    const worldBounds = new Array(rawFeatures.length);
+    const states = new Array(rawFeatures.length);
+    let validCount = 0;
 
-    for (let i = 0; i < validFeatures.length; i++) {
-      const f = validFeatures[i];
-      const info = this._compileGeometry(f.geometry);
-      compiled[i] = info.compiled;
-      geoBounds[i] = info.geoBounds;
-      worldBounds[i] = info.worldBounds;
+    for (let i = 0; i < rawFeatures.length; i++) {
+      const f = rawFeatures[i];
+      if (f && f.geometry) {
+        const info = this._compileGeometry(f.geometry);
+        compiled[i] = info.compiled;
+        geoBounds[i] = info.geoBounds;
+        worldBounds[i] = info.worldBounds;
+        validCount++;
+      } else {
+        compiled[i] = null;
+        geoBounds[i] = null;
+        worldBounds[i] = null;
+      }
       states[i] = {
         selected: true,
         previewVisible: true,
@@ -50,7 +57,7 @@ class GeoJSONLayer {
       };
     }
 
-    this.features = validFeatures;
+    this.features = rawFeatures;
     this._compiledGeoms = compiled;
     this._featureBounds = geoBounds;
     this._worldBounds = worldBounds;
@@ -61,7 +68,7 @@ class GeoJSONLayer {
     if (!this._silent && typeof globalEventBus !== 'undefined') {
       globalEventBus.emit('overlay:changed');
     }
-    return { ok: true, stats: validation.stats, featureCount: this.features.length };
+    return { ok: true, stats: validation.stats, featureCount: validCount };
   }
 
   clearGeoJSON() {
@@ -131,7 +138,10 @@ class GeoJSONLayer {
     const safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lat) || 0));
     const rad = (safeLat * Math.PI) / 180;
     const mN = Math.log(Math.tan(Math.PI / 4 + rad / 2));
-    const normLng = ((((Number(lng) || 0) + 180) % 360 + 360) % 360) - 180;
+    const numLng = Number(lng) || 0;
+    const normLng = Math.abs(numLng - 180) <= 1e-9
+      ? 180
+      : ((((numLng + 180) % 360 + 360) % 360) - 180);
     return [
       ((normLng + 180) / 360) * MAP_SIZE,
       ((1 - mN / Math.PI) / 2) * MAP_SIZE
@@ -161,7 +171,10 @@ class GeoJSONLayer {
   }
 
   _compileCoordList(coords, closed, stats) {
+    const MAP_SIZE = 262144;
+    const HALF_WORLD = 131072;
     const full = new Float32Array(coords.length * 2);
+    let prevWx = null;
     for (let i = 0; i < coords.length; i++) {
       const c = coords[i];
       const lng = c[0], lat = c[1];
@@ -170,7 +183,15 @@ class GeoJSONLayer {
       if (lat < stats.minLat) stats.minLat = lat;
       if (lat > stats.maxLat) stats.maxLat = lat;
       const w = this._toWorldXY(lng, lat);
-      const wx = w[0], wy = w[1];
+      let wx = w[0];
+      const wy = w[1];
+      if (prevWx !== null) {
+        let step = wx - prevWx;
+        while (step > HALF_WORLD) step -= MAP_SIZE;
+        while (step < -HALF_WORLD) step += MAP_SIZE;
+        wx = prevWx + step;
+      }
+      prevWx = wx;
       if (wx < stats.minWx) stats.minWx = wx;
       if (wx > stats.maxWx) stats.maxWx = wx;
       if (wy < stats.minWy) stats.minWy = wy;
@@ -245,11 +266,29 @@ class GeoJSONLayer {
         halfH,
         toScreen(wx, wy) {
           let dx = wx - centerW[0];
-          if (dx > 131072) dx -= 262144;
-          else if (dx < -131072) dx += 262144;
+          while (dx > 131072) dx -= 262144;
+          while (dx < -131072) dx += 262144;
           return {
             x: halfW + dx * scale,
             y: halfH + (wy - centerW[1]) * scale
+          };
+        },
+        toScreenUnwrapped(wx, wy, prevRawWx, prevDx) {
+          let dx;
+          if (prevRawWx === null) {
+            dx = wx - centerW[0];
+            while (dx > 131072) dx -= 262144;
+            while (dx < -131072) dx += 262144;
+          } else {
+            let step = wx - prevRawWx;
+            while (step > 131072) step -= 262144;
+            while (step < -131072) step += 262144;
+            dx = prevDx + step;
+          }
+          return {
+            x: halfW + dx * scale,
+            y: halfH + (wy - centerW[1]) * scale,
+            dx
           };
         }
       };
@@ -261,6 +300,7 @@ class GeoJSONLayer {
     if (!this.viewport || typeof this.viewport.screenToLatLng !== 'function' || !this.viewport.width || !this.viewport.height) {
       return null;
     }
+    const worldSize = (this.viewport.tileSize || 256) * Math.pow(2, this.viewport.zoom || 2);
     const nw = this.viewport.screenToLatLng(0, 0);
     const se = this.viewport.screenToLatLng(this.viewport.width, this.viewport.height);
     if (!nw || !se) return null;
@@ -269,7 +309,7 @@ class GeoJSONLayer {
       maxLat: Math.max(nw.lat, se.lat) + 2,
       minLng: nw.lng - 2,
       maxLng: se.lng + 2,
-      wrapsAntimeridian: nw.lng > se.lng
+      wrapsAntimeridian: (this.viewport.width >= worldSize * 0.85) || (nw.lng > se.lng)
     };
   }
 
@@ -321,6 +361,8 @@ class GeoJSONLayer {
 
     for (let fi = 0; fi < this.features.length; fi++) {
       if (fi === this.highlightedIndex) continue;
+      const feat = this.features[fi];
+      if (!feat || !feat.geometry) continue;
       if (!this._isFeatureInViewport(this._featureBounds[fi], viewBounds)) continue;
       const state = this.featureStates[fi];
       if (state && state.previewVisible === false) continue;
@@ -329,7 +371,7 @@ class GeoJSONLayer {
         if (projector && this._compiledGeoms[fi]) {
           this._drawCompiledGeometry(ctx, this._compiledGeoms[fi], state, false, projector, useLod);
         } else {
-          this._drawGeoJSONGeometry(ctx, this.features[fi].geometry, state, false);
+          this._drawGeoJSONGeometry(ctx, feat.geometry, state, false);
         }
       } catch (e) {
         console.error('[GeoJSONLayer] Render failed:', e);
@@ -338,13 +380,14 @@ class GeoJSONLayer {
 
     if (this.highlightedIndex >= 0 && this.highlightedIndex < this.features.length) {
       const fi = this.highlightedIndex;
+      const hFeat = this.features[fi];
       const state = this.featureStates[fi];
-      if (!state || state.previewVisible !== false) {
+      if (hFeat && hFeat.geometry && (!state || state.previewVisible !== false)) {
         try {
           if (projector && this._compiledGeoms[fi]) {
             this._drawCompiledGeometry(ctx, this._compiledGeoms[fi], state, true, projector, useLod);
           } else {
-            this._drawGeoJSONGeometry(ctx, this.features[fi].geometry, state, true);
+            this._drawGeoJSONGeometry(ctx, hFeat.geometry, state, true);
           }
         } catch (e) {
           console.error('[GeoJSONLayer] Highlight render failed:', e);
@@ -360,6 +403,8 @@ class GeoJSONLayer {
     const pad = Math.max(10, maxDistPx);
 
     for (let fi = this.features.length - 1; fi >= 0; fi--) {
+      const feat = this.features[fi];
+      if (!feat || !feat.geometry) continue;
       if (!this._isFeatureInViewport(this._featureBounds[fi], viewBounds)) continue;
       const state = this.featureStates[fi];
       if (state && state.previewVisible === false) continue;
@@ -372,9 +417,9 @@ class GeoJSONLayer {
 
       const hit = (projector && this._compiledGeoms[fi])
         ? this._hitTestCompiledGeometry(this._compiledGeoms[fi], screenX, screenY, maxDistPx, projector)
-        : this._hitTestGeometry(this.features[fi].geometry, screenX, screenY, maxDistPx);
+        : this._hitTestGeometry(feat.geometry, screenX, screenY, maxDistPx);
       if (hit) {
-        return { index: fi, feature: this.features[fi] };
+        return { index: fi, feature: feat };
       }
     }
     return null;
@@ -566,11 +611,19 @@ class GeoJSONLayer {
       const entry = lineEntries[l];
       const arr = useLod ? entry.lod : entry.full;
       if (!arr || arr.length < 4) continue;
-      const p0 = projector.toScreen(arr[0], arr[1]);
+      const p0 = projector.toScreenUnwrapped
+        ? projector.toScreenUnwrapped(arr[0], arr[1], null, 0)
+        : projector.toScreen(arr[0], arr[1]);
+      let prevRawX = arr[0];
+      let prevDx = p0.dx || 0;
       ctx.moveTo(p0.x, p0.y);
       let lastX = p0.x, lastY = p0.y;
       for (let i = 2; i < arr.length; i += 2) {
-        const px = projector.toScreen(arr[i], arr[i + 1]);
+        const px = projector.toScreenUnwrapped
+          ? projector.toScreenUnwrapped(arr[i], arr[i + 1], prevRawX, prevDx)
+          : projector.toScreen(arr[i], arr[i + 1]);
+        prevRawX = arr[i];
+        if (px.dx !== undefined) prevDx = px.dx;
         if (i < arr.length - 2 && Math.abs(px.x - lastX) < 0.75 && Math.abs(px.y - lastY) < 0.75) continue;
         ctx.lineTo(px.x, px.y);
         lastX = px.x; lastY = px.y;
@@ -596,11 +649,19 @@ class GeoJSONLayer {
       const entry = rings[r];
       const arr = useLod ? entry.lod : entry.full;
       if (!arr || arr.length < 6) continue;
-      const p0 = projector.toScreen(arr[0], arr[1]);
+      const p0 = projector.toScreenUnwrapped
+        ? projector.toScreenUnwrapped(arr[0], arr[1], null, 0)
+        : projector.toScreen(arr[0], arr[1]);
+      let prevRawX = arr[0];
+      let prevDx = p0.dx || 0;
       ctx.moveTo(p0.x, p0.y);
       let lastX = p0.x, lastY = p0.y;
       for (let i = 2; i < arr.length; i += 2) {
-        const px = projector.toScreen(arr[i], arr[i + 1]);
+        const px = projector.toScreenUnwrapped
+          ? projector.toScreenUnwrapped(arr[i], arr[i + 1], prevRawX, prevDx)
+          : projector.toScreen(arr[i], arr[i + 1]);
+        prevRawX = arr[i];
+        if (px.dx !== undefined) prevDx = px.dx;
         if (i < arr.length - 2 && Math.abs(px.x - lastX) < 0.75 && Math.abs(px.y - lastY) < 0.75) continue;
         ctx.lineTo(px.x, px.y);
         lastX = px.x; lastY = px.y;

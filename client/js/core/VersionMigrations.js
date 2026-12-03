@@ -24,6 +24,8 @@ const OpenGeoVersionMigrations = {
       lat: Number.isFinite(raw.lat) ? raw.lat : defaults.centerLat,
       lng: Number.isFinite(raw.lng) ? raw.lng : defaults.centerLng,
       zoom: Number.isFinite(raw.zoom) ? raw.zoom : defaults.zoom,
+      pitch: Number.isFinite(Number(raw.pitch)) ? Math.max(0, Math.min(45, Number(raw.pitch))) : 0,
+      bearing: Number.isFinite(Number(raw.bearing)) ? ((Number(raw.bearing) % 360) + 360) % 360 : 0,
       documentId: typeof raw.documentId === 'string' && raw.documentId ? raw.documentId : null,
       isNewVersion: !hasPersistedState
     };
@@ -40,6 +42,8 @@ const OpenGeoVersionMigrations = {
       centerLat: source.centerLat !== undefined ? source.centerLat : source.lat,
       centerLng: source.centerLng !== undefined ? source.centerLng : source.lng,
       zoom: source.zoom,
+      pitch: Number.isFinite(Number(source.pitch)) ? Math.max(0, Math.min(45, Number(source.pitch))) : 0,
+      bearing: Number.isFinite(Number(source.bearing)) ? ((Number(source.bearing) % 360) + 360) % 360 : 0,
       tileSize: source.tileSize,
       source: source.source || source.providerId,
       documentId: source.documentId,

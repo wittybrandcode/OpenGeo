@@ -40,6 +40,7 @@ $._opengeo.vector = $._opengeo.vector || {};
 
     var shapePath = groupContents.addProperty("ADBE Vector Shape - Group");
     if (!shapePath) return null;
+    try { shapePath.name = "Path 1"; } catch (nameErr) { /* path rename fallback */ }
 
     var shapeProp = shapePath.property("ADBE Vector Shape") || shapePath.property(1);
     if (shapeProp) shapeProp.setValue(shape);

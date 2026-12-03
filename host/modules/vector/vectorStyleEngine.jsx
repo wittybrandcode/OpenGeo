@@ -61,40 +61,45 @@ $._opengeo.vector = $._opengeo.vector || {};
     return fx;
   }
 
-  function bindStyleExpressions(shapeLayer, contents, isClosed) {
+  function bindStyleExpressions(shapeLayer, contents, isClosed, skipLayerPaint) {
     if (!shapeLayer || !contents) return;
 
-    shapeLayer.property('Opacity').expression = 'effect("Visible")("Checkbox") == 1 ? 100 : 0';
+    var opProp = typeof opengeoTransformProp === 'function'
+      ? opengeoTransformProp(shapeLayer, 'ADBE Opacity', 'Opacity')
+      : shapeLayer.property('Opacity');
+    if (opProp) opProp.expression = 'effect("Visible")(1) == 1 ? 100 : 0';
 
-    if (isClosed !== false) {
-      var fill = contents.addProperty("ADBE Vector Graphic - Fill");
-      if (fill) {
-        var fColor = fill.property("ADBE Vector Fill Color") || fill.property("Color") || fill.property(4) || fill.property(10);
-        if (fColor) fColor.expression = 'effect("Fill Color")("Color")';
-        var fOpacity = fill.property("ADBE Vector Fill Opacity") || fill.property("Opacity") || fill.property(5) || fill.property(11);
-        if (fOpacity) fOpacity.expression = 'effect("Show Fill")("Checkbox") == 1 ? effect("Fill Opacity")("Slider") : 0';
+    if (!skipLayerPaint) {
+      if (isClosed !== false) {
+        var fill = contents.addProperty("ADBE Vector Graphic - Fill");
+        if (fill) {
+          var fColor = fill.property("ADBE Vector Fill Color") || fill.property("Color") || fill.property(4) || fill.property(10);
+          if (fColor) fColor.expression = 'effect("Fill Color")(1)';
+          var fOpacity = fill.property("ADBE Vector Fill Opacity") || fill.property("Opacity") || fill.property(5) || fill.property(11);
+          if (fOpacity) fOpacity.expression = 'effect("Show Fill")(1) == 1 ? effect("Fill Opacity")(1) : 0';
+        }
       }
-    }
 
-    var stroke = contents.addProperty("ADBE Vector Graphic - Stroke");
-    if (stroke) {
-      var sColor = stroke.property("ADBE Vector Stroke Color") || stroke.property("Color") || stroke.property(3) || stroke.property(1);
-      if (sColor) sColor.expression = 'effect("Stroke Color")("Color")';
-      var sOpacity = stroke.property("ADBE Vector Stroke Opacity") || stroke.property("Opacity") || stroke.property(4) || stroke.property(2);
-      if (sOpacity) sOpacity.expression = 'effect("Show Stroke")("Checkbox") == 1 ? effect("Stroke Opacity")("Slider") : 0';
-      var sWidth = stroke.property("ADBE Vector Stroke Width") || stroke.property("Stroke Width") || stroke.property(5) || stroke.property(2);
-      if (sWidth) sWidth.expression = 'var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? effect("Stroke Width")("Slider") / Math.abs(s) : 0;';
+      var stroke = contents.addProperty("ADBE Vector Graphic - Stroke");
+      if (stroke) {
+        var sColor = stroke.property("ADBE Vector Stroke Color") || stroke.property("Color") || stroke.property(3) || stroke.property(1);
+        if (sColor) sColor.expression = 'effect("Stroke Color")(1)';
+        var sOpacity = stroke.property("ADBE Vector Stroke Opacity") || stroke.property("Opacity") || stroke.property(4) || stroke.property(2);
+        if (sOpacity) sOpacity.expression = 'effect("Show Stroke")(1) == 1 ? effect("Stroke Opacity")(1) : 0';
+        var sWidth = stroke.property("ADBE Vector Stroke Width") || stroke.property("Stroke Width") || stroke.property(5) || stroke.property(2);
+        if (sWidth) sWidth.expression = 'var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? effect("Stroke Width")(1) / Math.abs(s) : 0;';
+      }
     }
 
     var trim = contents.addProperty("ADBE Vector Filter - Trim");
     if (trim) {
       trim.name = "Trim Paths";
       var tStart = trim.property("ADBE Vector Trim Start") || trim.property("Start") || trim.property(1);
-      if (tStart) tStart.expression = 'effect("Trim Start")("Slider")';
+      if (tStart) tStart.expression = 'effect("Trim Start")(1)';
       var tEnd = trim.property("ADBE Vector Trim End") || trim.property("End") || trim.property(2);
-      if (tEnd) tEnd.expression = 'effect("Trim End")("Slider")';
+      if (tEnd) tEnd.expression = 'effect("Trim End")(1)';
       var tOffset = trim.property("ADBE Vector Trim Offset") || trim.property("Offset") || trim.property(3);
-      if (tOffset) tOffset.expression = 'effect("Trim Offset")("Slider")';
+      if (tOffset) tOffset.expression = 'effect("Trim Offset")(1)';
     }
   }
 

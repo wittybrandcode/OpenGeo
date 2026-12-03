@@ -163,11 +163,6 @@ class ApplicationCoordinator {
     if (lat) lat.textContent = app.viewport.centerLat.toFixed(4) + '°';
     if (lng) lng.textContent = app.viewport.centerLng.toFixed(4) + '°';
     if (zoom) zoom.textContent = 'Z: ' + app.mapState.compZoom.toFixed(1);
-    const stats = document.querySelector('#cache-stats p');
-    if (stats) {
-      const info = app.tileManager.getStats();
-      stats.textContent = `Tiles: ${info.loadedTiles}/${info.visibleTiles} | Cache: ${info.cache.size}/${info.cache.max} | Errors: ${info.download.errors}`;
-    }
     if (app.locationHudController) {
       app.locationHudController.update();
     }

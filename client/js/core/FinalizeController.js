@@ -100,8 +100,10 @@ class FinalizeController {
       this._assertCurrentRun(runId, activeCompId, documentId, snapshot);
 
       // 3. Execution Phase (Download & Stitch)
+      if (this.fsm && this.fsm.canTransition('PREPARING_STAGE')) this.fsm.transition('PREPARING_STAGE');
       if (this.fsm && this.fsm.canTransition('DOWNLOADING_TILES')) this.fsm.transition('DOWNLOADING_TILES');
       const assets = await this.downloadTiles(plan, snapshot);
+      if (transaction) transaction.assets = assets;
       this._assertCurrentRun(runId, activeCompId, documentId, snapshot);
       if (this.fsm && this.fsm.canTransition('STITCHING_MEGATILES')) this.fsm.transition('STITCHING_MEGATILES');
       const stitched = await this.stitchTiles(assets, projectPath, activeCompId, snapshot, transaction);
@@ -163,7 +165,7 @@ class FinalizeController {
             reconciliation.activeRevision === transaction.revisionId) {
           transaction.state = 'committed';
           this._commitState = 'committed';
-          await this._applyCommittedFinalizeState(transaction, reconciliation, this._lastFinalizeAssets);
+          await this._applyCommittedFinalizeState(transaction, reconciliation, transaction.assets || this._lastFinalizeAssets);
           if (this.app && this.app.dialog && typeof this.app.dialog.alert === 'function') {
             this.app.dialog.alert({
               title: 'Finalize Complete',
@@ -181,7 +183,9 @@ class FinalizeController {
         }
         if (reconciliation && reconciliation.ok === true) {
           transaction.state = 'not-started';
+          if (this.fsm && this.fsm.canTransition('ROLLING_BACK')) this.fsm.transition('ROLLING_BACK');
           await this._rollbackTransaction(transaction);
+          if (this.fsm && this.fsm.canTransition('ROLLED_BACK')) this.fsm.transition('ROLLED_BACK');
         } else {
           transaction.state = 'reconciliation-required';
           const uncertainError = new Error(
@@ -447,6 +451,12 @@ class FinalizeController {
     const firstMissingKeys = new Set(firstPass.coverage.missingDownloadKeys);
     const failedTiles = normalizedPlan.filter(tile => firstMissingKeys.has(tile.downloadKey));
     if (failedTiles.length > 0) {
+      if (firstPass.cancelled || downloadSession.cancelled ||
+          (this.app && this.app.session && this.app.session.operations && this.app.session.operations.finalize === 'cancelled')) {
+        const cancelErr = new Error('Finalize cancelled by user.');
+        cancelErr.code = 'FINALIZE_USER_CANCELLED';
+        throw cancelErr;
+      }
       if (!snapshot.isCurrent(this.app)) throw new Error('Map source changed during Finalize download.');
       globalEventBus.emit('ui:download_modal', {
         show: true,
@@ -578,7 +588,19 @@ class FinalizeController {
       error.code = 'FINALIZE_EMPTY_STITCHED_SET';
       throw error;
     }
+    const missingPaths = stitchedTiles.filter(t => !t || typeof t.filePath !== 'string' || !t.filePath.trim());
+    if (missingPaths.length > 0) {
+      const error = new Error('Finalize stitched tiles contain entries with missing file paths.');
+      error.code = 'FINALIZE_MISSING_ASSET_PATH';
+      error.details = { missingCount: missingPaths.length };
+      throw error;
+    }
     const assetIds = stitchedTiles.map(t => String(t.placementKey || t.downloadKey || t.filePath || '')).filter(Boolean);
+    if (assetIds.length !== stitchedTiles.length) {
+      const error = new Error('Finalize stitched tiles contain entries without asset identifiers.');
+      error.code = 'FINALIZE_MISSING_ASSET_IDS';
+      throw error;
+    }
     const uniqueAssetIds = new Set(assetIds);
     if (uniqueAssetIds.size !== assetIds.length) {
       const error = new Error('Finalize stitched tiles contain duplicate asset identities.');
@@ -788,11 +810,15 @@ class FinalizeController {
   async _applyCommittedFinalizeState(transaction, commitResult, assets) {
     const snapshot = transaction.snapshot;
     const activeCompId = transaction.compId;
+    const resolvedLon = snapshot.camera.lon !== undefined ? snapshot.camera.lon : snapshot.camera.lng;
+    const resolvedZoom = snapshot.camera.zoom !== undefined ? snapshot.camera.zoom : snapshot.camera.compZoom;
     this.app.session.setFinalized(true, {
       camera: {
         lat: snapshot.camera.lat,
-        lng: snapshot.camera.lng,
-        zoom: snapshot.camera.compZoom
+        lng: resolvedLon,
+        zoom: resolvedZoom,
+        pitch: snapshot.camera.pitch || 0,
+        bearing: snapshot.camera.bearing || 0
       }
     });
     const metadataSaved = (commitResult && commitResult.metadataApplied === true) ||
@@ -871,11 +897,29 @@ class FinalizeController {
 
   _cleanupPreviousRevision(projectPath, documentId, previousRevision, currentRevision) {
     if (this._commitState !== 'committed') return;
-    if (!previousRevision || previousRevision === 'legacy' || previousRevision === currentRevision) return;
+    if (!projectPath || !documentId) return;
     const path = require('path');
+    const fs = require('fs');
     const root = path.resolve(projectPath, 'OpenGeo_Assets', 'MegaTiles');
-    const previousDir = path.resolve(root, this._safeIdentity(documentId), this._safeIdentity(previousRevision));
-    this._removeRevisionDirectory(previousDir, root);
+    if (previousRevision && previousRevision !== 'legacy' && previousRevision !== currentRevision) {
+      const previousDir = path.resolve(root, this._safeIdentity(documentId), this._safeIdentity(previousRevision));
+      this._removeRevisionDirectory(previousDir, root);
+    }
+    const safeCurrent = currentRevision ? this._safeIdentity(currentRevision) : '';
+    const documentDir = path.resolve(root, this._safeIdentity(documentId));
+    try {
+      if (documentDir.indexOf(root + path.sep) === 0 && fs.existsSync(documentDir)) {
+        for (const entry of fs.readdirSync(documentDir)) {
+          if (entry === safeCurrent) continue;
+          const siblingDir = path.join(documentDir, entry);
+          try {
+            if (fs.statSync(siblingDir).isDirectory()) {
+              this._removeRevisionDirectory(siblingDir, root);
+            }
+          } catch (_statErr) {}
+        }
+      }
+    } catch (_scanErr) {}
   }
 
   _removeRevisionDirectory(directory, knownRoot) {
@@ -969,6 +1013,8 @@ class FinalizeController {
       const captureOptions = {
         viewportWidth: this.app.viewport && this.app.viewport.width,
         viewportHeight: this.app.viewport && this.app.viewport.height,
+        bufferX: this.app.mapRenderer && this.app.mapRenderer.bufferX,
+        bufferY: this.app.mapRenderer && this.app.mapRenderer.bufferY,
         frameWidth: this.app.mapState && this.app.mapState.frameWidth,
         frameHeight: this.app.mapState && this.app.mapState.frameHeight
       };
@@ -990,37 +1036,45 @@ class FinalizeController {
             const tileSize = (snapshot && snapshot.sourceTileSize) || 256;
             const imageCache = new Map();
 
-            for (let i = 0; i < sampleIndices.length; i++) {
-              const cam = trajectory[sampleIndices[i]];
-              let frameCanvas = null;
-              if (assets && assets.length > 0 && typeof processor.renderFrameFromTiles === 'function') {
-                frameCanvas = await processor.renderFrameFromTiles(cam, assets, frameW, frameH, {
-                  tileSize,
-                  sourceCanvas,
-                  imageCache
-                });
-              } else {
-                frameCanvas = document.createElement('canvas');
-                frameCanvas.width = frameW;
-                frameCanvas.height = frameH;
-                const fCtx = frameCanvas.getContext('2d');
-                if (fCtx) fCtx.drawImage(sourceCanvas, 0, 0, frameW, frameH);
+            const compW = (snapshot && snapshot.composition && snapshot.composition.width) || captureOptions.frameWidth || 1920;
+            try {
+              for (let i = 0; i < sampleIndices.length; i++) {
+                const cam = trajectory[sampleIndices[i]];
+                let frameCanvas = null;
+                if (assets && assets.length > 0 && typeof processor.renderFrameFromTiles === 'function') {
+                  frameCanvas = await processor.renderFrameFromTiles(cam, assets, frameW, frameH, {
+                    tileSize,
+                    compWidth: compW,
+                    sourceCanvas,
+                    imageCache
+                  });
+                } else {
+                  frameCanvas = document.createElement('canvas');
+                  frameCanvas.width = frameW;
+                  frameCanvas.height = frameH;
+                  const fCtx = frameCanvas.getContext('2d');
+                  if (fCtx) fCtx.drawImage(sourceCanvas, 0, 0, frameW, frameH);
+                }
+                frameCanvases.push(frameCanvas);
               }
-              frameCanvases.push(frameCanvas);
-            }
 
-            // Save the high-quality PNG sequence (thumb_[docId]_0.png, thumb_[docId]_1.png, ...)
-            const seqPattern = prep.thumbnailTargetPath.replace(/\.png$/i, '_%d.png');
-            if (typeof processor.savePngSequence === 'function') {
-              await processor.savePngSequence(frameCanvases, seqPattern);
-            }
+              // Save the high-quality PNG sequence (thumb_[docId]_0.png, thumb_[docId]_1.png, ...)
+              const seqPattern = prep.thumbnailTargetPath.replace(/\.png$/i, '_%d.png');
+              if (typeof processor.savePngSequence === 'function') {
+                await processor.savePngSequence(frameCanvases, seqPattern);
+              }
 
-            // Also assemble filmstrip sprite sheet for backwards compatibility
-            if (prep.thumbnailStripTargetPath && typeof processor.createFilmstrip === 'function') {
-              await processor.createFilmstrip(frameCanvases, prep.thumbnailStripTargetPath, {
-                frameWidth: frameW,
-                frameHeight: frameH
-              });
+              // Also assemble filmstrip sprite sheet for backwards compatibility
+              if (prep.thumbnailStripTargetPath && typeof processor.createFilmstrip === 'function') {
+                await processor.createFilmstrip(frameCanvases, prep.thumbnailStripTargetPath, {
+                  frameWidth: frameW,
+                  frameHeight: frameH
+                });
+              }
+            } finally {
+              for (const fc of frameCanvases) {
+                if (fc) { fc.width = 0; fc.height = 0; }
+              }
             }
           }
         } catch (seqErr) {

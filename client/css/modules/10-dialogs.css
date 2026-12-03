@@ -14,7 +14,10 @@
 
 .opengeo-dialog-panel {
   position: relative;
-  width: min(390px, 100%);
+  width: min(390px, calc(100vw - 16px));
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   color: var(--text-primary);
   background: var(--bg-panel, #181818);
@@ -65,7 +68,7 @@
 
 .opengeo-dialog-icon-btn svg { width: 14px; height: 14px; }
 
-.opengeo-dialog-content { padding: 6px 14px 14px; }
+.opengeo-dialog-content { padding: 6px 14px 14px; overflow-y: auto; flex: 1; min-height: 0; }
 
 .opengeo-dialog-content p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
 

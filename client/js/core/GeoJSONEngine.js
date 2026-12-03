@@ -70,7 +70,15 @@
   }
 
   function countGeometryVertices(geometry) {
-    if (!geometry || !geometry.coordinates) return 0;
+    if (!geometry) return 0;
+    if (geometry.type === 'GeometryCollection' && Array.isArray(geometry.geometries)) {
+      let total = 0;
+      for (let i = 0; i < geometry.geometries.length; i++) {
+        total += countGeometryVertices(geometry.geometries[i]);
+      }
+      return total;
+    }
+    if (!geometry.coordinates) return 0;
     let count = 0;
     function walk(coords) {
       if (!Array.isArray(coords) || coords.length === 0) return;
@@ -278,8 +286,21 @@
     const removeSlivers = opts.removeInternalSlivers !== false;
     const maxSliverRatio = opts.maxSliverAreaRatio || 0.015;
 
-    const polygonFeatures = (selectedFeatures || [])
-      .filter(f => f && f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'))
+    const extractedPolygons = [];
+    const extractPolys = (geom, props) => {
+      if (!geom) return;
+      if (geom.type === 'GeometryCollection' && Array.isArray(geom.geometries)) {
+        for (let i = 0; i < geom.geometries.length; i++) extractPolys(geom.geometries[i], props);
+      } else if (geom.type === 'Polygon' || geom.type === 'MultiPolygon') {
+        extractedPolygons.push({ type: 'Feature', properties: props || {}, geometry: geom });
+      }
+    };
+    for (let i = 0; i < (selectedFeatures || []).length; i++) {
+      const f = selectedFeatures[i];
+      if (f && f.geometry) extractPolys(f.geometry, f.properties);
+    }
+
+    const polygonFeatures = extractedPolygons
       .map(f => snapFeatureCoordinates(f, snapPrecision))
       .map(f => {
         if (!f || !f.geometry) return null;
@@ -554,7 +575,10 @@
     const safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lat) || 0));
     const rad = (safeLat * Math.PI) / 180;
     const mN = Math.log(Math.tan(Math.PI / 4 + rad / 2));
-    const normLng = ((((Number(lng) || 0) + 180) % 360 + 360) % 360) - 180;
+    const numLng = Number(lng) || 0;
+    const normLng = Math.abs(numLng - 180) <= 1e-9
+      ? 180
+      : ((((numLng + 180) % 360 + 360) % 360) - 180);
     const wx = ((normLng + 180) / 360) * MAP_SIZE;
     const wy = ((1 - mN / Math.PI) / 2) * MAP_SIZE;
     return [wx, wy];

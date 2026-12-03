@@ -3007,14 +3007,18 @@ assertDoesNotThrow(() => {
   const migrationStart = host.indexOf('function opengeoNormalizeVectorFeatureControls');
   const listStart = host.indexOf('function opengeoFeatureList');
   const migrationSection = host.slice(migrationStart, listStart);
+  const shapeOpacityOk = shapeSection.includes("shapeLayer.property('Opacity').expression = 'effect(\"Visible\")") ||
+      (shapeSection.includes("'ADBE Opacity'") && shapeSection.includes('effect("Visible")(1)'));
+  const migrationOpacityOk = migrationSection.includes("group.labels[labelIndex].property('Opacity').expression") ||
+      migrationSection.includes("opengeoTransformProp(group.labels[labelIndex], 'ADBE Opacity', 'Opacity').expression");
   if (controllerStart < 0 || shapeStart < 0 || migrationStart < 0 ||
       controllerSection.includes("opengeoVectorAddCheckbox(fx, 'Visible'") || controllerSection.includes('Stroke Color') ||
       !shapeSection.includes('opengeoVectorAddCheckbox(fx, "Visible", true)') ||
-      !shapeSection.includes("shapeLayer.property('Opacity').expression = 'effect(\"Visible\")") ||
+      !shapeOpacityOk ||
       shapeSection.includes('safeControllerName') ||
       !migrationSection.includes("opengeoVectorReadEffectValue(controller, 'Stroke Color'") ||
       migrationSection.indexOf("opengeoVectorReadEffectValue(controller, 'Stroke Color'") > migrationSection.indexOf('controllerEffects.property(effectIndex).remove()') ||
-      !migrationSection.includes("group.labels[labelIndex].property('Opacity').expression") ||
+      !migrationOpacityOk ||
       !dispatcher.includes("'feature.normalizeControls'") ||
       manager.indexOf("invoke('feature.normalizeControls'") > manager.indexOf("invoke('feature.list'") ||
       !html.includes('js/core/FeatureManager.js?v=5')) {
@@ -5342,6 +5346,428 @@ assertDoesNotThrow(() => {
     global.document = prevHudDoc;
   }
 }, 'Regression Guardrails: abortable GeoJSON FileReader, choropleth/label sidebar sync, L-shape Box Select, antimeridian wrap, 260+ signature hash, and 3D/2D hysteresis');
+
+assertDoesNotThrow(() => {
+  // P0-1: host/modules/json2.jsx works in a JSON-free ES3 VM context
+  const es3Sandbox = { Array, Object, String, Number, Boolean, Math, SyntaxError, parseInt, isFinite, JSON: undefined };
+  const es3Ctx = vm.createContext(es3Sandbox);
+  const json2Code = fs.readFileSync(path.resolve(__dirname, '../host/modules/json2.jsx'), 'utf8');
+  vm.runInContext(json2Code, es3Ctx);
+  const encoded = es3Ctx.JSON.stringify({ ok: true, items: ['Algérie', 42, false, null], n: Infinity });
+  const decoded = es3Ctx.JSON.parse(encoded);
+  if (!decoded || decoded.ok !== true || decoded.items[0] !== 'Algérie' || decoded.items[1] !== 42 || decoded.n !== null) {
+    throw new Error('ES3 json2.jsx roundtrip failed in JSON-free ExtendScript sandbox');
+  }
+
+  // P0-3: ToolbarController._bindProviderSettings binds explicit 'click' event name on #provider-settings-save
+  const tbSource = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
+  if (!tbSource.includes("this._listen(document.getElementById('provider-settings-save'), 'click',")) {
+    throw new Error('#provider-settings-save listener is missing explicit click event name');
+  }
+
+  // P0-5 & P0-7: FinalizeStateMachine transitions PLANNING -> PREPARING_STAGE -> DOWNLOADING_TILES and preserves finalized lon/zoom
+  const { FinalizeStateMachine } = require('../client/js/core/fsm/FinalizeStateMachine.js');
+  const fsm = new FinalizeStateMachine();
+  ['VALIDATING', 'PLANNING', 'PREPARING_STAGE', 'DOWNLOADING_TILES', 'STITCHING_MEGATILES', 'HOST_PREPARING', 'HOST_COMMITTING', 'FINALIZED'].forEach(st => {
+    if (!fsm.transition(st)) throw new Error(`FSM failed valid transition to ${st}`);
+  });
+  const MapSession = require('../client/js/core/MapSession.js');
+  const FinalizeController = require('../client/js/core/FinalizeController.js');
+  const session = {
+    isFinalized: false,
+    finalizedCamera: null,
+    mapState: { latitude: 0, longitude: 0, compZoom: 4 },
+    _notify() {},
+    completeOperation() {},
+    setFinalized(flag, opts) { return MapSession.prototype.setFinalized.call(this, flag, opts); }
+  };
+  const fc = new FinalizeController({
+    session,
+    metadataManager: { saveSnapshotToComp: async () => true },
+    aeBridge: { invoke: async () => ({ ok: true }) }
+  });
+  fc._applyCommittedFinalizeState(
+    {
+      compId: 101,
+      revisionId: 'rev-1',
+      snapshot: { camera: { lat: 36.75, lon: 3.05, zoom: 8 } }
+    },
+    { metadataApplied: true },
+    []
+  ).catch(() => {});
+  if (!session.finalizedCamera || session.finalizedCamera.lng !== 3.05 || session.finalizedCamera.zoom !== 8) {
+    throw new Error(`FinalizeController setFinalized lost camera lon/zoom: ${JSON.stringify(session.finalizedCamera)}`);
+  }
+
+  // P0-6: Disk eviction protects active download paths and excludes PreviewMegaTiles
+  const OpenGeo = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/OpenGeoEngine.js'), 'OpenGeo', {
+    console, require, Set, Map, Math, Date, Buffer, Uint8Array, window: {}
+  });
+  const cacheTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-p06-'));
+  try {
+    const pMegaDir = path.join(cacheTmp, 'PreviewMegaTiles');
+    fs.mkdirSync(pMegaDir, { recursive: true });
+    const megaPng = path.join(pMegaDir, 'mega.png');
+    const tileOld = path.join(cacheTmp, 'old.png');
+    const tileProtected = path.join(cacheTmp, 'active.png');
+    fs.writeFileSync(megaPng, Buffer.alloc(1000, 1));
+    fs.writeFileSync(tileOld, Buffer.alloc(1000, 2));
+    fs.writeFileSync(tileProtected, Buffer.alloc(1000, 3));
+    const protSet = new Set([tileProtected.replace(/\\/g, '/').toLowerCase()]);
+    OpenGeo.Engine._enforceDiskCacheBudget(cacheTmp, 1100, protSet);
+    if (!fs.existsSync(megaPng) || !fs.existsSync(tileProtected) || fs.existsSync(tileOld)) {
+      throw new Error('Disk cache eviction failed to protect PreviewMegaTiles or active protectedPaths');
+    }
+  } finally {
+    fs.rmSync(cacheTmp, { recursive: true, force: true });
+  }
+
+  // P0-8: Separate Features GeoJSON > 20 features groups into <= 3 typed layers and passes FeatureManager._validatePreviewPayload
+  const VectorMapManager = require('../client/js/core/VectorMapManager.js');
+  const FeatureManager = require('../client/js/core/FeatureManager.js');
+  const vmm = new VectorMapManager({ mapState: { longitude: 0 } });
+  const twentyFiveFeats = Array.from({ length: 25 }, (_, i) => ({
+    type: 'Feature',
+    properties: { name: `Region ${i}` },
+    geometry: { type: 'Polygon', coordinates: [[[i, 0], [i + 0.5, 0], [i + 0.5, 0.5], [i, 0.5], [i, 0]]] }
+  }));
+  const largeSepPayload = vmm._buildGeoJSONPayload(
+    { ok: true, features: twentyFiveFeats },
+    'large-sep.geojson',
+    {
+      importConfig: {
+        mode: 'separate',
+        selectedFeatures: twentyFiveFeats,
+        featureMetas: twentyFiveFeats.map((_, i) => ({ name: `Region ${i}`, fillColor: i % 2 ? '#10b981' : '#f59e0b', fillOpacity: 65 }))
+      }
+    }
+  );
+  FeatureManager.prototype._validatePreviewPayload.call({}, largeSepPayload);
+  if (largeSepPayload.layers.length !== 1 || largeSepPayload.layers[0].features.length !== 25 || !largeSepPayload.layers[0].perFeatureStyle) {
+    throw new Error('Large Separate-Features GeoJSON did not pack cleanly into grouped perFeatureStyle layer');
+  }
+}, 'Phase 1 P0 Guardrails: ES3 json2.jsx, provider save click, Finalize lon/zoom + FSM, protected cache eviction, and >20 GeoJSON Separate packing');
+
+assertAsync(async () => {
+  const root = path.resolve(__dirname, '..');
+
+  // 1. TilePlanner: zoomKeyframes curved interpolation & overlapping zoomTransitions clamping
+  const plannerSandbox = {
+    console, Math, Number, Array, Object, Set, Map,
+    MercatorProjection: require(path.join(root, 'client/js/map/MercatorProjection.js')),
+    MercatorMath: require(path.join(root, 'client/js/core/geometry/MercatorMath.js')),
+    TileAddress: require(path.join(root, 'client/js/tiles/TileAddress.js'))
+  };
+  loadBrowserClass(path.join(root, 'client/js/tiles/CoveragePlanner.js'), 'CoveragePlanner', plannerSandbox);
+  loadBrowserClass(path.join(root, 'client/js/tiles/PlacementExpander.js'), 'PlacementExpander', plannerSandbox);
+  const TilePlanner = loadBrowserClass(path.join(root, 'client/js/engine/TilePlanner.js'), 'TilePlanner', plannerSandbox);
+  const planner = new TilePlanner({ _buildTileUrl: (_s, x, y, z) => `https://tile.invalid/${z}/${x}/${y}.png` });
+  const plan = planner.createPlan(
+    [
+      { lat: 10, lon: 10, zoom: 10, time: 0 },
+      { lat: 10.5, lon: 10.5, zoom: 10, time: 0.5 },
+      { lat: 20, lon: 20, zoom: 6, time: 1 },
+      { lat: 20, lon: 20, zoom: 11, time: 1.5 }
+    ],
+    {
+      zoomKeyframes: [
+        { time: 0, lat: 10, lon: 10, zoom: 10 },
+        { time: 1, lat: 20, lon: 20, zoom: 6 },
+        { time: 1.5, lat: 20, lon: 20, zoom: 11 }
+      ],
+      qualityOffset: 0,
+      sourceTileSize: 256,
+      maxSourceZoom: 19,
+      sourceKey: 'osm',
+      fetchWidth: 1280,
+      fetchHeight: 720,
+      fps: 24,
+      blendDuration: 0.8
+    }
+  );
+  if (!Array.isArray(plan) || plan.length === 0 || !Array.isArray(plan.zoomTransitions) || plan.zoomTransitions.length < 2) {
+    throw new Error('TilePlanner failed to produce plan with zoomTransitions');
+  }
+  if (plan.zoomTransitions[0].endTime > plan.zoomTransitions[1].startTime + 1e-6) {
+    throw new Error('TilePlanner failed to clamp overlapping zoomTransitions windows');
+  }
+
+  // 2. Viewport: pitch + bearing unprojectScreenPoint round-trip & fitBounds clamp
+  const vpSandbox = {
+    console, Math, Number, Object,
+    MercatorProjection: require(path.join(root, 'client/js/map/MercatorProjection.js'))
+  };
+  const MapState = loadBrowserClass(path.join(root, 'client/js/MapState.js'), 'MapState', vpSandbox);
+  loadBrowserClass(path.join(root, 'client/js/map/core/ViewportTransform.js'), 'ViewportTransform', vpSandbox);
+  const Viewport = loadBrowserClass(path.join(root, 'client/js/map/Viewport.js'), 'Viewport', vpSandbox);
+  const ms = new MapState();
+  ms.panelWidth = 800; ms.panelHeight = 600; ms.latitude = 36.75; ms.longitude = 3.05; ms.uiZoom = 8; ms.pitch = 35; ms.bearing = 40;
+  const vp = new Viewport(ms);
+  const pt = vp.latLngToScreen(37.1, 3.4);
+  // Forward-project 2D canvas point through CSS perspective(d) rotateX(pitch) rotateZ(-bearing)
+  const d = vp._get3DPerspectivePx();
+  const radB = (40 * Math.PI) / 180;
+  const radP = (35 * Math.PI) / 180;
+  const cx = pt.x - 400;
+  const cy = pt.y - 300;
+  const rx = cx * Math.cos(radB) + cy * Math.sin(radB);
+  const ry = -cx * Math.sin(radB) + cy * Math.cos(radB);
+  const scaleP = d / (d - ry * Math.sin(radP));
+  const sx = 400 + rx * scaleP;
+  const sy = 300 + ry * Math.cos(radP) * scaleP;
+  const roundTrip = vp.screenToLatLng(sx, sy);
+  if (Math.abs(roundTrip.lat - 37.1) > 0.001 || Math.abs(roundTrip.lng - 3.4) > 0.001) {
+    throw new Error(`Viewport 3D screenToLatLng round-trip drifted: ${JSON.stringify(roundTrip)}`);
+  }
+
+  // 3. UniversalGeoParser: Format A with meter altitude
+  const UniversalGeoParser = require(path.join(root, 'client/js/map/UniversalGeoParser.js'));
+  const parsedA = UniversalGeoParser.parse('https://www.google.com/maps/place/Algiers/@36.75,3.04,2500m/data=!3m1!1e3!8m2!3d36.752887!4d3.042048');
+  if (!parsedA.valid || parsedA.zoom >= 20 || parsedA.zoom < 10) {
+    throw new Error(`UniversalGeoParser Format A meter scale incorrect: ${JSON.stringify(parsedA)}`);
+  }
+
+  // 4. Antimeridian continuity: +180deg preservation & Fiji ring unwrap
+  const GeoJSONEngine = require(path.join(root, 'client/js/core/GeoJSONEngine.js'));
+  const w180 = GeoJSONEngine.latLngToWorldPoint(0, 180);
+  if (Math.abs(w180[0] - 262144) > 1e-6) {
+    throw new Error(`GeoJSONEngine.latLngToWorldPoint(+180) wrapped to ${w180[0]} instead of 262144`);
+  }
+  const OsmBoundaryService = require(path.join(root, 'client/js/core/OsmBoundaryService.js'));
+  const obs = new OsmBoundaryService();
+  const fijiProjected = obs.projectRing([[179, -18], [-179, -18], [-179, -17], [179, -17], [179, -18]]);
+  if (!fijiProjected || Math.abs(fijiProjected[1][0] - fijiProjected[0][0]) > 5000) {
+    throw new Error(`OsmBoundaryService.projectRing failed to unwrap antimeridian edge: ${JSON.stringify(fijiProjected)}`);
+  }
+
+  // 5. ThumbnailProcessor: 3D overscan crop
+  const ThumbnailProcessor = require(path.join(root, 'client/js/core/ThumbnailProcessor.js'));
+  const tp = new ThumbnailProcessor();
+  const drawCalls = [];
+  const fakePng = 'data:image/png;base64,' + Buffer.from(
+    '89504e470d0a1a0a' +
+    '0000000d494844520000000100000001080200000000000000' +
+    '0000000049454e4400000000',
+    'hex'
+  ).toString('base64');
+  const fakeCanvas = { width: 0, height: 0, getContext: () => ({ drawImage: (...a) => drawCalls.push(a), imageSmoothingEnabled: false }), toDataURL: () => fakePng };
+  const origDoc = global.document;
+  const tpTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-tp-'));
+  const thumbDir = path.join(tpTmp, 'OpenGeo_Assets', 'Thumbnails');
+  fs.mkdirSync(thumbDir, { recursive: true });
+  global.document = { createElement: () => fakeCanvas };
+  try {
+    await tp.captureCanvas(
+      { width: 1320, height: 880, clientWidth: 660, clientHeight: 440 },
+      path.join(thumbDir, 'thumb_phase3.png'),
+      { viewportWidth: 300, viewportHeight: 200, frameWidth: 280, frameHeight: 180 }
+    );
+    if (!drawCalls.length || Math.round(drawCalls[0][3]) !== 560 || Math.round(drawCalls[0][1]) !== 380) {
+      throw new Error(`ThumbnailProcessor 3D overscan crop incorrect: ${JSON.stringify(drawCalls[0])}`);
+    }
+    if (fakeCanvas.width !== 0 || fakeCanvas.height !== 0) {
+      throw new Error('ThumbnailProcessor did not zero temporary canvas dimensions');
+    }
+  } finally {
+    if (origDoc === undefined) delete global.document; else global.document = origDoc;
+    fs.rmSync(tpTmp, { recursive: true, force: true });
+  }
+}, 'Phase 3 Guardrails: Nonlinear TilePlanner, 3D Viewport unproject, Google Format A meter scale, Antimeridian unwrap, and Thumbnail 3D overscan crop');
+
+assertAsync(async () => {
+  const root = path.resolve(__dirname, '..');
+
+  // 1. GeoJSONLayer preserves rawIndex alignment across null-geometry features
+  const GeoJSONLayer = require(path.join(root, 'client/js/overlays/GeoJSONLayer.js'));
+  const layer = new GeoJSONLayer(null, null, { silent: true });
+  const loadRes = layer.loadGeoJSON({
+    ok: true,
+    features: [
+      { type: 'Feature', properties: { name: 'A' }, geometry: { type: 'Point', coordinates: [1, 1] } },
+      { type: 'Feature', properties: { name: 'Empty' }, geometry: null },
+      { type: 'Feature', properties: { name: 'B' }, geometry: { type: 'Point', coordinates: [2, 2] } }
+    ]
+  });
+  if (!loadRes.ok || layer.features.length !== 3 || loadRes.featureCount !== 2 || layer.features[2].properties.name !== 'B') {
+    throw new Error('GeoJSONLayer shifted feature indices when null-geometry feature was present');
+  }
+
+  // 2. FeatureManager: isClosed: false preserves LineString & _getRingSamplePoint returns interior point
+  const FeatureManager = require(path.join(root, 'client/js/core/FeatureManager.js'));
+  const fm = new FeatureManager({});
+  const lineFeats = fm.payloadToGeoJSONFeatures({
+    layers: [{
+      isClosed: false,
+      features: [{ name: 'Flight', isClosed: false, rings: [[[131072, 131072], [140000, 120000]]] }]
+    }]
+  });
+  if (!lineFeats.length || lineFeats[0].geometry.type !== 'LineString') {
+    throw new Error(`Open line payload was coerced to ${lineFeats[0] && lineFeats[0].geometry.type}`);
+  }
+  const concaveRing = [[0, 0], [10, 0], [10, 10], [5, 2], [0, 10], [0, 0]];
+  const samplePt = fm._getRingSamplePoint(concaveRing);
+  if (samplePt[0] === 0 && samplePt[1] === 0) {
+    throw new Error('FeatureManager._getRingSamplePoint fell back to boundary vertex ring[0]');
+  }
+
+  // 3. GeoJSONEngine.countGeometryVertices handles GeometryCollection
+  const GeoJSONEngine = require(path.join(root, 'client/js/core/GeoJSONEngine.js'));
+  const gcCount = GeoJSONEngine.countGeometryVertices({
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'Point', coordinates: [1, 2] },
+      { type: 'LineString', coordinates: [[0, 0], [1, 1], [2, 2]] }
+    ]
+  });
+  if (gcCount !== 4) {
+    throw new Error(`GeoJSONEngine.countGeometryVertices returned ${gcCount} instead of 4 for GeometryCollection`);
+  }
+
+  // 4. PolylineMath.simplifyRingsForZoom stays within tight limit across many islands
+  const PolylineMath = require(path.join(root, 'client/js/core/geometry/PolylineMath.js'));
+  const manyIslands = Array.from({ length: 120 }, (_, i) => [
+    [i * 10, 0], [i * 10 + 2, 0], [i * 10 + 4, 2], [i * 10 + 4, 4], [i * 10 + 2, 4], [i * 10, 2], [i * 10, 0]
+  ]);
+  const simplifiedIslands = PolylineMath.simplifyRingsForZoom(manyIslands, 4, 500);
+  const totalSimplifiedPts = simplifiedIslands.reduce((s, r) => s + r.length, 0);
+  if (totalSimplifiedPts > 500) {
+    throw new Error(`PolylineMath exceeded tight 500-point budget (${totalSimplifiedPts} pts)`);
+  }
+
+  // 5. GeoDataRepository._computeCoordinatesBBox iterative deep array safety
+  const GeoDataRepository = require(path.join(root, 'client/js/core/GeoDataRepository.js'));
+  let deepCoords = [12, 34];
+  for (let i = 0; i < 2000; i++) deepCoords = [deepCoords];
+  const deepBbox = GeoDataRepository.prototype._computeCoordinatesBBox(deepCoords);
+  if (deepBbox.minX !== 12 || deepBbox.minY !== 34) {
+    throw new Error('GeoDataRepository._computeCoordinatesBBox failed on deeply nested array');
+  }
+
+  // 6. GeographyIdentityResolver rejects arbitrary infix substrings in resolveContinentQuery
+  const GeographyIdentityResolver = require(path.join(root, 'client/js/core/GeographyIdentityResolver.js'));
+  const resolver = new GeographyIdentityResolver(null, {
+    countryIndex: { countries: {}, iso2ToIso3: {} },
+    continentsIndex: { continents: { AS: { name: 'Asia', aliases: ['asia'] }, AF: { name: 'Africa', aliases: ['africa'] } } }
+  });
+  if (resolver.resolveContinentQuery('ric')) {
+    throw new Error('GeographyIdentityResolver falsely matched infix substring "ric" to Africa');
+  }
+  if (!resolver.resolveContinentQuery('asia')) {
+    throw new Error('GeographyIdentityResolver failed valid match "asia"');
+  }
+
+  // 7. OsmBoundaryService bounds memory cache & deduplicates concurrent requests
+  const OsmBoundaryService = require(path.join(root, 'client/js/core/OsmBoundaryService.js'));
+  const obs = new OsmBoundaryService();
+  for (let k = 0; k < 25; k++) obs._setBoundedCache(obs._memoryCache, `C${k}_z6`, { ok: true }, obs.MAX_MEMORY_CACHE_ENTRIES);
+  if (obs._memoryCache.size > obs.MAX_MEMORY_CACHE_ENTRIES) {
+    throw new Error(`OsmBoundaryService memory cache exceeded limit (${obs._memoryCache.size})`);
+  }
+}, 'Phase 4 Guardrails: GeoJSONLayer rawIndex alignment, open-line payload conversion, GeometryCollection vertex count, PolylineMath budget, iterative BBox, continent matching, and bounded OsmBoundaryService cache');
+
+assertAsync(async () => {
+  const root = path.resolve(__dirname, '..');
+
+  // 1. SyncManager quiet auto-export on zoom/pan NEVER opens #download-modal
+  const emitted = [];
+  const syncSandbox = {
+    console, setTimeout, clearTimeout, Math, Number, String, Object, Array, Promise,
+    globalEventBus: { emit: (evt, payload) => emitted.push({ evt, payload }) },
+    OperationSnapshot: {
+      capture: (_app, opts) => ({
+        operationId: 'sync-test',
+        kind: opts.kind,
+        generation: opts.generation,
+        documentId: 'doc-1',
+        compId: 101,
+        sourceKey: 'esri',
+        sourceTileSize: 256,
+        isFinalized: false,
+        camera: { lat: 36, lon: 3, zoom: 6, pitch: 0, bearing: 0 },
+        composition: { width: 1920, height: 1080, displayName: 'Test Map' },
+        isCurrent: () => true
+      })
+    },
+    DownloadSession: class {
+      cancel() {}
+      async sync(cb) {
+        if (cb) cb(1, 2);
+        return { plan: [], results: [], tiles: [], camera: { lat: 36, lon: 3, zoom: 6 } };
+      }
+    },
+    CoverageContract: { assertCompleteCoverage() {} }
+  };
+  const SyncManager = loadBrowserClass(path.join(root, 'client/js/core/SyncManager.js'), 'SyncManager', syncSandbox);
+  const mockApp = {
+    activeCompId: 101,
+    session: {
+      generations: { sync: 1 },
+      operations: { sync: 'idle' },
+      mapState: { latitude: 36, longitude: 3, compZoom: 6, tileSize: 256 },
+      beginOperation: () => 1,
+      completeOperation() {},
+      failOperation() {},
+      cancelOperation() {},
+      nextGeneration: () => 2
+    },
+    aeBridge: {
+      isHostInitialized: true,
+      invokeWithPayloadFile: async () => ({ compId: 101, tilesImported: 0, tilesTotal: 0 })
+    },
+    metadataManager: { saveToComp: async () => {} },
+    featureManager: { refresh: async () => { throw new Error('Should not refresh features on quiet pan/zoom sync'); } }
+  };
+  const sm = new SyncManager(mockApp);
+  sm._packPreviewTiles = async (t) => t;
+  sm._cleanupPreviewMegaTiles = async () => {};
+  await sm.exportToAE(false, true);
+  if (emitted.some(e => e.evt === 'ui:download_modal' && e.payload && e.payload.show === true)) {
+    throw new Error('Quiet auto-export on pan/zoom opened #download-modal (looks like auto-Finalize)');
+  }
+
+  // 2. Explicit non-quiet export uses Draft Preview labels, never Finalize branding
+  emitted.length = 0;
+  mockApp.featureManager = { refresh: async () => {} };
+  await sm.exportToAE(true, false);
+  const modalOpens = emitted.filter(e => e.evt === 'ui:download_modal' && e.payload && e.payload.show === true);
+  if (!modalOpens.length || modalOpens.some(e => /Finalize/i.test(String(e.payload.subtitle || '')))) {
+    throw new Error('Explicit preview sync modal missing Draft Preview subtitle or falsely labeled Finalize');
+  }
+
+  // 3. OperationPresenter neutral fallback never labels generic modals as Finalize
+  const els = {};
+  ['download-modal', 'dl-cancel', 'dl-title', 'dl-subtitle', 'dl-phase-badge', 'dl-info'].forEach(id => {
+    els[id] = { style: {}, textContent: '' };
+  });
+  const origDoc = global.document;
+  global.document = { getElementById: (id) => els[id] || null };
+  try {
+    const OperationPresenter = require(path.join(root, 'client/js/ui/OperationPresenter.js'));
+    const presenter = new OperationPresenter({ emit() {} }, { subscribe() {} });
+    presenter._applyDownloadModal({ show: true, info: 'Syncing...' });
+    if (/Finalize/i.test(els['dl-subtitle'].textContent)) {
+      throw new Error(`OperationPresenter defaulted non-Finalize modal subtitle to "${els['dl-subtitle'].textContent}"`);
+    }
+  } finally {
+    if (origDoc === undefined) delete global.document; else global.document = origDoc;
+  }
+
+  // 4. InputHandler._applyZoomStep uses viewport.screenToCanvasPoint for 3D anchor
+  const zoomCalls = [];
+  const ihSandbox = { console, Math, Date, Number, requestAnimationFrame: () => 1, cancelAnimationFrame() {} };
+  const InputHandler = loadBrowserClass(path.join(root, 'client/js/ui/InputHandler.js'), 'InputHandler', ihSandbox);
+  const fakeCanvas = { addEventListener() {}, removeEventListener() {}, style: {} };
+  const ih = new InputHandler(fakeCanvas, {
+    screenToCanvasPoint: (x, y) => ({ x: x + 42, y: y - 17 }),
+    zoomAtGeoPoint: (z, lat, lng, cx, cy) => zoomCalls.push({ z, lat, lng, cx, cy })
+  });
+  ih._wheelAnchorGeo = { lat: 36, lng: 3 };
+  ih._wheelAnimationPoint = { x: 100, y: 200 };
+  ih._applyZoomStep(9);
+  if (!zoomCalls.length || zoomCalls[0].cx !== 142 || zoomCalls[0].cy !== 183) {
+    throw new Error(`InputHandler._applyZoomStep did not pass unprojected canvas point: ${JSON.stringify(zoomCalls)}`);
+  }
+}, 'Auto-Finalize modal suppression on zoom/pan, neutral OperationPresenter defaults, and 3D wheel zoom anchor');
 
 // Summary
 Promise.all(pendingAsyncTests).then(() => {

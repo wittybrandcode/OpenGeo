@@ -56,8 +56,27 @@ class OperationPresenter {
     if (!data || !data.show) {
       modal.style.display = 'none';
       if (cancelButton) cancelButton.style.display = 'none';
-      const speed = document.getElementById('dl-speed');
-      if (speed) speed.textContent = '--';
+      const resets = {
+        'dl-title': 'Downloading Tiles',
+        'dl-subtitle': 'Map Tile Transfer',
+        'dl-phase-badge': 'In Progress',
+        'dl-info': 'Preparing tiles...',
+        'dl-percent': '0%',
+        'dl-done': '0',
+        'dl-total': '0',
+        'dl-remaining-tiles': '0 left',
+        'dl-remaining-size': '0.0 MB',
+        'dl-total-size': 'Total: ~0.0 MB',
+        'dl-speed': '--',
+        'dl-eta': 'ETA: --',
+        'dl-transferred-text': '0.0 MB downloaded'
+      };
+      for (const elId of Object.keys(resets)) {
+        const node = document.getElementById(elId);
+        if (node) node.textContent = resets[elId];
+      }
+      const progress = document.getElementById('dl-progress-bar');
+      if (progress) progress.style.width = '0%';
       return;
     }
     modal.style.display = 'flex';
@@ -70,11 +89,11 @@ class OperationPresenter {
     }
     const subtitle = document.getElementById('dl-subtitle');
     if (subtitle) {
-      subtitle.textContent = data.subtitle || (data.phase === 'stitching' ? 'Lossless Canvas Compilation' : 'High-Resolution Map Finalize');
+      subtitle.textContent = data.subtitle || (data.phase === 'stitching' ? 'Lossless Canvas Compilation' : 'Map Tile Transfer');
     }
     const phaseBadge = document.getElementById('dl-phase-badge');
     if (phaseBadge) {
-      phaseBadge.textContent = data.phaseBadge || (data.phase === 'stitching' ? 'Stage 2 of 2' : 'Stage 1 of 2');
+      phaseBadge.textContent = data.phaseBadge || (data.phase === 'stitching' ? 'Assembling' : 'In Progress');
     }
 
     // Info Subline
@@ -147,6 +166,14 @@ class OperationPresenter {
         transferredText.textContent = `${data.totalMB.toFixed(1)} MB completed`;
       }
     }
+  }
+
+  dispose() {
+    if (this._pendingModalRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._pendingModalRaf);
+      this._pendingModalRaf = null;
+    }
+    this._pendingModalData = null;
   }
 }
 

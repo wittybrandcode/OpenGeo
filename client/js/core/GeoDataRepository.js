@@ -397,19 +397,22 @@ class GeoDataRepository {
 
   _computeCoordinatesBBox(coordinates) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const visit = (value) => {
-      if (!Array.isArray(value)) return;
+    const stack = [coordinates];
+    while (stack.length > 0) {
+      const value = stack.pop();
+      if (!Array.isArray(value)) continue;
       if (value.length >= 2 && typeof value[0] === 'number' && typeof value[1] === 'number') {
-        if (!Number.isFinite(value[0]) || !Number.isFinite(value[1])) return;
-        minX = Math.min(minX, value[0]);
-        minY = Math.min(minY, value[1]);
-        maxX = Math.max(maxX, value[0]);
-        maxY = Math.max(maxY, value[1]);
-        return;
+        if (!Number.isFinite(value[0]) || !Number.isFinite(value[1])) continue;
+        if (value[0] < minX) minX = value[0];
+        if (value[1] < minY) minY = value[1];
+        if (value[0] > maxX) maxX = value[0];
+        if (value[1] > maxY) maxY = value[1];
+        continue;
       }
-      for (let i = 0; i < value.length; i++) visit(value[i]);
-    };
-    visit(coordinates);
+      for (let i = 0; i < value.length; i++) {
+        stack.push(value[i]);
+      }
+    }
     return { minX, minY, maxX, maxY };
   }
 

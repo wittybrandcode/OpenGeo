@@ -30,7 +30,9 @@ class InputHandler {
       pointercancel: this._onPointerCancel.bind(this),
       pointerleave: this._onPointerLeave.bind(this),
       wheel: this._onWheel.bind(this),
-      dblclick: this._onDoubleClick.bind(this)
+      dblclick: this._onDoubleClick.bind(this),
+      contextmenu: (e) => e.preventDefault(),
+      blur: () => this._onPointerCancel({})
     };
     
     this._setupEvents();
@@ -44,7 +46,10 @@ class InputHandler {
     this.canvas.addEventListener('pointerleave', this._boundHandlers.pointerleave);
     this.canvas.addEventListener('wheel', this._boundHandlers.wheel, { passive: false });
     this.canvas.addEventListener('dblclick', this._boundHandlers.dblclick);
-    this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+    this.canvas.addEventListener('contextmenu', this._boundHandlers.contextmenu);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('blur', this._boundHandlers.blur);
+    }
   }
 
   _onPointerDown(e) {
@@ -206,11 +211,14 @@ class InputHandler {
   }
 
   _onPointerCancel(e) {
+    if (!this.dragging) return;
     if (!this.isTilt) this._flushPan();
     this.dragging = false;
+    this._dragMoved = false;
+    this._downPoint = null;
     this.isTilt = false;
     this.lastPointer = null;
-    this.canvas.style.cursor = 'grab';
+    if (this.canvas && this.canvas.style) this.canvas.style.cursor = 'grab';
   }
 
   _getScreenPoint(e) {
@@ -255,7 +263,10 @@ class InputHandler {
 
   _applyZoomStep(zoom) {
     if (typeof this.viewport.zoomAtGeoPoint === 'function' && this._wheelAnchorGeo) {
-      this.viewport.zoomAtGeoPoint(zoom, this._wheelAnchorGeo.lat, this._wheelAnchorGeo.lng, this._wheelAnimationPoint.x, this._wheelAnimationPoint.y);
+      const anchorPt = typeof this.viewport.screenToCanvasPoint === 'function'
+        ? this.viewport.screenToCanvasPoint(this._wheelAnimationPoint.x, this._wheelAnimationPoint.y)
+        : this._wheelAnimationPoint;
+      this.viewport.zoomAtGeoPoint(zoom, this._wheelAnchorGeo.lat, this._wheelAnchorGeo.lng, anchorPt.x, anchorPt.y);
     } else {
       this.viewport.zoomAtPoint(zoom, this._wheelAnimationPoint.x, this._wheelAnimationPoint.y);
     }
@@ -392,6 +403,10 @@ class InputHandler {
     this.canvas.removeEventListener('pointerleave', this._boundHandlers.pointerleave);
     this.canvas.removeEventListener('wheel', this._boundHandlers.wheel);
     this.canvas.removeEventListener('dblclick', this._boundHandlers.dblclick);
+    this.canvas.removeEventListener('contextmenu', this._boundHandlers.contextmenu);
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('blur', this._boundHandlers.blur);
+    }
     this._boundHandlers = null;
   }
 }

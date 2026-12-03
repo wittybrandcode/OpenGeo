@@ -22,12 +22,35 @@ class TilePlanner {
     }
 
     const blendDuration = options.blendDuration !== undefined ? options.blendDuration : 0;
+    const zoomKeyframes = Array.isArray(options.zoomKeyframes) && options.zoomKeyframes.length > 1
+      ? options.zoomKeyframes
+      : null;
+
+    // Align sampled frame positions to AE MapPivot's nonlinear screen-space trajectory on zoom+pan intervals
+    const resolvedFrames = (zoomKeyframes && typeof MercatorMath !== 'undefined' && typeof MercatorMath.screenSpaceTrajectoryPoint === 'function')
+      ? frames.map((f, idx) => {
+          const ft = f && f.time !== undefined ? Number(f.time) : null;
+          if (!Number.isFinite(ft)) return f;
+          let k1 = null, k2 = null;
+          for (let ki = 0; ki < zoomKeyframes.length - 1; ki++) {
+            if (ft >= zoomKeyframes[ki].time && ft <= zoomKeyframes[ki + 1].time) {
+              k1 = zoomKeyframes[ki];
+              k2 = zoomKeyframes[ki + 1];
+              break;
+            }
+          }
+          if (!k1 || !k2 || k2.time <= k1.time || Math.abs((k2.zoom || 0) - (k1.zoom || 0)) <= 0.2) return f;
+          const u = Math.max(0, Math.min(1, (ft - k1.time) / (k2.time - k1.time)));
+          const pt = MercatorMath.screenSpaceTrajectoryPoint(k1, k2, u, { currentZoom: f.zoom });
+          return Object.assign({}, f, { lat: pt.lat, lon: pt.lng });
+        })
+      : frames;
 
     let minZoom = 99;
     let maxZoom = -1;
     const frameZooms = [];
-    for (let i = 0; i < frames.length; i++) {
-      const f = frames[i];
+    for (let i = 0; i < resolvedFrames.length; i++) {
+      const f = resolvedFrames[i];
       if (f.zoom < minZoom) minZoom = f.zoom;
       if (f.zoom > maxZoom) maxZoom = f.zoom;
       const z = Math.max(0, Math.min(maxSourceZoom, Math.floor(f.zoom + currentQualityOffset)));
@@ -39,28 +62,35 @@ class TilePlanner {
 
     // Detect zoom level boundary transitions across frames
     const zoomTransitions = [];
-    if (blendDuration > 0 && frames.length > 1) {
-      for (let i = 1; i < frames.length; i++) {
+    if (blendDuration > 0 && resolvedFrames.length > 1) {
+      for (let i = 1; i < resolvedFrames.length; i++) {
         const prevZ = frameZooms[i - 1];
         const currZ = frameZooms[i];
         if (prevZ !== currZ) {
-          const prevTime = frames[i - 1].time !== undefined ? frames[i - 1].time : ((i - 1) / 30);
-          const currTime = frames[i].time !== undefined ? frames[i].time : (i / 30);
+          const prevTime = resolvedFrames[i - 1].time !== undefined ? resolvedFrames[i - 1].time : ((i - 1) / 30);
+          const currTime = resolvedFrames[i].time !== undefined ? resolvedFrames[i].time : (i / 30);
           const boundaryTime = (prevTime + currTime) / 2;
-          const startTime = Math.max(0, boundaryTime - blendDuration / 2);
+          let startTime = Math.max(0, boundaryTime - blendDuration / 2);
           const endTime = boundaryTime + blendDuration / 2;
+
+          const prevTr = zoomTransitions.length ? zoomTransitions[zoomTransitions.length - 1] : null;
+          if (prevTr && startTime < prevTr.endTime) {
+            const mid = Number(((prevTr.boundaryTime + boundaryTime) / 2).toFixed(4));
+            prevTr.endTime = Math.min(prevTr.endTime, mid);
+            startTime = Math.max(startTime, mid);
+          }
 
           const existing = zoomTransitions.find(t =>
             t.fromZoom === prevZ && t.toZoom === currZ && Math.abs(t.startTime - startTime) < blendDuration
           );
-          if (!existing) {
+          if (!existing && endTime > startTime) {
             zoomTransitions.push({
               fromZoom: prevZ,
               toZoom: currZ,
               boundaryTime: Number(boundaryTime.toFixed(4)),
               startTime: Number(startTime.toFixed(4)),
               endTime: Number(endTime.toFixed(4)),
-              duration: blendDuration
+              duration: Number((endTime - startTime).toFixed(4))
             });
           }
         }
@@ -72,8 +102,8 @@ class TilePlanner {
     // Spatial Cache to prevent redundant calculations for identical/near-identical frames
     let lastFrameState = { lat: null, lon: null, zoom: null, pitch: null, bearing: null, extraZooms: [], tiles: [] };
 
-    for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
-      const frame = frames[frameIndex];
+    for (let frameIndex = 0; frameIndex < resolvedFrames.length; frameIndex++) {
+      const frame = resolvedFrames[frameIndex];
       const frameDownloadZoom = frameZooms[frameIndex];
       const effectiveZoom = frameDownloadZoom;
 

@@ -37,7 +37,12 @@ class FeatureOverlayLayer {
       const stroke = this._cssColor(definition.strokeColor, defaultStroke, 1);
       const features = definition.features || [];
       for (let featureIndex = 0; featureIndex < features.length; featureIndex++) {
-        const rings = features[featureIndex].rings || [];
+        const featObj = features[featureIndex] || {};
+        const rings = featObj.rings || [];
+        const featFill = featObj.fillColor ? this._cssColor(featObj.fillColor, fill, 1) : fill;
+        const featStroke = featObj.strokeColor ? this._cssColor(featObj.strokeColor, stroke, 1) : stroke;
+        const featFillOpacity = featObj.fillOpacity !== undefined ? Number(featObj.fillOpacity) : Number(definition.fillOpacity);
+        const featStrokeOpacity = featObj.strokeOpacity !== undefined ? featObj.strokeOpacity : definition.strokeOpacity;
         const screenRings = [];
         let fMinX = Infinity, fMaxX = -Infinity, fMinY = Infinity, fMaxY = -Infinity;
         for (let ringIndex = 0; ringIndex < rings.length; ringIndex++) {
@@ -76,14 +81,14 @@ class FeatureOverlayLayer {
           }
           if (closed) ctx.closePath();
         }
-        if (closed && Number(definition.fillOpacity) > 0) {
-          ctx.globalAlpha = Math.max(0, Math.min(1, Number(definition.fillOpacity) / 100));
-          ctx.fillStyle = fill;
+        if (closed && Number(featFillOpacity) > 0) {
+          ctx.globalAlpha = Math.max(0, Math.min(1, Number(featFillOpacity) / 100));
+          ctx.fillStyle = featFill;
           ctx.fill('evenodd');
         }
-        if (definition.strokeOpacity !== 0 || isSelected) {
-          ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(definition.strokeOpacity === undefined ? 100 : definition.strokeOpacity) / 100));
-          ctx.strokeStyle = isSelected ? '#38bdf8' : stroke;
+        if (featStrokeOpacity !== 0 || isSelected) {
+          ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(featStrokeOpacity === undefined ? 100 : featStrokeOpacity) / 100));
+          ctx.strokeStyle = isSelected ? '#38bdf8' : featStroke;
           ctx.lineWidth = Math.max(1.25, Math.min(6, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
           ctx.stroke();
         }
@@ -169,16 +174,29 @@ class FeatureOverlayLayer {
   _toScreenPath(ring) {
     if (!Array.isArray(ring)) return [];
     const baseWorld = 262144;
+    const halfWorld = baseWorld / 2;
     const displayWorld = MercatorProjection.getWorldSize(this.viewport.zoom, this.viewport.tileSize);
     const scale = displayWorld / baseWorld;
     const center = MercatorProjection.latLngToWorldPoint(this.viewport.centerLat, this.viewport.centerLng, 10, 256);
     const points = [];
+    let prevRawX = null;
+    let prevDx = 0;
     for (let index = 0; index < ring.length; index++) {
       const point = ring[index];
       if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue;
-      let dx = point[0] - center.x;
-      while (dx > baseWorld / 2) dx -= baseWorld;
-      while (dx < -baseWorld / 2) dx += baseWorld;
+      let dx;
+      if (prevRawX === null) {
+        dx = point[0] - center.x;
+        while (dx > halfWorld) dx -= baseWorld;
+        while (dx < -halfWorld) dx += baseWorld;
+      } else {
+        let step = point[0] - prevRawX;
+        while (step > halfWorld) step -= baseWorld;
+        while (step < -halfWorld) step += baseWorld;
+        dx = prevDx + step;
+      }
+      prevRawX = point[0];
+      prevDx = dx;
       points.push({
         x: this.viewport.width / 2 + dx * scale,
         y: this.viewport.height / 2 + (point[1] - center.y) * scale

@@ -53,15 +53,49 @@ function withUndoGroup(name, operation) {
 function opengeoIsManagedPayloadFile(file) {
   try {
     if (!file) return false;
-    var rootFolder = new Folder(Folder.userData.fsName + '/OpenGeo/temp');
-    var rootPath = String(rootFolder.fsName || '').replace(/\\/g, '/').toLowerCase();
     var filePath = String(file.fsName || '').replace(/\\/g, '/').toLowerCase();
-    if (!rootPath || !filePath) return false;
-    if (rootPath.charAt(rootPath.length - 1) !== '/') rootPath += '/';
-    return filePath.indexOf(rootPath) === 0;
+    if (!filePath) return false;
+    var candidates = [];
+    if (typeof Folder !== 'undefined' && Folder.userData) {
+      candidates.push(new Folder(Folder.userData.fsName + '/OpenGeo/temp'));
+    }
+    if (typeof Folder !== 'undefined' && Folder.temp) {
+      candidates.push(new Folder(Folder.temp.fsName + '/OpenGeo/temp'));
+    }
+    for (var i = 0; i < candidates.length; i++) {
+      var rootPath = String(candidates[i].fsName || '').replace(/\\/g, '/').toLowerCase();
+      if (!rootPath) continue;
+      if (rootPath.charAt(rootPath.length - 1) !== '/') rootPath += '/';
+      if (filePath.indexOf(rootPath) === 0) return true;
+    }
+    return false;
   } catch (error) {
     return false;
   }
+}
+
+function opengeoProp(owner, matchName, fallbackName) {
+  if (!owner) return null;
+  var prop = null;
+  try {
+    if (matchName) prop = owner.property(matchName);
+  } catch (e1) {
+    prop = null;
+  }
+  if (!prop && fallbackName) {
+    try { prop = owner.property(fallbackName); } catch (e2) { prop = null; }
+  }
+  return prop;
+}
+
+function opengeoTransformProp(layer, matchName, fallbackName) {
+  if (!layer) return null;
+  var xform = opengeoProp(layer, 'ADBE Transform Group', 'Transform');
+  if (xform && typeof xform.property === 'function') {
+    var inner = opengeoProp(xform, matchName, fallbackName);
+    if (inner) return inner;
+  }
+  return opengeoProp(layer, matchName, fallbackName);
 }
 
 function opengeoIsValidObject(obj) {
@@ -271,18 +305,18 @@ function opengeoEnsureMapBed(mapComp, mapPivot, documentId, revision, sourceKey)
     var bedLayer = findLayerByName(mapComp, bedName);
     var bedColor = opengeoResolveProviderBedColor(sourceKey);
     if (!bedLayer && mapComp.layers && typeof mapComp.layers.addSolid === 'function') {
-      bedLayer = mapComp.layers.addSolid(bedColor, bedName, 2048, 2048, 1, mapComp.duration);
+      bedLayer = mapComp.layers.addSolid(bedColor, bedName, 2048, 2048, mapComp.pixelAspect || 1, mapComp.duration);
     }
     if (!bedLayer) return null;
     bedLayer.threeDLayer = true;
     bedLayer.enabled = true;
     bedLayer.guideLayer = false;
     bedLayer.comment = opengeoOwnershipComment(documentId || 'legacy', 'map-bed', revision || 'active');
-    bedLayer.property('Anchor Point').setValue([0, 0, 0]);
+    opengeoTransformProp(bedLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]);
     bedLayer.parent = mapPivot;
-    bedLayer.property('Position').setValue([-MAP_SIZE, -MAP_SIZE, 1]);
+    opengeoTransformProp(bedLayer, 'ADBE Position', 'Position').setValue([-MAP_SIZE, -MAP_SIZE, 1]);
     var bedScale = ((MAP_SIZE * 3) / 2048) * 100;
-    bedLayer.property('Scale').setValue([bedScale, bedScale, 100]);
+    opengeoTransformProp(bedLayer, 'ADBE Scale', 'Scale').setValue([bedScale, bedScale, 100]);
     if (typeof bedLayer.moveToEnd === 'function') bedLayer.moveToEnd();
     return bedLayer;
   } catch (bedErr) {

@@ -70,12 +70,12 @@ function opengeoImportCompositionTiles(mapComp, mapPivot, folders, tiles, data, 
     footageItem.comment = opengeoOwnershipComment(data.documentId || 'legacy', ownershipRole, revision, tileOwnershipExtra);
     tileLayer.comment = opengeoOwnershipComment(data.documentId || 'legacy', ownershipRole, revision, tileOwnershipExtra);
     var anchorVal = (tileGeometry.anchorOffset !== undefined) ? tileGeometry.anchorOffset : tileGeometry.gutterPixels;
-    tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0]);
+    opengeoTransformProp(tileLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([anchorVal, anchorVal, 0]);
     tileLayer.parent = mapPivot;
-    tileLayer.property('Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
+    opengeoTransformProp(tileLayer, 'ADBE Position', 'Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
     // The client writes a one-pixel edge-extruded gutter. It overlaps only
     // duplicated edge texels while this exact scale keeps map features fixed.
-    tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100]);
+    opengeoTransformProp(tileLayer, 'ADBE Scale', 'Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100]);
     try {
       tileLayer.quality = LayerQuality.BEST;
       tileLayer.samplingQuality = (typeof LayerSamplingQuality !== 'undefined' && LayerSamplingQuality.BICUBIC)

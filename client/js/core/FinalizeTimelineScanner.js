@@ -49,7 +49,8 @@ class FinalizeTimelineScanner {
       fetchHeight,
       gutterTiles: 1,
       includeBaseCoverage: true,
-      blendDuration: (typeof TilePlanner !== 'undefined' && TilePlanner.DEFAULT_BLEND_DURATION) || 0.25
+      blendDuration: (typeof TilePlanner !== 'undefined' && TilePlanner.DEFAULT_BLEND_DURATION) || 0.25,
+      zoomKeyframes: Array.isArray(trajectory && trajectory.keyframes) ? trajectory.keyframes : null
     };
 
     const planner = this.tilePlanner || (typeof TilePlanner !== 'undefined' ? new TilePlanner() : null);

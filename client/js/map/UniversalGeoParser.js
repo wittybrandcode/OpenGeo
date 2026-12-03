@@ -98,8 +98,13 @@
         const lat = parseFloat(dataMatch[1]);
         const lng = parseFloat(dataMatch[2]);
         if (this._isValidCoords(lat, lng)) {
-          const zoomMatch = str.match(/@(?:-?\d+(?:\.\d+)?),(?:-?\d+(?:\.\d+)?),([0-9.]+)(?:m|z)/i);
-          const zoom = zoomMatch ? this._clampZoom(parseFloat(zoomMatch[1])) : 15;
+          const zoomMatch = str.match(/@(?:-?\d+(?:\.\d+)?),(?:-?\d+(?:\.\d+)?),([0-9.]+)(m|z)/i);
+          let zoom = 15;
+          if (zoomMatch) {
+            const rawVal = parseFloat(zoomMatch[1]);
+            const unit = zoomMatch[2] ? zoomMatch[2].toLowerCase() : 'z';
+            zoom = unit === 'm' ? this._metersToZoom(rawVal) : this._clampZoom(rawVal);
+          }
           return {
             valid: true,
             source: 'Google Maps',

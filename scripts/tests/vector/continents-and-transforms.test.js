@@ -131,12 +131,13 @@ function runContinentsSuite() {
           comment: '',
           threeDLayer: false,
           property: (name) => {
-            if (name === 'Anchor Point') return { setValue: () => {} };
-            if (name === 'Position') return {
+            if (name === 'ADBE Transform Group' || name === 'Transform') return null;
+            if (name === 'Anchor Point' || name === 'ADBE Anchor Point') return { setValue: () => {} };
+            if (name === 'Position' || name === 'ADBE Position') return {
               set expression(val) { createdExpr = val; },
               get expression() { return createdExpr; }
             };
-            if (name === 'Marker') return { setValueAtTime: () => {} };
+            if (name === 'Marker' || name === 'ADBE Marker') return { setValueAtTime: () => {} };
             return { setValue: () => {} };
           }
         };

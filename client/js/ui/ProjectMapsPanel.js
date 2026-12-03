@@ -23,6 +23,8 @@ class ProjectMapsPanel {
     this._onRefresh = () => this.refresh();
     this._onKeyDown = event => {
       if (!this.modal || !this.modal.classList.contains('visible')) return;
+      const openDialog = document.getElementById('opengeo-dialog');
+      if (openDialog && openDialog.classList.contains('visible')) return;
       if (event.key === 'Escape') { event.preventDefault(); this.close(); }
       else if (event.key === 'Tab') {
         const controls = Array.prototype.slice.call(this.modal.querySelectorAll('button:not([disabled])'));
@@ -49,15 +51,7 @@ class ProjectMapsPanel {
   }
 
   destroy() {
-    this._clearAutoPlayTimers();
-    if (this.openButton) this.openButton.removeEventListener('click', this._onOpen);
-    if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);
-    if (this.refreshButton) this.refreshButton.removeEventListener('click', this._onRefresh);
-    document.removeEventListener('keydown', this._onKeyDown);
-    if (typeof this._unsubscribeThumbnail === 'function') {
-      this._unsubscribeThumbnail();
-      this._unsubscribeThumbnail = null;
-    }
+    this.dispose();
   }
 
   open() {
@@ -567,7 +561,8 @@ class ProjectMapsPanel {
   }
 
   async _openMap(map, card) {
-    if (card.disabled) return;
+    if (this._isOpeningMap || card.disabled) return;
+    this._isOpeningMap = true;
     card.disabled = true;
     try {
       const opened = await this.app.aeBridge.invoke('project.openOpenGeoMap', {
@@ -584,6 +579,8 @@ class ProjectMapsPanel {
       card.disabled = false;
       globalEventBus.emit('toast:show', { message: 'Could not open map: ' + error.message, type: 'error', duration: 5000 });
       this.refresh();
+    } finally {
+      this._isOpeningMap = false;
     }
   }
 
@@ -612,12 +609,14 @@ class ProjectMapsPanel {
   dispose() {
     this._clearAutoPlayTimers();
     this._revision++;
+    this._isOpeningMap = false;
     if (this.openButton) this.openButton.removeEventListener('click', this._onOpen);
     if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);
     if (this.refreshButton) this.refreshButton.removeEventListener('click', this._onRefresh);
     document.removeEventListener('keydown', this._onKeyDown);
-    if (typeof globalEventBus !== 'undefined' && this._onThumbnailUpdated) {
-      globalEventBus.off('project-maps:thumbnail-updated', this._onThumbnailUpdated);
+    if (typeof this._unsubscribeThumbnail === 'function') {
+      this._unsubscribeThumbnail();
+      this._unsubscribeThumbnail = null;
     }
   }
 }

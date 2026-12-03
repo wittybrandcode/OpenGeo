@@ -29,11 +29,53 @@ class FeatureManager {
       : null;
   }
 
+  _shouldPersistPayload(type, sourceId) {
+    if (type === 'geojson' || type === 'route' || type === 'pin' || type === 'unmanaged') return true;
+    return type === 'country' && /-(studio10m|ultra-osm)$/i.test(String(sourceId || ''));
+  }
+
+  async _resolveItemPreviewPayload(item) {
+    if (!item) return null;
+    if (item.sourcePath) {
+      try {
+        return await this._readManagedPayload(item.sourcePath, item.id);
+      } catch (error) {
+        console.warn('[FeatureManager] Preview payload rejected:', error.message);
+        return null;
+      }
+    }
+    if (item.type === 'country' && this.app.geoDataRepository) {
+      const rawSrc = String(item.sourceId || item.id.replace(/^country-/i, ''));
+      if (/-studio10m$/i.test(rawSrc) && typeof this.app.geoDataRepository.resolveStudioCountryOutlineAsync === 'function') {
+        const cleanIso = rawSrc.replace(/-studio10m$/i, '');
+        const resolvedStudio = await this.app.geoDataRepository.resolveStudioCountryOutlineAsync(cleanIso);
+        if (resolvedStudio && resolvedStudio.features && resolvedStudio.features.length) {
+          return this._buildCountryPayload(item, resolvedStudio);
+        }
+      }
+      const cleanCode = rawSrc.replace(/-(studio10m|ultra-osm)$/i, '');
+      const resolved = this.app.geoDataRepository.getCountryOutline(cleanCode);
+      if (resolved && resolved.features && resolved.features.length) {
+        return this._buildCountryPayload(item, resolved);
+      }
+    } else if (item.type === 'continent' && this.app.geoDataRepository) {
+      const code = String(item.sourceId || item.id).replace(/^continent-/i, '');
+      const resolved = this.app.geoDataRepository.getContinentOutline(code);
+      if (resolved && resolved.features && resolved.features.length) {
+        return this._buildContinentPayload(item, resolved);
+      }
+    }
+    return null;
+  }
+
   async registerImported(payload, type, hostResult) {
     this._validatePreviewPayload(payload);
     const id = payload.featureId || payload.featureSignature;
+    const sourceId = payload.sourceId || payload.sourceName || '';
     let sourcePath = null;
-    if (type === 'geojson') sourcePath = await this._persistPayload(id, payload);
+    if (this.storageDir && this._shouldPersistPayload(type, sourceId)) {
+      sourcePath = await this._persistPayload(id, payload);
+    }
     const descriptor = {
       id, type, name: payload.displayName || payload.layerName || id,
       sourceId: payload.sourceId || payload.sourceName || '',
@@ -54,8 +96,11 @@ class FeatureManager {
     this._validatePreviewPayload(payload);
     const id = payload.featureId || payload.featureSignature;
     const existing = this.registry.get(id);
+    const sourceId = payload.sourceId || payload.sourceName || '';
     let sourcePath = existing && existing.sourcePath || null;
-    if (type === 'geojson') sourcePath = await this._persistPayload(id, payload);
+    if (this.storageDir && this._shouldPersistPayload(type, sourceId)) {
+      sourcePath = await this._persistPayload(id, payload);
+    }
     const descriptor = {
       id, type, name: payload.displayName || payload.layerName || id,
       sourceId: payload.sourceId || payload.sourceName || '',
@@ -132,7 +177,7 @@ class FeatureManager {
     }
   }
 
-  async hydrate(items) {
+  async hydrate(items, preservedPayloads = null) {
     const revision = ++this._hydrateRevision;
     const compId = this.app.activeCompId || null;
     this.registry.replaceAll(items || []);
@@ -140,17 +185,9 @@ class FeatureManager {
     const previews = {};
     for (let index = 0; index < current.length; index++) {
       const item = current[index];
-      let payload = null;
-      if (item.type === 'country' && this.app.geoDataRepository) {
-        const resolved = this.app.geoDataRepository.getCountryOutline(item.sourceId);
-        if (resolved && resolved.features && resolved.features.length) payload = this._buildCountryPayload(item, resolved);
-      } else if (item.type === 'continent' && this.app.geoDataRepository) {
-        const code = item.sourceId ? item.sourceId.replace(/^continent-/, '') : item.id;
-        const resolved = this.app.geoDataRepository.getContinentOutline(code);
-        if (resolved && resolved.features && resolved.features.length) payload = this._buildContinentPayload(item, resolved);
-      } else if (item.type === 'geojson' && item.sourcePath) {
-        try { payload = await this._readManagedPayload(item.sourcePath, item.id); }
-        catch (error) { console.warn('[FeatureManager] Preview payload rejected:', error.message); payload = null; }
+      let payload = await this._resolveItemPreviewPayload(item);
+      if (!payload && preservedPayloads && preservedPayloads[item.id]) {
+        payload = preservedPayloads[item.id];
       }
       if (revision !== this._hydrateRevision || this.app.activeCompId !== compId) return false;
       previews[item.id] = payload;
@@ -184,6 +221,7 @@ class FeatureManager {
     for (let index = 0; index < hostItems.length; index++) {
       const host = hostItems[index];
       seen[host.id] = true;
+      if (this._featureOperations && this._featureOperations.has(host.id)) continue;
       if (this.registry.get(host.id)) this.registry.setHostState(host.id, host, { silent: true });
       else {
         const type = host.id.indexOf('country-') === 0
@@ -195,12 +233,17 @@ class FeatureManager {
                   : (host.id.indexOf('pin-') === 0
                       ? 'pin'
                       : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged'))));
-        const sourceId = type === 'country' ? host.id.substring('country-'.length) : '';
+        const sourceId = type === 'country'
+          ? host.id.substring('country-'.length)
+          : (type === 'continent' ? host.id.substring('continent-'.length) : '');
         const sourcePath = type === 'geojson' ? this._getPayloadPath(host.id) : null;
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, ae: host }, { silent: true });
       }
     }
-    this.registry.list().forEach(item => { if (!seen[item.id]) this.registry.setHostState(item.id, null, { silent: true }); });
+    this.registry.list().forEach(item => {
+      if (this._featureOperations && this._featureOperations.has(item.id)) return;
+      if (!seen[item.id]) this.registry.setHostState(item.id, null, { silent: true });
+    });
   }
 
   async setVisibility(id, visible) {
@@ -241,28 +284,32 @@ class FeatureManager {
       if (item.hostPresent && compId && this.app.aeBridge) {
         await this.app.aeBridge.invoke('feature.updateStyle', { compId, featureId: id, style });
       }
-      if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
+      const latest = this.registry.get(id);
+      if (this.app.activeCompId !== compId || !latest) return false;
 
-      if (item.previewPayload) {
-        const p = Object.assign({}, item.previewPayload);
+      if (latest.previewPayload) {
+        const p = Object.assign({}, latest.previewPayload);
         if (Array.isArray(style.fillColor)) p.fillColor = style.fillColor.slice();
         if (Array.isArray(style.strokeColor)) p.strokeColor = style.strokeColor.slice();
         if (style.strokeWidth !== undefined && Number.isFinite(Number(style.strokeWidth))) {
           p.strokeWidth = Math.max(0.5, Math.min(24, Number(style.strokeWidth)));
         }
-        if (style.fillOpacity !== undefined && Number.isFinite(Number(style.fillOpacity))) {
-          p.fillOpacity = Math.max(0, Math.min(100, Number(style.fillOpacity)));
+        const validOpacity = (style.fillOpacity !== undefined && Number.isFinite(Number(style.fillOpacity)))
+          ? Math.max(0, Math.min(100, Number(style.fillOpacity)))
+          : null;
+        if (validOpacity !== null) {
+          p.fillOpacity = validOpacity;
         }
         p.layers = (p.layers || []).map(layer => Object.assign({}, layer, {
           fillColor: Array.isArray(style.fillColor) ? style.fillColor.slice() : layer.fillColor,
-          fillOpacity: style.fillOpacity !== undefined ? Math.max(0, Math.min(100, Number(style.fillOpacity))) : layer.fillOpacity,
+          fillOpacity: validOpacity !== null ? validOpacity : layer.fillOpacity,
           strokeColor: Array.isArray(style.strokeColor) ? style.strokeColor.slice() : layer.strokeColor
         }));
-        item.previewPayload = p;
-        if (item.type === 'geojson') {
-          try { item.sourcePath = await this._persistPayload(item.id, p); } catch (_pErr) {}
+        const nextItem = Object.assign({}, latest, { previewPayload: p });
+        if (this.storageDir && this._shouldPersistPayload(nextItem.type, nextItem.sourceId)) {
+          try { nextItem.sourcePath = await this._persistPayload(nextItem.id, p); } catch (_pErr) {}
         }
-        this.registry.upsert(item);
+        this.registry.upsert(nextItem);
         if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
           globalEventBus.emit('overlay:changed');
         }
@@ -328,7 +375,14 @@ class FeatureManager {
   }
 
   async refresh() {
-    await this.hydrate(this.registry.serialize());
+    const preservedPayloads = {};
+    const existing = this.registry.list();
+    for (let i = 0; i < existing.length; i++) {
+      if (existing[i] && existing[i].previewPayload) {
+        preservedPayloads[existing[i].id] = existing[i].previewPayload;
+      }
+    }
+    await this.hydrate(this.registry.serialize(), preservedPayloads);
     this.app._scheduleMetadataSave();
   }
 
@@ -336,25 +390,7 @@ class FeatureManager {
     const item = this.registry.get(id);
     if (!item) return null;
     if (item.previewPayload) return item.previewPayload;
-    if (item.type === 'country' && this.app.geoDataRepository) {
-      const resolved = this.app.geoDataRepository.getCountryOutline(item.sourceId);
-      if (resolved && resolved.features && resolved.features.length) {
-        return this._buildCountryPayload(item, resolved);
-      }
-    } else if (item.type === 'continent' && this.app.geoDataRepository) {
-      const code = item.sourceId ? item.sourceId.replace(/^continent-/, '') : item.id;
-      const resolved = this.app.geoDataRepository.getContinentOutline(code);
-      if (resolved && resolved.features && resolved.features.length) {
-        return this._buildContinentPayload(item, resolved);
-      }
-    } else if (item.type === 'geojson' && item.sourcePath) {
-      try {
-        return await this._readManagedPayload(item.sourcePath, item.id);
-      } catch (error) {
-        console.warn('[FeatureManager] Error reading managed payload:', error.message);
-      }
-    }
-    return null;
+    return this._resolveItemPreviewPayload(item);
   }
 
   payloadToGeoJSONFeatures(payload, item = {}) {
@@ -370,6 +406,36 @@ class FeatureManager {
       for (let f = 0; f < feats.length; f++) {
         const feat = feats[f];
         if (!feat || !Array.isArray(feat.rings) || !feat.rings.length) continue;
+        const isClosed = feat.isClosed !== false && layer.isClosed !== false;
+        if (!isClosed) {
+          const lines = [];
+          for (let r = 0; r < feat.rings.length; r++) {
+            const ring = feat.rings[r];
+            if (!Array.isArray(ring) || ring.length < 2) continue;
+            const geoLine = [];
+            for (let p = 0; p < ring.length; p++) {
+              const pt = ring[p];
+              if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+              const ll = this._worldPointToLatLng(pt[0], pt[1]);
+              geoLine.push([Number(ll.lng.toFixed(6)), Number(ll.lat.toFixed(6))]);
+            }
+            if (geoLine.length >= 2) lines.push(geoLine);
+          }
+          if (lines.length) {
+            result.push({
+              type: 'Feature',
+              properties: {
+                name: feat.name || item.name || payload.displayName || payload.layerName || 'Vector Line',
+                id: feat.id || item.id || payload.featureId
+              },
+              geometry: lines.length === 1
+                ? { type: 'LineString', coordinates: lines[0] }
+                : { type: 'MultiLineString', coordinates: lines }
+            });
+          }
+          continue;
+        }
+
         const convertedRings = [];
         for (let r = 0; r < feat.rings.length; r++) {
           const ring = feat.rings[r];
@@ -448,6 +514,20 @@ class FeatureManager {
   }
 
   _getRingSamplePoint(ring) {
+    if (!Array.isArray(ring) || ring.length < 3) return ring && ring[0];
+    const n = ring.length - 1;
+    // Try centroids of consecutive triplets (ear triangles) to locate a guaranteed interior point
+    for (let i = 0; i < n; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % n];
+      const c = ring[(i + 2) % n];
+      if (!a || !b || !c) continue;
+      const candidate = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+      if (this._isPointInGeoRing(candidate, ring)) return candidate;
+    }
+    // Fallback to opposing vertex midpoint
+    const mid = [(ring[0][0] + ring[Math.floor(n / 2)][0]) / 2, (ring[0][1] + ring[Math.floor(n / 2)][1]) / 2];
+    if (this._isPointInGeoRing(mid, ring)) return mid;
     return ring[0];
   }
 
@@ -591,8 +671,9 @@ class FeatureManager {
 
   _getPayloadPath(id) {
     if (!this.storageDir) return null;
-    const safeId = String(id).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120);
-    const safeDocumentId = String(this.app.session.documentId || 'document').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
+    const safeId = String(id).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
+    const docId = (this.app && this.app.session && this.app.session.documentId) || 'document';
+    const safeDocumentId = String(docId).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
     return this.path.join(this.storageDir, `${safeDocumentId}--${safeId}.json`);
   }
 

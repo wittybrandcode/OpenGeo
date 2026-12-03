@@ -12,7 +12,10 @@ class FeatureRegistry {
   upsert(item, options = {}) {
     const normalized = this._normalize(item);
     const existing = this._items.get(normalized.id);
-    if (existing && !normalized.previewPayload) normalized.previewPayload = existing.previewPayload || null;
+    if (existing) {
+      if (!normalized.previewPayload) normalized.previewPayload = existing.previewPayload || null;
+      normalized.previewAvailable = normalized.previewAvailable || existing.previewAvailable === true || !!normalized.previewPayload;
+    }
     const candidate = new Map(this._items);
     candidate.set(normalized.id, normalized);
     this._assertBudget(candidate);

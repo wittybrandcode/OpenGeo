@@ -22,6 +22,7 @@ class CountryHighlightLayer {
     }
 
     if (this.activeHighlight && this.activeHighlight.iso3 === code) {
+      if (autoFit) this.zoomToHighlight(48);
       return;
     }
 
@@ -109,13 +110,26 @@ class CountryHighlightLayer {
     const points = [];
     const halfWidth = this.viewport.width / 2;
     const halfHeight = this.viewport.height / 2;
+    const halfWorld = baseWorld / 2;
+    let prevRawX = null;
+    let prevDx = 0;
 
     for (let i = 0; i < ring.length; i++) {
       const pt = ring[i];
       if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
-      let dx = pt[0] - center.x;
-      while (dx > baseWorld / 2) dx -= baseWorld;
-      while (dx < -baseWorld / 2) dx += baseWorld;
+      let dx;
+      if (prevRawX === null) {
+        dx = pt[0] - center.x;
+        while (dx > halfWorld) dx -= baseWorld;
+        while (dx < -halfWorld) dx += baseWorld;
+      } else {
+        let step = pt[0] - prevRawX;
+        while (step > halfWorld) step -= baseWorld;
+        while (step < -halfWorld) step += baseWorld;
+        dx = prevDx + step;
+      }
+      prevRawX = pt[0];
+      prevDx = dx;
       points.push({
         x: halfWidth + dx * scale,
         y: halfHeight + (pt[1] - center.y) * scale
@@ -148,37 +162,39 @@ class CountryHighlightLayer {
 
     ctx.save();
 
-    // 1. Draw glowing translucent boundary polygon
+    // 1. Draw glowing translucent boundary polygon with evenodd hole support per feature
     for (let f = 0; f < features.length; f++) {
       const rings = features[f] && features[f].rings;
       if (!Array.isArray(rings)) continue;
 
+      ctx.beginPath();
+      let hasPath = false;
       for (let r = 0; r < rings.length; r++) {
         const points = this._toScreenPath(rings[r], scale, center, baseWorld);
         if (points.length < 3) continue;
-
-        ctx.beginPath();
+        hasPath = true;
         ctx.moveTo(points[0].x, points[0].y);
         for (let i = 1; i < points.length; i++) {
           ctx.lineTo(points[i].x, points[i].y);
         }
         ctx.closePath();
-
-        // Subtle modern glass fill - emerald identity #10b981
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
-        ctx.fill();
-
-        // High-definition white stroke with subtle emerald glow
-        ctx.save();
-        ctx.shadowColor = '#10b981';
-        ctx.shadowBlur = 8;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2;
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
-        ctx.stroke();
-        ctx.restore();
       }
+      if (!hasPath) continue;
+
+      // Subtle modern glass fill - emerald identity #10b981
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+      ctx.fill('evenodd');
+
+      // High-definition white stroke with subtle emerald glow
+      ctx.save();
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 8;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 2. Render floating glassmorphic country identification badge at country.label

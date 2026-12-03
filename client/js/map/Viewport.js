@@ -125,9 +125,27 @@ class Viewport {
     this._emitChanged();
   }
 
+  _get3DPerspectivePx() {
+    if (this.mapState && this.mapState.compWidth > 0 && this.mapState.frameWidth > 0 && this.mapState.frameHeight > 0) {
+      const compW = this.mapState.compWidth;
+      const compH = this.mapState.compHeight || 1080;
+      const scaleRatio = Math.min(this.mapState.frameWidth / compW, this.mapState.frameHeight / compH);
+      return Math.max(300, Math.round(compW * (50 / 36) * scaleRatio));
+    }
+    return 1000;
+  }
+
+  screenToCanvasPoint(px, py) {
+    if (typeof ViewportTransform !== 'undefined' && typeof ViewportTransform.unprojectScreenPoint === 'function') {
+      return ViewportTransform.unprojectScreenPoint(px, py, this.width, this.height, this.pitch, this.bearing, this._get3DPerspectivePx());
+    }
+    return { x: px, y: py };
+  }
+
   zoomAtPoint(newZoom, px, py) {
+    const pt = this.screenToCanvasPoint(px, py);
     const focus = this.screenToLatLng(px, py);
-    this.zoomAtGeoPoint(newZoom, focus.lat, focus.lng, px, py);
+    this.zoomAtGeoPoint(newZoom, focus.lat, focus.lng, pt.x, pt.y);
   }
 
   pan(dx, dy) {
@@ -162,7 +180,7 @@ class Viewport {
   fitBounds(south, north, west, east, padding = 60) {
     if (typeof ViewportTransform !== 'undefined' && ViewportTransform.fitBounds) {
       const fitted = ViewportTransform.fitBounds(south, north, west, east, this.width, this.height, this.minZoom, this.maxZoom, this.tileSize, padding);
-      this._commitCamera({ lat: fitted.centerLat, lng: fitted.centerLng, uiZoom: fitted.zoom });
+      this._commitCamera({ lat: fitted.centerLat, lng: fitted.centerLng, uiZoom: this.clampZoom(fitted.zoom) });
       this._emitChanged();
       return;
     }
@@ -225,7 +243,7 @@ class Viewport {
 
   screenToLatLng(px, py) {
     if (typeof ViewportTransform !== 'undefined' && ViewportTransform.screenToLatLng) {
-      return ViewportTransform.screenToLatLng(px, py, this.centerLat, this.centerLng, this.zoom, this.width, this.height, this.tileSize);
+      return ViewportTransform.screenToLatLng(px, py, this.centerLat, this.centerLng, this.zoom, this.width, this.height, this.tileSize, this.pitch, this.bearing, this._get3DPerspectivePx());
     }
     const center = this._effectiveCenterWorld();
     const size = MercatorProjection.getWorldSize(this.zoom, this.tileSize);

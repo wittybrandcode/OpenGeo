@@ -32,7 +32,7 @@
     "sync:versions": "node scripts/sync-versions.js",
     "verify:package": "node scripts/verify-package.js",
     "verify:release": "node scripts/verify-release.js",
-    "package:zxp": "npm run verify:release && npm run sync:versions && npm run verify:package && node scripts/zxp.js"
+    "package:zxp": "npm run sync:versions && npm run verify:release && npm run verify:package && node scripts/zxp.js"
   },
   "keywords": [
     "after-effects",

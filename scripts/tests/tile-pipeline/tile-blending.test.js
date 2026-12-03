@@ -257,10 +257,14 @@ runTest('TB.10: ExtendScript modules preserve exact content scale and offset onl
   const helpersCode = fs.readFileSync(sourcePath('host/modules/helpers.jsx'), 'utf8');
   assert(helpersCode.includes('function opengeoResolveTileGeometry'), 'helpers.jsx must centralize content/gutter geometry');
   assert(helpersCode.includes('contentPixels + (requestedGutter * 2) <= sourcePixels'), 'gutter must fit within the source footage');
-  assert(transactionCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTransaction.jsx must apply tileGeometry.anchorOffset');
-  assert(tilesCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTiles.jsx must apply tileGeometry.anchorOffset');
-  assert(transactionCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTransaction.jsx must use exact content scale');
-  assert(tilesCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTiles.jsx must use exact content scale');
+  assert(transactionCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])") ||
+    transactionCode.includes("opengeoTransformProp(tileLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTransaction.jsx must apply tileGeometry.anchorOffset');
+  assert(tilesCode.includes("tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0])") ||
+    tilesCode.includes("opengeoTransformProp(tileLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([anchorVal, anchorVal, 0])"), 'compositionTiles.jsx must apply tileGeometry.anchorOffset');
+  assert(transactionCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])") ||
+    transactionCode.includes("opengeoTransformProp(tileLayer, 'ADBE Scale', 'Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTransaction.jsx must use exact content scale');
+  assert(tilesCode.includes("tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])") ||
+    tilesCode.includes("opengeoTransformProp(tileLayer, 'ADBE Scale', 'Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100])"), 'compositionTiles.jsx must use exact content scale');
   assert(!transactionCode.includes('paddedScale'), 'compositionTransaction.jsx must not geometrically stretch tiles');
   assert(!tilesCode.includes('paddedScale'), 'compositionTiles.jsx must not geometrically stretch tiles');
 

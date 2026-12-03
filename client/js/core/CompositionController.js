@@ -68,38 +68,47 @@ class CompositionController {
 
   async load(compId) {
     const revision = ++this.loadRevision;
+    this._isLoading = true;
     const previewDrafts = this.app.featureManager
       ? this.app.featureManager.registry.list().filter(item => item.hostPresent === false && item.previewPayload)
       : [];
     this.app.activeCompId = compId;
     this.cancelPendingSave();
-    if (!compId) {
-      if (this.app.featureManager) await this.app.featureManager.hydrate(previewDrafts);
-      if (revision !== this.loadRevision || this.app.activeCompId) return false;
-      this.app._schedulePreviewRender();
-      globalEventBus.emit('ui:status', { message: 'No active OpenGeo composition.', isError: false });
-      return false;
+    if (this.app.syncManager && typeof this.app.syncManager.invalidateBackgroundWork === 'function') {
+      this.app.syncManager.invalidateBackgroundWork();
     }
-    const state = await this.app.metadataManager.loadFromComp(compId);
-    if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
-    if (!state) {
-      if (this.app.featureManager) await this.app.featureManager.hydrate([]);
+    try {
+      if (!compId) {
+        if (this.app.featureManager) await this.app.featureManager.hydrate(previewDrafts);
+        if (revision !== this.loadRevision || this.app.activeCompId) return false;
+        this.app._schedulePreviewRender();
+        globalEventBus.emit('ui:status', { message: 'No active OpenGeo composition.', isError: false });
+        return false;
+      }
+      const state = await this.app.metadataManager.loadFromComp(compId);
       if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
-      return false;
+      if (!state) {
+        if (this.app.featureManager) await this.app.featureManager.hydrate([]);
+        if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
+        return false;
+      }
+      this.hydrate(state, compId);
+      if (this.app.syncEngine) this.app.syncEngine._lastAeCamState = null;
+      if (this.app.featureManager) {
+        const features = Array.isArray(state.features) ? state.features.slice() : [];
+        const known = {};
+        features.forEach(item => { if (item && item.id) known[String(item.id)] = true; });
+        previewDrafts.forEach(item => { if (!known[String(item.id)]) features.push(item); });
+        await this.app.featureManager.hydrate(features);
+      }
+      if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
+      this.app._triggerTileUpdate();
+      this.app._updateUIInfo();
+      globalEventBus.emit('ui:status', { message: 'Loaded comp state', isError: false });
+      return true;
+    } finally {
+      if (revision === this.loadRevision) this._isLoading = false;
     }
-    this.hydrate(state, compId);
-    if (this.app.featureManager) {
-      const features = Array.isArray(state.features) ? state.features.slice() : [];
-      const known = {};
-      features.forEach(item => { if (item && item.id) known[String(item.id)] = true; });
-      previewDrafts.forEach(item => { if (!known[String(item.id)]) features.push(item); });
-      await this.app.featureManager.hydrate(features);
-    }
-    if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
-    this.app._triggerTileUpdate();
-    this.app._updateUIInfo();
-    globalEventBus.emit('ui:status', { message: 'Loaded comp state', isError: false });
-    return true;
   }
 
   async resolveActiveMapTarget() {
@@ -134,6 +143,7 @@ class CompositionController {
 
   scheduleSave() {
     this.cancelPendingSave();
+    if (this._isLoading) return;
     const compId = this.app.activeCompId;
     const documentId = this.app.session ? this.app.session.documentId : null;
     const loadRevision = this.loadRevision;

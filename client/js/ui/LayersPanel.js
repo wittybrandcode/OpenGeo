@@ -108,9 +108,15 @@ class LayersPanel {
   toggle() { if (this.panel && this.panel.classList.contains('visible')) this.close(); else this.open(); }
   open() {
     if (this.panel) { this.panel.classList.add('visible'); this.panel.setAttribute('aria-hidden', 'false'); }
+    if (this.toggleButton) this.toggleButton.setAttribute('aria-expanded', 'true');
+    if (this.headerToggleButton) this.headerToggleButton.setAttribute('aria-expanded', 'true');
     if (this.app.featureManager) this._run(() => this.app.featureManager.refresh());
   }
-  close() { if (this.panel) { this.panel.classList.remove('visible'); this.panel.setAttribute('aria-hidden', 'true'); } }
+  close() {
+    if (this.panel) { this.panel.classList.remove('visible'); this.panel.setAttribute('aria-hidden', 'true'); }
+    if (this.toggleButton) this.toggleButton.setAttribute('aria-expanded', 'false');
+    if (this.headerToggleButton) this.headerToggleButton.setAttribute('aria-expanded', 'false');
+  }
 
   render(items = []) {
     const safeItems = Array.isArray(items) ? items : [];
@@ -449,7 +455,8 @@ class LayersPanel {
       animateReveal: this.styleAnimateReveal ? this.styleAnimateReveal.checked : false,
       revealDuration: this.styleRevealDuration ? Number(this.styleRevealDuration.value) || 2 : 2
     };
-    await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
+    const result = await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
+    if (result === false) return;
     this._closeStyleModal();
     if (typeof globalEventBus !== 'undefined') {
       globalEventBus.emit('toast:show', { message: 'Vector style updated.', type: 'success', duration: 2200 });
@@ -469,8 +476,15 @@ class LayersPanel {
   }
 
   async _run(callback) {
-    try { await callback(); }
-    catch (error) { globalEventBus.emit('toast:show', { message: error.message, type: 'error', duration: 6000 }); }
+    try {
+      const res = await callback();
+      return res === false ? false : true;
+    } catch (error) {
+      if (typeof globalEventBus !== 'undefined') {
+        globalEventBus.emit('toast:show', { message: error.message, type: 'error', duration: 6000 });
+      }
+      return false;
+    }
   }
 }
 

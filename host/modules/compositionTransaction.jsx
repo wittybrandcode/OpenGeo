@@ -300,12 +300,12 @@ function opengeoPrepareCompositionRevision(jsonData) {
         footageItem.comment = opengeoOwnershipComment(documentId, 'final-staging', operationId, tileOwnershipExtra);
         tileLayer.comment = opengeoOwnershipComment(documentId, 'final-staging', operationId, tileOwnershipExtra);
         var anchorVal = (tileGeometry.anchorOffset !== undefined) ? tileGeometry.anchorOffset : tileGeometry.gutterPixels;
-        tileLayer.property('Anchor Point').setValue([anchorVal, anchorVal, 0]);
+        opengeoTransformProp(tileLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([anchorVal, anchorVal, 0]);
         tileLayer.parent = mapPivot;
-        tileLayer.property('Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
+        opengeoTransformProp(tileLayer, 'ADBE Position', 'Position').setValue([tile.x * worldTileSize, tile.y * worldTileSize, 0]);
         // Edge extrusion is baked into the source asset; do not scale tile
         // geometry past its Mercator extent to hide a rasterization seam.
-        tileLayer.property('Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100]);
+        opengeoTransformProp(tileLayer, 'ADBE Scale', 'Scale').setValue([tileGeometry.exactScale, tileGeometry.exactScale, 100]);
         try {
           tileLayer.quality = LayerQuality.BEST;
           tileLayer.samplingQuality = (typeof LayerSamplingQuality !== 'undefined' && LayerSamplingQuality.BICUBIC)
@@ -359,9 +359,10 @@ function opengeoPrepareCompositionRevision(jsonData) {
                   opacityProp.setValueAtTime(tr.endTime, 100);
                 }
               }
-              if (minInTime !== null && maxOutTime === null && minInTime > 0) {
+              if (minInTime !== null && minInTime > 0 && (maxOutTime === null || minInTime < maxOutTime)) {
                 tileLayer.inPoint = minInTime;
-              } else if (maxOutTime !== null && minInTime === null && maxOutTime < resolved.mapComp.duration) {
+              }
+              if (maxOutTime !== null && maxOutTime < resolved.mapComp.duration && (minInTime === null || maxOutTime > minInTime)) {
                 tileLayer.outPoint = maxOutTime;
               }
             }
@@ -509,6 +510,11 @@ function opengeoCommitCompositionRevision(args) {
       var mapPivot = findLayerByName(resolved.mapComp, 'MapPivot');
       if (mapPivot) {
         try {
+          if (resolved.mapComp.width !== resolved.containingComp.width) resolved.mapComp.width = resolved.containingComp.width;
+          if (resolved.mapComp.height !== resolved.containingComp.height) resolved.mapComp.height = resolved.containingComp.height;
+          if (resolved.containingComp.pixelAspect && resolved.mapComp.pixelAspect !== resolved.containingComp.pixelAspect) {
+            resolved.mapComp.pixelAspect = resolved.containingComp.pixelAspect;
+          }
           mapPivot.comment = opengeoOwnershipComment(documentId, 'pivot', operationId);
           opengeoInstallMapPivotExpressions(
             mapPivot, resolved.containingComp.name, resolved.controller.name,

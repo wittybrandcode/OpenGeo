@@ -87,6 +87,15 @@ function sourceInventory(projectRoot = root) {
   const hostCode = hostSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const duplicateHostFunctions = findDuplicateHostFunctions(hostFileSources);
   const extendScriptEs3AntiPatterns = findEs3AntiPatterns(hostCode);
+  const hostIndexSource = read('host/index.jsx');
+  const hasJsonPolyfill = /#include\s+"modules\/json2\.jsx"/.test(hostIndexSource) &&
+    fs.existsSync(path.join(projectRoot, 'host/modules/json2.jsx'));
+  const hostUnescapedNonAscii = hostFileSources
+    .filter(({ file, source }) => {
+      const stripped = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      return /[^\x00-\x7F]/.test(stripped) && source.charCodeAt(0) !== 0xFEFF;
+    })
+    .map(item => item.file);
   return {
     javascriptFiles: jsFiles.length,
     extendScriptFiles: hostFiles.length,
@@ -101,11 +110,13 @@ function sourceInventory(projectRoot = root) {
       workerOffscreenCanvas: /typeof window\.Worker\s*!==\s*['"]undefined['"]/.test(stitcher) &&
         /typeof OffscreenCanvas\s*!==\s*['"]undefined['"]/.test(stitcher) &&
         /Main Thread Fallback/.test(stitcher),
-      xhrTransport: /XMLHttpRequest/.test(networkFiles)
+      xhrTransport: /XMLHttpRequest/.test(networkFiles),
+      hostJsonPolyfill: hasJsonPolyfill
     },
     extendScriptLegacySyntax: !/(^|[^.$\w])(let|const|class)\s|=>|`/.test(hostCode),
     duplicateHostFunctions,
-    extendScriptEs3AntiPatterns
+    extendScriptEs3AntiPatterns,
+    hostUnescapedNonAscii
   };
 }
 
@@ -136,6 +147,9 @@ function auditCompatibility(options = {}) {
   }
   if (inventory.extendScriptEs3AntiPatterns && inventory.extendScriptEs3AntiPatterns.length) {
     failures.push(`ExtendScript ES3 compatibility issue(s): ${inventory.extendScriptEs3AntiPatterns.join('; ')}.`);
+  }
+  if (inventory.hostUnescapedNonAscii && inventory.hostUnescapedNonAscii.length) {
+    failures.push(`BOM-less non-ASCII literals in ExtendScript host file(s): ${inventory.hostUnescapedNonAscii.join(', ')}.`);
   }
   const allowedNodeBuiltins = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process']);
   const unexpectedBuiltins = inventory.nodeBuiltins.filter(moduleName => !allowedNodeBuiltins.has(moduleName));

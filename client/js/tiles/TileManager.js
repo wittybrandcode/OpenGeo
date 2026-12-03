@@ -98,7 +98,8 @@ class TileManager {
       const urls = tileUrlsProvider(this.source, t.x, t.y, t.z);
       if (urls && urls.length > 0) {
         entry.loading = true;
-        const priority = t.distance < 3 ? 0 : (t.distance < 6 ? 1 : 2);
+        const normDist = t.distance / Math.max(1, t.drawSize || 256);
+        const priority = normDist < 1.5 ? 0 : (normDist < 3 ? 1 : 2);
         this.downloader.addTile(cacheKey, urls, priority);
       } else {
         entry.loading = false;

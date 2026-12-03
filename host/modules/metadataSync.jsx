@@ -219,8 +219,8 @@ function opengeoGetActiveState() {
       var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
       if (cameraLayer && opengeoIsValidObject(cameraLayer)) {
         try {
-          var cPos = cameraLayer.property('Position');
-          var cPoi = cameraLayer.property('Point of Interest');
+          var cPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
+          var cPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
           if (cPos && cPoi) {
             var pPos = cPos.value;
             var pPoi = cPoi.value;
@@ -424,12 +424,14 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
         if (orbitLayer && cameraLayer.parent !== orbitLayer) {
           try { cameraLayer.parent = orbitLayer; } catch (pErr) {}
         }
-        var camPos = cameraLayer.property('Position');
-        var camPoi = cameraLayer.property('Point of Interest');
+        var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
+        var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
         var dZoom = 1874;
         try {
-          if (cameraLayer.property('Camera Options') && cameraLayer.property('Camera Options').property('Zoom')) {
-            dZoom = cameraLayer.property('Camera Options').property('Zoom').value;
+          var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+          var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
+          if (camZoomProp) {
+            dZoom = camZoomProp.value;
           }
         } catch (zErr) {
           /* zoom property query fallback */

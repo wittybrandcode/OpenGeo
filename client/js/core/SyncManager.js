@@ -15,6 +15,7 @@ class SyncManager {
     this._syncDownloadSession = null;
     this._trajectoryDownloadSession = null;
     this._previewStitcher = null;
+    this._syncModalVisible = false;
     this.maxTrajectoryPreviewTiles = 2500;
     this.fsm = (typeof SyncStateMachine !== 'undefined')
       ? new SyncStateMachine({
@@ -110,6 +111,7 @@ class SyncManager {
     this.trajectoryTimer = null;
     this._trajectoryRunId += 1;
 
+    const hadRunningSync = !!(this._syncDownloadSession || (this.app && this.app.session && this.app.session.operations && this.app.session.operations.sync === 'running'));
     if (this._syncDownloadSession) this._syncDownloadSession.cancel();
     if (this._trajectoryDownloadSession) this._trajectoryDownloadSession.cancel();
     if (this._previewStitcher) this._previewStitcher.destroy();
@@ -120,6 +122,11 @@ class SyncManager {
     this._supersedeOperation('sync');
     this._supersedeOperation('preview');
     this._trajectoryOperationGeneration = null;
+    const isFinalizing = !!(this.app && this.app.finalizeController && this.app.finalizeController.isFinalizing);
+    if (hadRunningSync && this._syncModalVisible && !isFinalizing && typeof globalEventBus !== 'undefined') {
+      this._syncModalVisible = false;
+      globalEventBus.emit('ui:download_modal', { show: false });
+    }
 
     if (this.fsm) {
       const target = (this.app && this.app.activeCompId) ? SyncState.ATTACHED_IDLE : SyncState.DETACHED;
@@ -167,7 +174,11 @@ class SyncManager {
     if (this._syncDownloadSession || this.app.session.operations.sync === 'running') {
       const generation = this.app.session.nextGeneration('sync');
       this.app.session.cancelOperation('sync', generation);
-      globalEventBus.emit('ui:download_modal', { show: false });
+      const isFinalizing = !!(this.app && this.app.finalizeController && this.app.finalizeController.isFinalizing);
+      this._syncModalVisible = false;
+      if (!isFinalizing) {
+        globalEventBus.emit('ui:download_modal', { show: false });
+      }
     }
   }
 
@@ -367,7 +378,10 @@ class SyncManager {
       globalEventBus.emit('ui:status', { message: 'Path preview ready.', isError: false });
     } catch (error) {
       if (isCurrent()) {
-        if (snapshot) this.app.session.failOperation('preview', snapshot.generation, error && error.code ? error.code : 'PREVIEW_FAILED');
+        const failGen = snapshot ? snapshot.generation : this._trajectoryOperationGeneration;
+        if (failGen !== null && failGen !== undefined) {
+          this.app.session.failOperation('preview', failGen, error && error.code ? error.code : 'PREVIEW_FAILED');
+        }
         this._trajectoryOperationGeneration = null;
         console.warn('[SyncManager] Path preview skipped:', error.message);
         if (error && error.code === 'OPEN_GEO_INCOMPLETE_COVERAGE') {
@@ -381,9 +395,10 @@ class SyncManager {
       if (downloadSession && this._trajectoryDownloadSession === downloadSession) {
         this._trajectoryDownloadSession = null;
       }
-      if (snapshot && this._trajectoryOperationGeneration === snapshot.generation &&
+      const activeGen = snapshot ? snapshot.generation : this._trajectoryOperationGeneration;
+      if (activeGen !== null && activeGen !== undefined && this._trajectoryOperationGeneration === activeGen &&
           this.app.session.operations.preview === 'running') {
-        this.app.session.cancelOperation('preview', snapshot.generation);
+        this.app.session.cancelOperation('preview', activeGen);
         this._trajectoryOperationGeneration = null;
       }
       if (this.fsm && this.fsm.state === SyncState.CAPTURING_TRAJECTORY) {
@@ -428,6 +443,9 @@ class SyncManager {
     if (this._syncDownloadSession) this._syncDownloadSession.cancel();
     let snapshot = null;
     let downloadSession = null;
+    const showModal = !quiet;
+    let modalShown = false;
+    const prevCompId = this.app.activeCompId || null;
 
     if (!quiet) globalEventBus.emit('ui:status', { message: 'Preparing tile export…', isError: false });
     
@@ -448,20 +466,52 @@ class SyncManager {
       if (!quiet) globalEventBus.emit('ui:status', { message: 'Downloading map tiles…', isError: false });
 
       const qualityOffset = snapshot.sourceTileSize === 512 ? -3 : -2;
-      globalEventBus.emit('ui:download_modal', { show: true, info: 'Syncing with After Effects...', pct: 0, done: 0, total: 0 });
+      if (showModal) {
+        modalShown = true;
+        this._syncModalVisible = true;
+        globalEventBus.emit('ui:download_modal', {
+          show: true,
+          cancelable: false,
+          phase: 'downloading',
+          title: createIfNeeded ? 'Creating Map Composition' : 'Syncing Map Preview',
+          subtitle: 'After Effects Draft Preview',
+          phaseBadge: 'Preview Sync',
+          info: 'Syncing with After Effects...',
+          pct: 0,
+          done: 0,
+          total: 0
+        });
+      }
       
       const syncResult = await downloadSession.sync((done, total) => {
         if (!snapshot.isCurrent(this.app)) return;
-        const pct = Math.round((done / total) * 100);
-        globalEventBus.emit('ui:status', { message: `Downloading tiles… ${pct}% (${done}/${total})`, isError: false });
-        globalEventBus.emit('ui:download_modal', { show: true, info: 'Downloading low-res draft tiles...', pct, done, total });
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        globalEventBus.emit('ui:status', { message: `Syncing preview tiles… ${pct}% (${done}/${total})`, isError: false });
+        if (showModal) {
+          globalEventBus.emit('ui:download_modal', {
+            show: true,
+            cancelable: false,
+            phase: 'downloading',
+            title: createIfNeeded ? 'Creating Map Composition' : 'Syncing Map Preview',
+            subtitle: 'After Effects Draft Preview',
+            phaseBadge: 'Preview Sync',
+            info: 'Downloading low-res draft tiles...',
+            pct,
+            done,
+            total
+          });
+        }
       }, qualityOffset);
 
       if (!snapshot.isCurrent(this.app)) {
         return;
       }
 
-      globalEventBus.emit('ui:download_modal', { show: false });
+      if (modalShown) {
+        modalShown = false;
+        this._syncModalVisible = false;
+        globalEventBus.emit('ui:download_modal', { show: false });
+      }
 
       // The composition manifest is the immutable result of this sync request,
       // never a history of tiles from previous navigation or providers.
@@ -523,7 +573,9 @@ class SyncManager {
       if (this.app.syncEngine) this.app.syncEngine.setActiveComp(builtCompId);
       else this.app.activeCompId = builtCompId;
       if (this.app.toolbarController) this.app.toolbarController.syncKeyframeRecordingState(builtCompId);
-      if (this.app.featureManager) await this.app.featureManager.refresh();
+      if (this.app.featureManager && (createIfNeeded || !quiet || String(builtCompId) !== String(prevCompId))) {
+        await this.app.featureManager.refresh();
+      }
       if (!snapshot.isCurrent(this.app) || this.app.activeCompId !== builtCompId) return;
       await this.app.metadataManager.saveToComp(builtCompId, this.app.viewport, this.app.tileManager, this.app.session);
       this.app.session.completeOperation('sync', currentGeneration);
@@ -549,7 +601,11 @@ class SyncManager {
         globalEventBus.emit('ui:status', { message: 'Export failed: ' + error.message, isError: true });
       }
     } finally {
-      if (currentGeneration === this.app.session.generations.sync) {
+      if (createIfNeeded && !this.app.activeCompId && this.app.syncEngine) {
+        this.app.syncEngine.cancelNewDocument();
+      }
+      if (modalShown && currentGeneration === this.app.session.generations.sync) {
+        this._syncModalVisible = false;
         globalEventBus.emit('ui:download_modal', { show: false });
       }
       if (downloadSession && this._syncDownloadSession === downloadSession) {

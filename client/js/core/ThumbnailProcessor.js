@@ -52,23 +52,28 @@ class ThumbnailProcessor {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext('2d', { alpha: true });
-    if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'The thumbnail canvas is unavailable.');
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(image, 0, 0, width, height);
+    try {
+      const context = canvas.getContext('2d', { alpha: true });
+      if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'The thumbnail canvas is unavailable.');
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(image, 0, 0, width, height);
 
-    const dataUrl = canvas.toDataURL('image/png');
-    const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
-    if (!output.length || output.length > 16777216) {
-      throw this._error('THUMBNAIL_OUTPUT_INVALID', 'The optimized thumbnail is invalid or exceeds 16 MB.');
+      const dataUrl = canvas.toDataURL('image/png');
+      const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+      if (!output.length || output.length > 16777216) {
+        throw this._error('THUMBNAIL_OUTPUT_INVALID', 'The optimized thumbnail is invalid or exceeds 16 MB.');
+      }
+      await this._replaceAtomically(fs, resolved, output);
+      const stat = await fs.promises.stat(resolved);
+      return {
+        path: resolved, width, height, bytes: stat.size, revision: Number(stat.mtimeMs),
+        colorCorrected: false, colorStrategy: String(options.colorStrategy || 'ae-render-queue-srgb')
+      };
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-    await this._replaceAtomically(fs, resolved, output);
-    const stat = await fs.promises.stat(resolved);
-    return {
-      path: resolved, width, height, bytes: stat.size, revision: Number(stat.mtimeMs),
-      colorCorrected: false, colorStrategy: String(options.colorStrategy || 'ae-render-queue-srgb')
-    };
   }
 
   async captureCanvas(sourceCanvas, filePath, options = {}) {
@@ -79,14 +84,24 @@ class ThumbnailProcessor {
       throw this._error('THUMBNAIL_PREVIEW_UNAVAILABLE', 'The OpenGeo preview is not ready for capture.');
     }
 
-    const logicalWidth = Math.max(1, Number(options.viewportWidth) || sourceCanvas.clientWidth || sourceCanvas.width);
-    const logicalHeight = Math.max(1, Number(options.viewportHeight) || sourceCanvas.clientHeight || sourceCanvas.height);
+    const bufX = Math.max(1, Number(options.bufferX) || (
+      sourceCanvas.clientWidth > 0 && Number(options.viewportWidth) > 0 && sourceCanvas.clientWidth > Number(options.viewportWidth) * 1.05
+        ? (sourceCanvas.clientWidth / Number(options.viewportWidth))
+        : 1
+    ));
+    const bufY = Math.max(1, Number(options.bufferY) || (
+      sourceCanvas.clientHeight > 0 && Number(options.viewportHeight) > 0 && sourceCanvas.clientHeight > Number(options.viewportHeight) * 1.05
+        ? (sourceCanvas.clientHeight / Number(options.viewportHeight))
+        : 1
+    ));
+    const logicalWidth = Math.max(1, Number(options.viewportWidth) || (sourceCanvas.clientWidth ? sourceCanvas.clientWidth / bufX : 0) || sourceCanvas.width);
+    const logicalHeight = Math.max(1, Number(options.viewportHeight) || (sourceCanvas.clientHeight ? sourceCanvas.clientHeight / bufY : 0) || sourceCanvas.height);
     const frameWidth = Math.max(1, Math.min(logicalWidth, Number(options.frameWidth) || logicalWidth));
     const frameHeight = Math.max(1, Math.min(logicalHeight, Number(options.frameHeight) || logicalHeight));
-    const pixelScaleX = sourceCanvas.width / logicalWidth;
-    const pixelScaleY = sourceCanvas.height / logicalHeight;
-    const sourceWidth = Math.max(1, frameWidth * pixelScaleX);
-    const sourceHeight = Math.max(1, frameHeight * pixelScaleY);
+    const pixelScaleX = sourceCanvas.width / (logicalWidth * bufX);
+    const pixelScaleY = sourceCanvas.height / (logicalHeight * bufY);
+    const sourceWidth = Math.max(1, Math.min(sourceCanvas.width, frameWidth * pixelScaleX));
+    const sourceHeight = Math.max(1, Math.min(sourceCanvas.height, frameHeight * pixelScaleY));
     const sourceX = Math.max(0, (sourceCanvas.width - sourceWidth) / 2);
     const sourceY = Math.max(0, (sourceCanvas.height - sourceHeight) / 2);
     const outputScale = Math.min(1, this.maxDimension / Math.max(sourceWidth, sourceHeight));
@@ -96,39 +111,44 @@ class ThumbnailProcessor {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'The thumbnail canvas is unavailable.');
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(
-      sourceCanvas,
-      sourceX, sourceY, sourceWidth, sourceHeight,
-      0, 0, width, height
-    );
-
-    let dataUrl = '';
     try {
-      dataUrl = canvas.toDataURL('image/png');
-    } catch (error) {
-      throw this._error('THUMBNAIL_PREVIEW_EXPORT_FAILED', 'The OpenGeo preview could not be encoded: ' + error.message);
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'The thumbnail canvas is unavailable.');
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(
+        sourceCanvas,
+        sourceX, sourceY, sourceWidth, sourceHeight,
+        0, 0, width, height
+      );
+
+      let dataUrl = '';
+      try {
+        dataUrl = canvas.toDataURL('image/png');
+      } catch (error) {
+        throw this._error('THUMBNAIL_PREVIEW_EXPORT_FAILED', 'The OpenGeo preview could not be encoded: ' + error.message);
+      }
+      const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+      if (!output.length || output.length > 16777216) {
+        throw this._error('THUMBNAIL_OUTPUT_INVALID', 'The preview thumbnail is invalid or exceeds 16 MB.');
+      }
+      this.inspectPng(output);
+      await this._replaceAtomically(fs, resolved, output);
+      const stat = await fs.promises.stat(resolved);
+      return {
+        path: resolved,
+        width,
+        height,
+        bytes: stat.size,
+        revision: Number(stat.mtimeMs),
+        colorCorrected: false,
+        colorStrategy: 'opengeo-preview-canvas-srgb',
+        source: 'opengeo-preview-canvas'
+      };
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-    const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
-    if (!output.length || output.length > 16777216) {
-      throw this._error('THUMBNAIL_OUTPUT_INVALID', 'The preview thumbnail is invalid or exceeds 16 MB.');
-    }
-    this.inspectPng(output);
-    await this._replaceAtomically(fs, resolved, output);
-    const stat = await fs.promises.stat(resolved);
-    return {
-      path: resolved,
-      width,
-      height,
-      bytes: stat.size,
-      revision: Number(stat.mtimeMs),
-      colorCorrected: false,
-      colorStrategy: 'opengeo-preview-canvas-srgb',
-      source: 'opengeo-preview-canvas'
-    };
   }
 
   _loadImage(source) {
@@ -240,42 +260,47 @@ class ThumbnailProcessor {
     const canvas = document.createElement('canvas');
     canvas.width = totalWidth;
     canvas.height = frameHeight;
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'Filmstrip canvas unavailable.');
-
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = 'high';
-
-    for (let i = 0; i < frames.length; i++) {
-      const frame = frames[i];
-      context.drawImage(frame, i * frameWidth, 0, frameWidth, frameHeight);
-    }
-
-    let dataUrl = '';
     try {
-      dataUrl = canvas.toDataURL('image/png');
-    } catch (error) {
-      throw this._error('FILMSTRIP_EXPORT_FAILED', 'Filmstrip could not be encoded: ' + error.message);
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw this._error('THUMBNAIL_CANVAS_UNAVAILABLE', 'Filmstrip canvas unavailable.');
+
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+
+      for (let i = 0; i < frames.length; i++) {
+        const frame = frames[i];
+        context.drawImage(frame, i * frameWidth, 0, frameWidth, frameHeight);
+      }
+
+      let dataUrl = '';
+      try {
+        dataUrl = canvas.toDataURL('image/png');
+      } catch (error) {
+        throw this._error('FILMSTRIP_EXPORT_FAILED', 'Filmstrip could not be encoded: ' + error.message);
+      }
+
+      const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+      if (!output.length || output.length > 16777216) {
+        throw this._error('THUMBNAIL_OUTPUT_INVALID', 'Filmstrip is invalid or exceeds 16 MB.');
+      }
+
+      this.inspectPng(output);
+      await this._replaceAtomically(fs, resolved, output);
+      const stat = await fs.promises.stat(resolved);
+
+      return {
+        path: resolved,
+        frameCount: frames.length,
+        frameWidth,
+        frameHeight,
+        totalWidth,
+        bytes: stat.size,
+        revision: Number(stat.mtimeMs)
+      };
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-
-    const output = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
-    if (!output.length || output.length > 16777216) {
-      throw this._error('THUMBNAIL_OUTPUT_INVALID', 'Filmstrip is invalid or exceeds 16 MB.');
-    }
-
-    this.inspectPng(output);
-    await this._replaceAtomically(fs, resolved, output);
-    const stat = await fs.promises.stat(resolved);
-
-    return {
-      path: resolved,
-      frameCount: frames.length,
-      frameWidth,
-      frameHeight,
-      totalWidth,
-      bytes: stat.size,
-      revision: Number(stat.mtimeMs)
-    };
   }
 
   /**
@@ -285,14 +310,24 @@ class ThumbnailProcessor {
    */
   generateCinematicFrames(sourceCanvas, frameCount = 10, options = {}) {
     if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return [];
-    const logicalWidth = Math.max(1, Number(options.viewportWidth) || sourceCanvas.clientWidth || sourceCanvas.width);
-    const logicalHeight = Math.max(1, Number(options.viewportHeight) || sourceCanvas.clientHeight || sourceCanvas.height);
+    const bufX = Math.max(1, Number(options.bufferX) || (
+      sourceCanvas.clientWidth > 0 && Number(options.viewportWidth) > 0 && sourceCanvas.clientWidth > Number(options.viewportWidth) * 1.05
+        ? (sourceCanvas.clientWidth / Number(options.viewportWidth))
+        : 1
+    ));
+    const bufY = Math.max(1, Number(options.bufferY) || (
+      sourceCanvas.clientHeight > 0 && Number(options.viewportHeight) > 0 && sourceCanvas.clientHeight > Number(options.viewportHeight) * 1.05
+        ? (sourceCanvas.clientHeight / Number(options.viewportHeight))
+        : 1
+    ));
+    const logicalWidth = Math.max(1, Number(options.viewportWidth) || (sourceCanvas.clientWidth ? sourceCanvas.clientWidth / bufX : 0) || sourceCanvas.width);
+    const logicalHeight = Math.max(1, Number(options.viewportHeight) || (sourceCanvas.clientHeight ? sourceCanvas.clientHeight / bufY : 0) || sourceCanvas.height);
     const frameWidth = Math.max(1, Math.min(logicalWidth, Number(options.frameWidth) || logicalWidth));
     const frameHeight = Math.max(1, Math.min(logicalHeight, Number(options.frameHeight) || logicalHeight));
-    const pixelScaleX = sourceCanvas.width / logicalWidth;
-    const pixelScaleY = sourceCanvas.height / logicalHeight;
-    const sourceWidth = Math.max(1, frameWidth * pixelScaleX);
-    const sourceHeight = Math.max(1, frameHeight * pixelScaleY);
+    const pixelScaleX = sourceCanvas.width / (logicalWidth * bufX);
+    const pixelScaleY = sourceCanvas.height / (logicalHeight * bufY);
+    const sourceWidth = Math.max(1, Math.min(sourceCanvas.width, frameWidth * pixelScaleX));
+    const sourceHeight = Math.max(1, Math.min(sourceCanvas.height, frameHeight * pixelScaleY));
     const sourceX = Math.max(0, (sourceCanvas.width - sourceWidth) / 2);
     const sourceY = Math.max(0, (sourceCanvas.height - sourceHeight) / 2);
 
@@ -361,19 +396,26 @@ class ThumbnailProcessor {
       (typeof window !== 'undefined' ? window.CoveragePlanner : null);
     if (!planner || typeof planner.planViewport !== 'function') return canvas;
 
-    // Fast lookup for tile files
+    // Fast lookup for tile files (wrapped by zoom world count)
     const tileMap = new Map();
     for (const a of assets) {
-      if (a && a.filePath) {
-        tileMap.set(`${a.z}_${a.x}_${a.y}`, a.filePath);
+      if (a && a.filePath && Number.isFinite(Number(a.z)) && Number.isFinite(Number(a.x)) && Number.isFinite(Number(a.y))) {
+        const az = Math.max(0, Math.round(Number(a.z)));
+        const worldTiles = Math.pow(2, az);
+        const ax = ((Math.round(Number(a.x)) % worldTiles) + worldTiles) % worldTiles;
+        const ay = Math.round(Number(a.y));
+        tileMap.set(`${az}_${ax}_${ay}`, a.filePath);
       }
     }
+
+    const refWidth = Math.max(canvas.width, Number(options.compWidth) || canvas.width);
+    const effectiveZoom = Math.max(0, zoom + Math.log2(canvas.width / refWidth));
 
     try {
       const planned = planner.planViewport({
         centerLat: lat,
         centerLng: lng,
-        zoom: zoom,
+        zoom: effectiveZoom,
         width: canvas.width,
         height: canvas.height,
         tileSize
@@ -381,9 +423,22 @@ class ThumbnailProcessor {
 
       const loadedImages = options.imageCache || new Map();
       for (const t of planned) {
-        let filePath = tileMap.get(`${t.z}_${t.x}_${t.y}`);
-        if (!filePath && t.z > 0) {
-          filePath = tileMap.get(`${t.z - 1}_${Math.floor(t.x / 2)}_${Math.floor(t.y / 2)}`);
+        const tz = Math.max(0, Math.round(t.z));
+        const worldTiles = Math.pow(2, tz);
+        const wx = ((Math.round(t.x) % worldTiles) + worldTiles) % worldTiles;
+        const wy = Math.round(t.y);
+        let filePath = tileMap.get(`${tz}_${wx}_${wy}`);
+        let ancestorDepth = 0;
+        if (!filePath) {
+          for (let d = 1; d <= 3 && tz - d >= 0; d++) {
+            const factor = Math.pow(2, d);
+            const candidate = tileMap.get(`${tz - d}_${Math.floor(wx / factor)}_${Math.floor(wy / factor)}`);
+            if (candidate) {
+              filePath = candidate;
+              ancestorDepth = d;
+              break;
+            }
+          }
         }
         if (filePath) {
           try {
@@ -394,7 +449,18 @@ class ThumbnailProcessor {
               img = await this._loadImage(dataUrl);
               loadedImages.set(filePath, img);
             }
-            ctx.drawImage(img, t.screenX, t.screenY, t.drawSize, t.drawSize);
+            if (ancestorDepth > 0) {
+              const factor = Math.pow(2, ancestorDepth);
+              const imgW = img.naturalWidth || img.width || tileSize;
+              const imgH = img.naturalHeight || img.height || tileSize;
+              const subW = imgW / factor;
+              const subH = imgH / factor;
+              const sx = (wx % factor) * subW;
+              const sy = (wy % factor) * subH;
+              ctx.drawImage(img, sx, sy, subW, subH, t.screenX, t.screenY, t.drawSize, t.drawSize);
+            } else {
+              ctx.drawImage(img, t.screenX, t.screenY, t.drawSize, t.drawSize);
+            }
           } catch (tileDrawErr) {
             /* tile decode or draw error fallback */
           }

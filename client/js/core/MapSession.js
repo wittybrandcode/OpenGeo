@@ -40,6 +40,12 @@ class MapSession {
     } else {
       this.mapState.compZoom = this._clampCompZoom(normalized.zoom);
     }
+    if (typeof this.mapState.setPitch === 'function' && Number.isFinite(normalized.pitch)) {
+      this.mapState.setPitch(normalized.pitch);
+    }
+    if (typeof this.mapState.setBearing === 'function' && Number.isFinite(normalized.bearing)) {
+      this.mapState.setBearing(normalized.bearing);
+    }
   }
 
   setCamera(camera, options = {}) {
@@ -117,10 +123,12 @@ class MapSession {
         lng: this.mapState.longitude,
         zoom: this.mapState.compZoom
       };
+      const resolvedLng = cam.lng !== undefined ? cam.lng : (cam.lon !== undefined ? cam.lon : this.mapState.longitude);
+      const resolvedZoom = cam.zoom !== undefined ? cam.zoom : (cam.compZoom !== undefined ? cam.compZoom : this.mapState.compZoom);
       this.finalizedCamera = {
-        lat: cam.lat,
-        lng: cam.lng,
-        zoom: cam.zoom !== undefined ? cam.zoom : (cam.compZoom !== undefined ? cam.compZoom : this.mapState.compZoom)
+        lat: cam.lat !== undefined ? cam.lat : this.mapState.latitude,
+        lng: resolvedLng,
+        zoom: resolvedZoom
       };
     } else {
       this.finalizedCamera = null;
@@ -263,6 +271,7 @@ class MapSession {
       compZoom: this.mapState.compZoom,
       uiZoom: this.mapState.getUIZoom(),
       pitch: this.mapState.getPitch(),
+      bearing: typeof this.mapState.getBearing === 'function' ? this.mapState.getBearing() : (this.mapState.bearing || 0),
       tileSize: this.mapState.tileSize
     };
   }
@@ -311,6 +320,12 @@ class MapSession {
     this.mapState.tileSize = snapshot.camera.tileSize;
     this.mapState.setCenter(snapshot.camera.lat, snapshot.camera.lng);
     this.mapState.compZoom = this._clampCompZoom(snapshot.camera.compZoom);
+    if (typeof this.mapState.setPitch === 'function' && Number.isFinite(snapshot.camera.pitch)) {
+      this.mapState.setPitch(snapshot.camera.pitch);
+    }
+    if (typeof this.mapState.setBearing === 'function' && Number.isFinite(snapshot.camera.bearing)) {
+      this.mapState.setBearing(snapshot.camera.bearing);
+    }
     if (this.featureRegistry) this.featureRegistry.replaceAll(snapshot.features || [], { silent: true });
   }
 

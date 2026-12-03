@@ -63,7 +63,7 @@ class TileDownloader {
     const idx = bucket.indexOf(task);
     if (idx !== -1) bucket.splice(idx, 1);
 
-    if (!task.active) this._pending.delete(key);
+    this._pending.delete(key);
   }
 
   cancelAll() {
@@ -84,7 +84,10 @@ class TileDownloader {
 
   dispose() {
     this.cancelAll();
-    this._retryTimers.forEach(handle => clearTimeout(handle));
+    const timerKeys = Array.from(this._retryTimers.keys());
+    for (const key of timerKeys) {
+      this._clearRetryTimer(key);
+    }
     this._retryTimers.clear();
     this._settledErrors.clear();
     this._queue = [];
@@ -117,7 +120,9 @@ class TileDownloader {
       this._fetchWithFallback(task).finally(() => {
         this._active--;
         task.active = false;
-        this._pending.delete(task.key);
+        if (this._pending.get(task.key) === task) {
+          this._pending.delete(task.key);
+        }
         this._processNext();
 
         if (this._active === 0 && this._queueLength() === 0 && typeof globalEventBus !== 'undefined') {
@@ -219,24 +224,35 @@ class TileDownloader {
       const done = () => {
         if (settled) return;
         settled = true;
-        this._clearRetryTimer(key);
+        const entry = this._retryTimers.get(key);
+        if (entry && entry.cancel === done) {
+          this._retryTimers.delete(key);
+        }
         resolve();
       };
       if (typeof setTimeout !== 'undefined') {
         const handle = setTimeout(done, ms);
-        this._retryTimers.set(key, handle);
+        this._retryTimers.set(key, { handle, cancel: done });
       }
-      Promise.resolve(this._delay(ms)).then(done).catch(done);
+      if (this._delay !== TileDownloader.prototype._delay) {
+        Promise.resolve(this._delay(ms)).then(done).catch(done);
+      } else if (typeof setTimeout === 'undefined') {
+        done();
+      }
     });
   }
 
   _clearRetryTimer(key) {
-    const handle = this._retryTimers.get(key);
-    if (handle) {
-      if (typeof clearTimeout !== 'undefined') {
-        try { clearTimeout(handle); } catch (_) { /* timer clear fallback */ }
-      }
-      this._retryTimers.delete(key);
+    const entry = this._retryTimers.get(key);
+    if (!entry) return;
+    this._retryTimers.delete(key);
+    if (entry.handle && typeof clearTimeout !== 'undefined') {
+      try { clearTimeout(entry.handle); } catch (_) { /* timer clear fallback */ }
+    } else if (typeof entry !== 'object' && typeof clearTimeout !== 'undefined') {
+      try { clearTimeout(entry); } catch (_) { /* timer clear fallback */ }
+    }
+    if (typeof entry.cancel === 'function') {
+      entry.cancel();
     }
   }
 

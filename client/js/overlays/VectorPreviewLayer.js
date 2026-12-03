@@ -13,7 +13,7 @@ class VectorPreviewLayer {
     this.datasets = {};
     this.features = [];
     this.mapSize = 262144;
-    this._bounds = new Map();
+    this._bounds = new WeakMap();
     this._loadError = null;
     this._requestedDetail = '50m';
     this._index10m = null;
@@ -246,7 +246,7 @@ class VectorPreviewLayer {
       for (const chunk of this._chunks.values()) this.repository.unloadDataset(chunk.file);
       this._chunks.clear();
       this._loadedChunkPoints = 0;
-      this._bounds.clear();
+      this._bounds = new WeakMap();
     }, 15000);
   }
 
@@ -300,14 +300,36 @@ class VectorPreviewLayer {
   _drawFeature(ctx, feature, centerX, centerY, scale, step, style) {
     ctx.beginPath();
     let hasPath = false;
+    const halfWorld = this.mapSize / 2;
     for (let ringIndex = 0; ringIndex < feature.rings.length; ringIndex++) {
       const ring = feature.rings[ringIndex];
       if (!ring || ring.length < 2) continue;
       let started = false;
+      let prevRawX = null;
+      let prevDx = 0;
+      const projectNext = (point) => {
+        let dx;
+        if (prevRawX === null) {
+          dx = point[0] - centerX;
+          while (dx > halfWorld) dx -= this.mapSize;
+          while (dx < -halfWorld) dx += this.mapSize;
+        } else {
+          let stepX = point[0] - prevRawX;
+          while (stepX > halfWorld) stepX -= this.mapSize;
+          while (stepX < -halfWorld) stepX += this.mapSize;
+          dx = prevDx + stepX;
+        }
+        prevRawX = point[0];
+        prevDx = dx;
+        return {
+          x: dx * scale + this.viewport.width / 2,
+          y: (point[1] - centerY) * scale + this.viewport.height / 2
+        };
+      };
       for (let pointIndex = 0; pointIndex < ring.length; pointIndex += step) {
         const point = ring[pointIndex];
         if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue;
-        const screen = this._toScreen(point[0], point[1], centerX, centerY, scale);
+        const screen = projectNext(point);
         if (!started) {
           ctx.moveTo(screen.x, screen.y);
           started = true;
@@ -318,7 +340,7 @@ class VectorPreviewLayer {
       }
       const last = ring[ring.length - 1];
       if (started && last && Number.isFinite(last[0]) && Number.isFinite(last[1])) {
-        const screen = this._toScreen(last[0], last[1], centerX, centerY, scale);
+        const screen = projectNext(last);
         ctx.lineTo(screen.x, screen.y);
       }
       if (started && feature.isClosed !== false) ctx.closePath();
@@ -405,6 +427,7 @@ class VectorPreviewLayer {
     this._chunkLoadQueue.length = 0;
     this._queuedChunkIds.clear();
     this._loadedChunkPoints = 0;
+    this._bounds = new WeakMap();
   }
 }
 

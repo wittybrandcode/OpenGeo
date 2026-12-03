@@ -19,6 +19,35 @@
   }
 }
 
+@media (max-width: 480px) {
+  .toolbar {
+    height: auto;
+    min-height: var(--toolbar-height);
+    flex-wrap: wrap;
+    padding: 3px var(--spacing-xs);
+    row-gap: 3px;
+  }
+  .toolbar .provider-wrapper {
+    flex: 1 1 80px;
+    min-width: 0;
+  }
+  .toolbar .provider-wrapper .toolbar-select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .toolbar .finalize-group {
+    flex: 1 0 100%;
+    margin-left: 0;
+    padding-top: 3px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .toolbar .finalize-split-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
 @media (max-width: 420px) {
   .bottom-bar {
     gap: 3px;
@@ -55,11 +84,10 @@
 @media (max-width: 340px) {
   /* Ultra-narrow sidebar docking (280px - 340px) */
   .header-brand-title {
-    font-size: 11px;
-    letter-spacing: 0.2px;
+    display: none;
   }
   .finalize-split-group .finalize-btn span {
-    display: none; /* Icon only for finalize button */
+    display: inline;
   }
   .finalize-split-group .finalize-btn {
     padding: 0 6px;
@@ -76,8 +104,13 @@
     font-size: 10px;
   }
   .coords-display .lat,
-  .coords-display .lng {
+  .coords-display .lng,
+  .coords-display .coord-sep {
     display: none; /* Keep zoom level and center button in top bar */
+  }
+  .feature-layers-panel {
+    top: 40px;
+    bottom: 44px;
   }
   .geo-location-hud {
     padding: 0 4px;

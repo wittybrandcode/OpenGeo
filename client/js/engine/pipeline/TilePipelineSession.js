@@ -23,6 +23,8 @@ class TilePipelineSession {
       lon: cam.lon,
       zoom: downloadZoom,
       compZoom: cam.compZoom || cam.zoom,
+      pitch: cam.pitch || 0,
+      bearing: cam.bearing || 0,
       compWidth: cam.compWidth,
       compHeight: cam.compHeight,
       viewportWidth: cam.viewportWidth,
@@ -62,6 +64,7 @@ class TilePipelineSession {
           lon: cam.lon,
           zoom: cam.zoom,
           pitch: cam.pitch || 0,
+          bearing: cam.bearing || 0,
           viewportWidth: cam.viewportWidth,
           viewportHeight: cam.viewportHeight
         }

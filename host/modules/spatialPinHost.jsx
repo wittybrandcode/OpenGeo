@@ -16,7 +16,7 @@ function opengeoParseRgbColor(color, defaultRgb) {
   }
   if (typeof color === 'string') {
     var hex = color.replace('#', '');
-    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+    if (hex.length === 3) hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
     if (hex.length === 6) {
       var r = parseInt(hex.substring(0, 2), 16) / 255;
       var g = parseInt(hex.substring(2, 4), 16) / 255;
@@ -88,7 +88,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
       }
 
       // Generate the position expression referencing the map controller and Pin's own controls
-      pin.property('Position').expression =
+      opengeoTransformProp(pin, 'ADBE Position', 'Position').expression =
         'var ctrl = null;\n' +
         'try { ctrl = thisComp.layer("' + mapLayerName + '"); } catch(e) { /* layer lookup fallback */ }\n' +
         'if (!ctrl || !ctrl.effect || !ctrl.effect("Latitude")) {\n' +
@@ -140,7 +140,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         /* zoom effect lookup fallback */
       }
 
-      pin.property('Scale').expression =
+      opengeoTransformProp(pin, 'ADBE Scale', 'Scale').expression =
         'var baseScale = effect("Size") ? effect("Size")(1).value : 100;\n' +
         'var maintain = effect("Maintain Screen Size") ? effect("Maintain Screen Size")(1).value : 1;\n' +
         'if (maintain == 1) {\n' +
@@ -179,7 +179,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '}';
 
       // Orientation expression for 3D Camera Billboarding
-      pin.property('Orientation').expression =
+      opengeoTransformProp(pin, 'ADBE Orientation', 'Orientation').expression =
         'var autoOrient = effect("Auto-Orient to Camera") ? effect("Auto-Orient to Camera")(1).value : 0;\n' +
         'if (autoOrient == 1) {\n' +
         '  var cam = thisComp.activeCamera;\n' +
@@ -196,7 +196,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           if (cleanPinId) marker.comment = 'opengeo:pin_child:' + cleanPinId + ':marker';
           marker.threeDLayer = true;
           marker.parent = pin;
-          marker.property('Position').setValue([0, 0, 0]);
+          opengeoTransformProp(marker, 'ADBE Position', 'Position').setValue([0, 0, 0]);
 
           var contents = marker.property("ADBE Root Vectors Group") || marker.property("Contents") || marker.property(2);
           if (contents) {
@@ -240,10 +240,10 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           if (cleanPinId) textLayer.comment = 'opengeo:pin_child:' + cleanPinId + ':label';
           textLayer.parent = pin;
           textLayer.threeDLayer = true;
-          textLayer.property('Position').expression =
+          opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
             'try { parent.effect("Label Offset")(1).value; } catch(e) { [0, -45, 0]; }';
 
-          var sourceText = textLayer.property("Source Text");
+          var sourceText = opengeoProp(opengeoProp(textLayer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || textLayer.property('Source Text');
           if (sourceText) {
             var textDoc = sourceText.value;
             textDoc.fontSize = 30;
@@ -272,7 +272,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
               sel.threeDLayer = true;
               sel.parent = pin;
               if (options.zeroSelectedOffset) {
-                sel.property('Position').setValue([0, 0, 0]);
+                opengeoTransformProp(sel, 'ADBE Position', 'Position').setValue([0, 0, 0]);
               }
             }
           }

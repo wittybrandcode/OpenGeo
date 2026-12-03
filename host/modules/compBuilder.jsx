@@ -44,8 +44,15 @@ function opengeoBuildComposition(jsonData) {
     var mapcompName = requestedDisplayName + " - Map - " + identitySuffix;
     var documentAssetComment = 'opengeo:document:' + documentId;
 
-    // STEP 1: Inner pre-comp (uses actual comp dimensions, NOT hardcoded 1000x1000)
+    // STEP 1: Inner pre-comp (uses actual comp dimensions, syncing resized comps cleanly)
     var mapComp = existingMapComp || opengeoEnsureComposition(mapcompName, folders.comps, compWidth, compHeight, duration, fps);
+    if (mapComp) {
+      if (mapComp.width !== compWidth) mapComp.width = compWidth;
+      if (mapComp.height !== compHeight) mapComp.height = compHeight;
+      if (existingOuterComp && existingOuterComp.pixelAspect && mapComp.pixelAspect !== existingOuterComp.pixelAspect) {
+        mapComp.pixelAspect = existingOuterComp.pixelAspect;
+      }
+    }
     mapComp.name = mapcompName;
 
     // STEP 2: MapPivot
@@ -95,6 +102,13 @@ function opengeoBuildComposition(jsonData) {
 
     // STEP 4: Main Containing Comp
     var containingComp = opengeoFindDocumentOuterComp(documentId) || opengeoEnsureComposition(containingCompName, folders.comps, compWidth, compHeight, duration, fps);
+    if (containingComp) {
+      if (containingComp.width !== compWidth) containingComp.width = compWidth;
+      if (containingComp.height !== compHeight) containingComp.height = compHeight;
+      if (mapComp && containingComp.pixelAspect && mapComp.pixelAspect !== containingComp.pixelAspect) {
+        mapComp.pixelAspect = containingComp.pixelAspect;
+      }
+    }
     containingComp.name = containingCompName;
 
     // STEP 5/6: Controller rig and dynamic MapPivot expressions.
@@ -110,7 +124,7 @@ function opengeoBuildComposition(jsonData) {
   } catch (e) {
     var lineInfo = (e.line ? " at line " + e.line : "");
     hError('opengeoBuildComposition error: ' + e.toString() + lineInfo);
-    return '{"error":"' + (e.toString() + lineInfo).replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"}';
+    return JSON.stringify({ error: e.toString() + lineInfo });
   }
 }
 
@@ -119,6 +133,7 @@ function opengeoReadPayloadFile(filePath) {
   if (!opengeoIsManagedPayloadFile(file)) throw new Error('Payload file is outside OpenGeo managed temporary storage');
   if (!file.exists) throw new Error('Payload file not found');
   if (file.length > 50 * 1024 * 1024) throw new Error('Payload file exceeds 50 MB limit');
+  file.encoding = 'UTF-8';
   if (!file.open('r')) throw new Error('Unable to open payload file');
   try {
     return file.read();

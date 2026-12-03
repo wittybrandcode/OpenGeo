@@ -16,10 +16,17 @@ class ProviderManager {
     } catch (error) {
       console.error('[ProviderManager] Failed to load settings', error);
     }
-    const keys = parsed && parsed.keys && typeof parsed.keys === 'object' ? parsed.keys : {};
+    const rawKeys = parsed && parsed.keys && typeof parsed.keys === 'object' ? parsed.keys : {};
+    const safeKeys = {};
+    for (const k of Object.keys(rawKeys)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      if (typeof rawKeys[k] === 'string') safeKeys[k] = rawKeys[k];
+    }
+    let customUrl = parsed && typeof parsed.customUrl === 'string' ? parsed.customUrl.trim() : '';
+    if (customUrl && !this.validateCustomTemplate(customUrl).ok) customUrl = '';
     return {
-      keys: Object.assign({}, keys),
-      customUrl: parsed && typeof parsed.customUrl === 'string' ? parsed.customUrl : ''
+      keys: safeKeys,
+      customUrl
     };
   }
 
@@ -65,6 +72,24 @@ class ProviderManager {
     if (template.indexOf('{z}') === -1 || template.indexOf('{x}') === -1 || template.indexOf('{y}') === -1) {
       return { ok: false, code: 'CUSTOM_URL_TEMPLATE', message: 'Custom XYZ URL must contain {z}, {x}, and {y}.' };
     }
+    try {
+      const sample = template.replace(/\{z\}/g, '1').replace(/\{x\}/g, '1').replace(/\{y\}/g, '1');
+      if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.validateHttpsUrl === 'function') {
+        const netCheck = NetworkPolicy.validateHttpsUrl(sample);
+        if (!netCheck.ok) {
+          return { ok: false, code: 'CUSTOM_URL_INVALID', message: (netCheck.error && netCheck.error.message) || 'Custom XYZ URL is malformed or contains credentials.' };
+        }
+      } else if (typeof URL === 'function') {
+        const parsed = new URL(sample);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+          return { ok: false, code: 'CUSTOM_URL_INVALID', message: 'Custom XYZ URL is malformed or contains credentials.' };
+        }
+      } else if (/^https:\/\/[^/?#]*@/i.test(sample) || /\s/.test(sample)) {
+        return { ok: false, code: 'CUSTOM_URL_INVALID', message: 'Custom XYZ URL cannot contain credentials or whitespace.' };
+      }
+    } catch (_urlErr) {
+      return { ok: false, code: 'CUSTOM_URL_INVALID', message: 'Custom XYZ URL is not a valid HTTPS URL.' };
+    }
     return { ok: true };
   }
 
@@ -72,7 +97,7 @@ class ProviderManager {
     return { keys: Object.assign({}, this.userSettings.keys), customUrl: this.userSettings.customUrl };
   }
 
-  getProvider(id) { return this.providers[id] || null; }
+  getProvider(id) { return Object.prototype.hasOwnProperty.call(this.providers, id) ? this.providers[id] : null; }
   getProviderIds() { return Object.keys(this.providers); }
   getKeyProviderIds() { return Object.keys(this.providers).filter(id => this.providers[id].requiresKey === true); }
   getProviderSchema() {

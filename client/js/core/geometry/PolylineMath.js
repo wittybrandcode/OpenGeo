@@ -384,13 +384,14 @@ class PolylineMath {
       return rings.map(ring => ring.slice());
     }
 
-    // Allocate quotas across rings proportionally with an island floor
+    // Allocate quotas across rings proportionally without exceeding total limit
+    const minFloor = Math.max(4, Math.min(8, Math.floor(limit / Math.max(1, rings.length))));
     const ringBudgets = new Array(rings.length);
     let allocated = 0;
     for (let r = 0; r < rings.length; r++) {
       const len = rings[r].length;
       const share = Math.round((len / totalPoints) * targetBudget);
-      const ringBudget = Math.max(8, Math.min(len, share));
+      const ringBudget = Math.max(minFloor, Math.min(len, share));
       ringBudgets[r] = ringBudget;
       allocated += ringBudget;
     }
@@ -401,7 +402,7 @@ class PolylineMath {
       const sortedIndices = rings.map((r, i) => ({ i, len: r.length })).sort((a, b) => b.len - a.len);
       for (const item of sortedIndices) {
         if (diff <= 0) break;
-        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - 12));
+        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - Math.max(4, minFloor)));
         ringBudgets[item.i] -= reduce;
         diff -= reduce;
       }

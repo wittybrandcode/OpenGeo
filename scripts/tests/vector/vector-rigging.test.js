@@ -56,7 +56,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 // 1. Verify text layer is strictly parented to controller with 100% scale
 {
   const parentingMatch = /textLayer\.parent\s*=\s*controller;/.test(vectorHostCode);
-  const textScaleMatch = /textLayer\.property\(["']Scale["']\)\.setValue\(\[100,\s*100\]\);/.test(vectorHostCode);
+  const textScaleMatch = /(?:textLayer\.property\(["']Scale["']\)|opengeoTransformProp\(textLayer,\s*['"]ADBE Scale['"],\s*['"]Scale['"]\))\.setValue\(\[100,\s*100\]\);/.test(vectorHostCode);
   assert(parentingMatch, 'textLayer is directly assigned parent = controller');
   assert(textScaleMatch, 'textLayer scale is strictly set to [100, 100] without synthetic multipliers');
 }
@@ -148,7 +148,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 
 // 8. Controller anchor point initialization to [0, 0]
 {
-  const setsZeroAnchor = /controller\.property\(["']Anchor Point["']\)\.setValue\(\[0,\s*0\]\)/.test(vectorHostCode);
+  const setsZeroAnchor = /(?:controller\.property\(["']Anchor Point["']\)|opengeoTransformProp\(controller,\s*['"]ADBE Anchor Point['"],\s*['"]Anchor Point['"]\))\.setValue\(\[0,\s*0\]\)/.test(vectorHostCode);
   assert(setsZeroAnchor, 'Vector controller explicitly initializes Anchor Point to [0, 0] (overrides default AE [50, 50])');
 }
 

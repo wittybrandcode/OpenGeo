@@ -93,7 +93,7 @@ class MapState {
     // See style.css .framing-box-inner
     const availWidth = Math.max(0, this.panelWidth - 40);
     const availHeight = Math.max(0, this.panelHeight - 40);
-    if (availHeight === 0) return;
+    if (availWidth <= 0 || availHeight <= 0) return;
     const availAspect = availWidth / availHeight;
 
     if (compAspect > availAspect) {

@@ -113,6 +113,7 @@ class GeoJSONValidator {
       return;
     }
     for (const key of Object.keys(value)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       if (key.length > this.limits.maxStringLength) this._throw('GEOJSON_STRING_LIMIT', 'GeoJSON property name is too long.');
       this._validateMetadata(value[key], depth + 1, stats);
     }

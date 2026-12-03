@@ -111,7 +111,22 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
       }
     }
 
-    return JSON.stringify({ frames: frames });
+    var zoomKeyframes = [];
+    if (zoomProp && zoomProp.numKeys > 1) {
+      for (var kIdx = 1; kIdx <= zoomProp.numKeys; kIdx++) {
+        try {
+          var kt = zoomProp.keyTime(kIdx);
+          zoomKeyframes.push({
+            time: kt,
+            lat: latProp.valueAtTime(kt, false),
+            lon: lonProp.valueAtTime(kt, false),
+            zoom: zoomProp.keyValue(kIdx)
+          });
+        } catch (kfErr) { /* keyframe read fallback */ }
+      }
+    }
+
+    return JSON.stringify({ frames: frames, keyframes: zoomKeyframes });
   } catch (e) {
     var errStr = e.toString().replace(/"/g, '\\"').replace(/\n/g, '\\n');
     return 'error: ' + errStr;

@@ -75,6 +75,30 @@ if (fs.existsSync(htmlPath)) {
   }
 }
 
+// 2b. Manifest & version parity
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8'));
+  const expectedVer = pkg.version;
+  const manifestXml = fs.readFileSync(path.join(STAGE_DIR, 'CSXS', 'manifest.xml'), 'utf8');
+  const bundleVer = (manifestXml.match(/ExtensionBundleVersion="([^"]+)"/) || [])[1];
+  const extVer = (manifestXml.match(/<Extension\s+Id="com\.opengeo\.map\.panel"\s+Version="([^"]+)"/) || [])[1];
+  if (bundleVer !== expectedVer || extVer !== expectedVer) {
+    console.error(`❌ Manifest version mismatch: package=${expectedVer}, bundle=${bundleVer}, extension=${extVer}`);
+    failed = true;
+  }
+  const extProp = path.join(STAGE_DIR, 'CSXS', 'extension.properties');
+  if (fs.existsSync(extProp)) {
+    const propVer = (fs.readFileSync(extProp, 'utf8').match(/version=([^\r\n]+)/) || [])[1];
+    if (propVer !== expectedVer) {
+      console.error(`❌ extension.properties version mismatch: expected=${expectedVer}, got=${propVer}`);
+      failed = true;
+    }
+  }
+} catch (verErr) {
+  console.error(`❌ Version parity check crashed: ${verErr.message}`);
+  failed = true;
+}
+
 // 3. Security Checks
 const disallowed = [
   '.debug',

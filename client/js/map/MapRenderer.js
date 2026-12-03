@@ -17,6 +17,9 @@ class MapRenderer {
     if (this.width > 0 && this.height > 0) {
       this.resize(this.width, this.height);
     }
+    if (!next && typeof globalEventBus !== 'undefined') {
+      globalEventBus.emit('overlay:changed');
+    }
   }
 
   attachCanvas(canvas) {

@@ -217,8 +217,8 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
   var name = String(baseDisplayName || 'OpenGeo Map').replace(/^\s+|\s+$/g, '');
   if (!app.project || !app.project.items) return name + ' (Copy)';
 
-  // Check if baseName follows bullet-number format e.g. "OpenGeo Map • 3016"
-  var dotPattern = /^(.*?)\s*•\s*(\d+)$/;
+  // Check if baseName follows bullet-number format e.g. "OpenGeo Map \u2022 3016"
+  var dotPattern = /^(.*?)\s*\u2022\s*(\d+)$/;
   var dotMatch = dotPattern.exec(name);
   if (dotMatch) {
     var prefix = dotMatch[1];
@@ -237,7 +237,7 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
         /* item inspection fallback */
       }
     }
-    return prefix + ' • ' + (maxNum + 1);
+    return prefix + ' \u2022 ' + (maxNum + 1);
   }
 
   // Handle custom display names e.g. "Algiers City Center" -> "(Copy)"
@@ -405,14 +405,14 @@ function opengeoDuplicateProjectMap(compId, documentId) {
         var newDouble = '"' + targetCtrlName.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
         var oldSingle = '\'' + oldMapcompName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
         var newSingle = '\'' + targetCtrlName.replace(/\\/g, '\\\\').replace(/'/g, '\\\'') + '\'';
-        var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation'];
+        var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation', 'Z Rotation', 'ADBE Position', 'ADBE Anchor Point', 'ADBE Scale', 'ADBE Orientation', 'ADBE Rotate Z'];
         for (var dIdx = 1; dIdx <= newOuterComp.numLayers; dIdx++) {
           try {
             var depLayer = newOuterComp.layer(dIdx);
             var depComment = depLayer ? String(depLayer.comment || '') : '';
-            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0) {
+            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment === 'opengeo:camera_orbit') {
               var trGroup = null;
-              try { trGroup = depLayer.property('Transform'); } catch (trErr) {}
+              try { trGroup = depLayer.property('ADBE Transform Group') || depLayer.property('Transform'); } catch (trErr) {}
               for (var ep = 0; ep < exprPropNames.length; ep++) {
                 var pObj = null;
                 try {
@@ -430,7 +430,7 @@ function opengeoDuplicateProjectMap(compId, documentId) {
               }
             }
           } catch (depErr) {
-            /* feature/pin expression rebind fallback */
+            /* feature/pin/orbit expression rebind fallback */
           }
         }
       }
@@ -442,48 +442,77 @@ function opengeoDuplicateProjectMap(compId, documentId) {
 
       // 7. Update camera expressions in newOuterComp if camera is present
       var newCameraLayer = findLayerByComment(newOuterComp, 'opengeo:camera') || findLayerByName(newOuterComp, 'OpenGeo Camera');
+      var newOrbitLayer = findLayerByComment(newOuterComp, 'opengeo:camera_orbit') || findLayerByName(newOuterComp, 'OpenGeo Camera Orbit');
       if (newCameraLayer && newControllerLayer) {
         var ctrlNameEscaped = String(newControllerLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
         var defaultZoom = 1874;
         try {
-          if (newCameraLayer.property('Camera Options') && newCameraLayer.property('Camera Options').property('Zoom')) {
-            defaultZoom = newCameraLayer.property('Camera Options').property('Zoom').value;
-          }
+          var dupCamOpts = opengeoProp(newCameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+          var dupCamZoom = opengeoProp(dupCamOpts, 'ADBE Camera Zoom', 'Zoom');
+          if (dupCamZoom) defaultZoom = dupCamZoom.value;
         } catch (zErr) {
           /* camera zoom option fallback */
         }
 
-        var camPoi = newCameraLayer.property('Point of Interest');
-        if (camPoi) {
-          camPoi.expression =
-            'var ctrl = null;\n' +
-            'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
-            'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
-            '  var p = ctrl.transform.position;\n' +
-            '  [p[0], p[1], 0];\n' +
-            '} else {\n' +
-            '  [' + (newOuterComp.width / 2) + ', ' + (newOuterComp.height / 2) + ', 0];\n' +
-            '}\n';
+        if (newOrbitLayer && newCameraLayer.parent !== newOrbitLayer) {
+          try { newCameraLayer.parent = newOrbitLayer; } catch (oParErr) {}
         }
 
-        var camPos = newCameraLayer.property('Position');
+        var camPoi = opengeoTransformProp(newCameraLayer, 'ADBE Anchor Point', 'Point of Interest');
+        if (camPoi) {
+          if (newOrbitLayer) {
+            camPoi.expression = '[0, 0, 0];\n';
+          } else {
+            camPoi.expression =
+              'var ctrl = null;\n' +
+              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
+              'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
+              '  var p = ctrl.transform.position;\n' +
+              '  [p[0], p[1], 0];\n' +
+              '} else {\n' +
+              '  [' + (newOuterComp.width / 2) + ', ' + (newOuterComp.height / 2) + ', 0];\n' +
+              '}\n';
+          }
+        }
+
+        var camPos = opengeoTransformProp(newCameraLayer, 'ADBE Position', 'Position');
         if (camPos) {
-          camPos.expression =
-            'var ctrl = null;\n' +
-            'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
-            'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
-            '  value;\n' +
-            '} else {\n' +
-            '  var p = ctrl.effect("Pitch")(1).value;\n' +
-            '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
-            '  var d = ' + defaultZoom + ';\n' +
-            '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
-            '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
-            '  }\n' +
-            '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
-            '  try { poi = pointOfInterest; } catch(poiErr) { /* fallback POI */ }\n' +
-            '  [poi[0], poi[1] + d * Math.sin(rad), -d * Math.cos(rad)];\n' +
-            '}\n';
+          if (newOrbitLayer) {
+            camPos.expression =
+              'var ctrl = null;\n' +
+              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
+              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
+              '  [0, 0, -' + defaultZoom + '];\n' +
+              '} else {\n' +
+              '  var p = ctrl.effect("Pitch")(1).value;\n' +
+              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
+              '  var d = ' + defaultZoom + ';\n' +
+              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
+              '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
+              '  }\n' +
+              '  [0, d * Math.sin(rad), -d * Math.cos(rad)];\n' +
+              '}\n';
+          } else {
+            camPos.expression =
+              'var ctrl = null;\n' +
+              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
+              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
+              '  value;\n' +
+              '} else {\n' +
+              '  var p = ctrl.effect("Pitch")(1).value;\n' +
+              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
+              '  var b = 0;\n' +
+              '  try { if (ctrl.effect("Bearing")) b = ctrl.effect("Bearing")(1).value; } catch(bErr) {}\n' +
+              '  var radB = b * 0.017453292519943295;\n' +
+              '  var d = ' + defaultZoom + ';\n' +
+              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
+              '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
+              '  }\n' +
+              '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
+              '  try { poi = pointOfInterest; } catch(poiErr) { /* fallback POI */ }\n' +
+              '  [poi[0] - d * Math.sin(rad) * Math.sin(radB), poi[1] + d * Math.sin(rad) * Math.cos(radB), -d * Math.cos(rad)];\n' +
+              '}\n';
+          }
         }
       }
 

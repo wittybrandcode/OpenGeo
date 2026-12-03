@@ -398,33 +398,7 @@
     </section>
   </div>
 
-  <div id="opengeo-dialog" class="opengeo-dialog-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="opengeo-dialog-title">
-    <div class="opengeo-dialog-panel">
-      <div class="opengeo-dialog-accent"></div>
-      <div class="opengeo-dialog-header">
-        <div class="opengeo-dialog-symbol" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
-          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
-        </div>
-        <div class="opengeo-dialog-heading">
-          <strong id="opengeo-dialog-title">Confirm action</strong>
-          <span>OpenGeo</span>
-        </div>
-        <button id="opengeo-dialog-close" class="opengeo-dialog-icon-btn" type="button" title="Close"><i data-lucide="x"></i></button>
-      </div>
-      <div class="opengeo-dialog-content">
-        <p id="opengeo-dialog-message"></p>
-        <input id="opengeo-dialog-input" class="opengeo-dialog-input" type="text" autocomplete="off">
-      </div>
-      <div class="opengeo-dialog-actions">
-        <button id="opengeo-dialog-cancel" class="opengeo-dialog-btn secondary" type="button" title="Cancel action" aria-label="Cancel action">Cancel</button>
-        <button id="opengeo-dialog-confirm" class="opengeo-dialog-btn primary" type="button" title="Confirm action" aria-label="Confirm action">Confirm</button>
-      </div>
-    </div>
-  </div>
-
-
-
-  <div class="settings-overlay" id="comp-settings-modal" style="display: none;">
+  <div class="settings-overlay" id="comp-settings-modal" role="dialog" aria-modal="true" style="display: none;">
     <div class="settings-panel comp-settings-panel">
       <!-- Modal Header -->
       <div class="comp-modal-header">
@@ -538,8 +512,8 @@
     </div>
   </div>
 
-  <div class="settings-overlay" id="provider-settings-modal" style="display: none;">
-    <div class="settings-panel" style="width: 380px; display: flex; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); height: auto; border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+  <div class="settings-overlay" id="provider-settings-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel" style="width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
       <div class="settings-header" style="display: flex; align-items: center; justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 8px;">
           <img src="assets/logos/opengeo-logo.svg" alt="OG" style="height: 16px; width: auto;">
@@ -610,8 +584,8 @@
     </div>
   </div>
 
-  <div class="settings-overlay" id="spatial-pin-modal" style="display: none;">
-    <div class="settings-panel spatial-pin-panel" style="width: 360px; display: flex; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); height: auto; border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 24px rgba(0,0,0,0.6);">
+  <div class="settings-overlay" id="spatial-pin-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel spatial-pin-panel" style="width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 24px rgba(0,0,0,0.6);">
       <div class="settings-header">
         <div style="display: flex; align-items: center; gap: 8px;">
           <i data-lucide="map-pin" style="width: 16px; height: 16px; color: var(--text-accent);"></i>
@@ -935,7 +909,7 @@
 
   <!-- Modal: Live Vector Style Inspector (UPG-C1) -->
   <div class="geojson-modal-overlay" id="vector-style-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
-    <div class="geojson-modal-panel" style="width: 370px;">
+    <div class="geojson-modal-panel" style="width: min(370px, calc(100vw - 16px));">
       <div class="geojson-modal-accent"></div>
       <div class="geojson-modal-header">
         <div class="geojson-modal-title-group">
@@ -999,7 +973,7 @@
 
   <!-- Modal: Great-Circle Route Arc Builder (UPG-C2) -->
   <div class="geojson-modal-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
-    <div class="geojson-modal-panel" style="width: 390px;">
+    <div class="geojson-modal-panel" style="width: min(390px, calc(100vw - 16px));">
       <div class="geojson-modal-accent"></div>
       <div class="geojson-modal-header">
         <div class="geojson-modal-title-group">
@@ -1040,7 +1014,7 @@
           </div>
           <button type="button" class="geojson-tiny-btn" id="route-use-center-end" title="Fill destination from current map center">Center</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+        <div class="route-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
           <div>
             <label class="geojson-field-label" for="route-color-input" style="display:block;font-size:10px;margin-bottom:3px;">Color</label>
             <input type="color" id="route-color-input" value="#f59e0b" style="width:100%;height:26px;">
@@ -1139,6 +1113,30 @@
     </div>
   </div>
 
+  <div id="opengeo-dialog" class="opengeo-dialog-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="opengeo-dialog-title">
+    <div class="opengeo-dialog-panel">
+      <div class="opengeo-dialog-accent"></div>
+      <div class="opengeo-dialog-header">
+        <div class="opengeo-dialog-symbol" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+        </div>
+        <div class="opengeo-dialog-heading">
+          <strong id="opengeo-dialog-title">Confirm action</strong>
+          <span>OpenGeo</span>
+        </div>
+        <button id="opengeo-dialog-close" class="opengeo-dialog-icon-btn" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="opengeo-dialog-content">
+        <p id="opengeo-dialog-message"></p>
+        <input id="opengeo-dialog-input" class="opengeo-dialog-input" type="text" autocomplete="off">
+      </div>
+      <div class="opengeo-dialog-actions">
+        <button id="opengeo-dialog-cancel" class="opengeo-dialog-btn secondary" type="button" title="Cancel action" aria-label="Cancel action">Cancel</button>
+        <button id="opengeo-dialog-confirm" class="opengeo-dialog-btn primary" type="button" title="Confirm action" aria-label="Confirm action">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <script src="lib/lucide.min.js"></script>
   <script src="lib/CSInterface.js"></script>
   <script src="lib/turf.min.js"></script>
@@ -1146,24 +1144,24 @@
   <script src="js/config.js"></script>
   <script src="js/events/EventBus.js?v=4"></script>
   <script src="js/events/EventContracts.js?v=3"></script>
-  <script src="js/MapState.js"></script>
+  <script src="js/MapState.js?v=2"></script>
   <script src="js/core/StateContracts.js"></script>
   <script src="js/core/SecurityPolicy.js?v=1"></script>
   <script src="js/core/NetworkPolicy.js?v=1"></script>
-  <script src="js/core/VersionMigrations.js?v=2"></script>
+  <script src="js/core/VersionMigrations.js?v=3"></script>
   <script src="js/core/PreferencesStore.js?v=2"></script>
-  <script src="js/core/MapSession.js?v=4"></script>
-  <script src="js/core/FeatureRegistry.js?v=2"></script>
+  <script src="js/core/MapSession.js?v=5"></script>
+  <script src="js/core/FeatureRegistry.js?v=3"></script>
   <script src="js/core/StateHydrator.js?v=2"></script>
   <script src="js/core/OperationLogger.js?v=1"></script>
   <script src="js/core/ApplicationLifecycle.js?v=1"></script>
-  <script src="js/core/ApplicationCoordinator.js?v=2"></script>
+  <script src="js/core/ApplicationCoordinator.js?v=3"></script>
   <script src="js/core/PreviewController.js?v=1"></script>
-  <script src="js/core/CompositionController.js?v=5"></script>
+  <script src="js/core/CompositionController.js?v=6"></script>
   <script src="js/core/geometry/MercatorMath.js?v=1"></script>
   <script src="js/core/geometry/FrustumMath.js?v=1"></script>
   <script src="js/core/geometry/TileMath.js?v=1"></script>
-  <script src="js/core/geometry/PolylineMath.js?v=1"></script>
+  <script src="js/core/geometry/PolylineMath.js?v=2"></script>
   <script src="js/core/geometry/GeoRouteMath.js?v=1"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
@@ -1171,66 +1169,66 @@
   <script src="js/tiles/CoverageContract.js?v=1"></script>
   <script src="js/tiles/CachePolicy.js?v=1"></script>
   <script src="js/tiles/CoveragePlanner.js?v=2"></script>
-  <script src="js/map/core/ViewportTransform.js?v=1"></script>
+  <script src="js/map/core/ViewportTransform.js?v=2"></script>
   <script src="js/map/core/ViewportAnchor.js?v=1"></script>
-  <script src="js/map/Viewport.js?v=4"></script>
+  <script src="js/map/Viewport.js?v=6"></script>
   <script src="js/map/TileGrid.js?v=5"></script>
-  <script src="js/map/MapRenderer.js?v=2"></script>
-  <script src="js/overlays/VectorPreviewLayer.js?v=6"></script>
-  <script src="js/overlays/MarkerLayer.js"></script>
-  <script src="js/core/GeoJSONEngine.js?v=1"></script>
-  <script src="js/core/GeoJSONValidator.js?v=1"></script>
-  <script src="js/overlays/GeoJSONLayer.js?v=4"></script>
-  <script src="js/overlays/FeatureOverlayLayer.js?v=1"></script>
-  <script src="js/overlays/CountryHighlightLayer.js?v=1"></script>
+  <script src="js/map/MapRenderer.js?v=3"></script>
+  <script src="js/overlays/VectorPreviewLayer.js?v=7"></script>
+  <script src="js/overlays/MarkerLayer.js?v=2"></script>
+  <script src="js/core/GeoJSONEngine.js?v=2"></script>
+  <script src="js/core/GeoJSONValidator.js?v=2"></script>
+  <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=2"></script>
+  <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
-  <script src="js/tiles/TileDownloader.js?v=3"></script>
-  <script src="js/tiles/TileManager.js"></script>
-  <script src="js/ui/InputHandler.js?v=3"></script>
-  <script src="js/core/GeographyIdentityResolver.js?v=1"></script>
-  <script src="js/map/UniversalGeoParser.js?v=2"></script>
-  <script src="js/ui/SearchPanel.js?v=9"></script>
+  <script src="js/tiles/TileDownloader.js?v=4"></script>
+  <script src="js/tiles/TileManager.js?v=2"></script>
+  <script src="js/ui/InputHandler.js?v=5"></script>
+  <script src="js/core/GeographyIdentityResolver.js?v=2"></script>
+  <script src="js/map/UniversalGeoParser.js?v=3"></script>
+  <script src="js/ui/SearchPanel.js?v=10"></script>
   <script src="js/ui/SettingsPanel.js?v=2"></script>
   <script src="js/ui/Toast.js?v=4"></script>
-  <script src="js/ui/TooltipManager.js?v=1"></script>
-  <script src="js/ui/OperationPresenter.js?v=1"></script>
+  <script src="js/ui/TooltipManager.js?v=2"></script>
+  <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
-  <script src="js/ui/LayersPanel.js?v=3"></script>
+  <script src="js/ui/LayersPanel.js?v=4"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=12"></script>
-  <script src="js/ui/GeoJSONImportModal.js?v=7"></script>
-  <script src="js/ui/LocationHudController.js?v=3"></script>
-  <script src="js/core/AEBridge.js?v=2"></script>
+  <script src="js/ui/ToolbarController.js?v=13"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
+  <script src="js/ui/LocationHudController.js?v=4"></script>
+  <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
   <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>
-  <script src="js/core/GeoDataRepository.js?v=8"></script>
-  <script src="js/core/OsmBoundaryService.js"></script>
+  <script src="js/core/GeoDataRepository.js?v=9"></script>
+  <script src="js/core/OsmBoundaryService.js?v=2"></script>
   <script src="js/core/CartographyPolicy.js?v=1"></script>
   <script src="js/core/JobManager.js?v=1"></script>
-  <script src="js/core/ProviderManager.js?v=2"></script>
+  <script src="js/core/ProviderManager.js?v=3"></script>
   <script src="js/ae/MetadataManager.js?v=6"></script>
-  <script src="js/ae/AESyncEngine.js?v=7"></script>
+  <script src="js/ae/AESyncEngine.js?v=8"></script>
   <script src="js/ae/SpatialPin.js?v=2"></script>
   <!-- OpenGeo Engine v2 (IIFE bundle) -->
   <script src="js/engine/pipeline/EngineSyncBridge.js?v=1"></script>
-  <script src="js/engine/pipeline/TilePipelineSession.js?v=1"></script>
-  <script src="js/engine/OpenGeoEngine.js?v=10"></script>
+  <script src="js/engine/pipeline/TilePipelineSession.js?v=2"></script>
+  <script src="js/engine/OpenGeoEngine.js?v=11"></script>
   <script src="js/core/OperationSnapshot.js?v=6"></script>
-    <script src="js/engine/DownloadSession.js?v=3"></script>
-    <script src="js/engine/MegaTileArtifactStore.js?v=1"></script>
-    <script src="js/engine/MegaTileStitcher.js?v=7"></script>
-    <script src="js/engine/TilePlanner.js?v=8"></script>
+    <script src="js/engine/DownloadSession.js?v=4"></script>
+    <script src="js/engine/MegaTileArtifactStore.js?v=2"></script>
+    <script src="js/engine/MegaTileStitcher.js?v=8"></script>
+    <script src="js/engine/TilePlanner.js?v=9"></script>
     <!-- State Machine Governance Layer -->
     <script src="js/core/fsm/FinalizeStateMachine.js?v=1"></script>
     <script src="js/core/fsm/SyncStateMachine.js?v=1"></script>
-    <script src="js/core/FinalizeTimelineScanner.js?v=1"></script>
+    <script src="js/core/FinalizeTimelineScanner.js?v=2"></script>
     <script src="js/core/FinalizeTransactionManager.js?v=1"></script>
-    <script src="js/core/SyncManager.js?v=9"></script>
-    <script src="js/core/FinalizeController.js?v=15"></script>
-  <script src="js/core/VectorMapManager.js?v=14"></script>
+    <script src="js/core/SyncManager.js?v=11"></script>
+    <script src="js/core/FinalizeController.js?v=16"></script>
+  <script src="js/core/VectorMapManager.js?v=15"></script>
   <script src="js/core/FeatureManager.js?v=5"></script>
-  <script src="js/app.js?v=21"></script>
+  <script src="js/app.js?v=22"></script>
 </body>
 </html>

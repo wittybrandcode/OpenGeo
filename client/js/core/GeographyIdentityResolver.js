@@ -118,7 +118,11 @@ class GeographyIdentityResolver {
     }
 
     for (const [alias, code] of this._continentAliases.entries()) {
-      if (norm === alias || norm.indexOf(alias) !== -1 || alias.indexOf(norm) !== -1) {
+      const paddedAlias = ` ${alias} `;
+      const paddedNorm = ` ${norm} `;
+      const isPrefix = alias.indexOf(norm) === 0;
+      const isWordMatch = paddedAlias.indexOf(paddedNorm) !== -1 || paddedNorm.indexOf(paddedAlias) !== -1;
+      if (norm === alias || isPrefix || isWordMatch) {
         if (this.continents[code]) {
           return { code: code, continent: this.continents[code] };
         }

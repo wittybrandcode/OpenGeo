@@ -37,6 +37,19 @@ class LocationHudController {
     this._continuousBearing = null;
     this._exit3DTimer = null;
     this._has3DBufferActive = false;
+    this._geocodeGen = 0;
+    this._domCleanups = [];
+  }
+
+  _listen(target, eventName, handler, options) {
+    if (!target || typeof target.addEventListener !== 'function') return () => {};
+    if (this.lifecycle && typeof this.lifecycle.listen === 'function') {
+      return this.lifecycle.listen(target, eventName, handler, options);
+    }
+    target.addEventListener(eventName, handler, options);
+    const cleanup = () => target.removeEventListener(eventName, handler, options);
+    this._domCleanups.push(cleanup);
+    return cleanup;
   }
 
   bind() {
@@ -76,9 +89,17 @@ class LocationHudController {
         if (this.pitchControlEl) this.pitchControlEl.classList.remove('active');
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        window.removeEventListener('blur', onPointerUp);
       };
+      this._domCleanups.push(() => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        window.removeEventListener('blur', onPointerUp);
+      });
 
-      this.pitchControlEl.addEventListener('pointerdown', (e) => {
+      this._listen(this.pitchControlEl, 'pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
         isScrubbing = true;
@@ -87,9 +108,11 @@ class LocationHudController {
         this.pitchControlEl.classList.add('active');
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerUp);
+        window.addEventListener('blur', onPointerUp);
       });
 
-      this.pitchControlEl.addEventListener('dblclick', (e) => {
+      this._listen(this.pitchControlEl, 'dblclick', (e) => {
         e.preventDefault();
         if (this.app.viewport) {
           this.app.viewport.setPitch(0);
@@ -130,9 +153,11 @@ class LocationHudController {
       const onCompassUp = () => {
         if (!compassDragging) return;
         compassDragging = false;
-        this.compassEl.classList.remove('active');
+        if (this.compassEl) this.compassEl.classList.remove('active');
         window.removeEventListener('pointermove', onCompassMove);
         window.removeEventListener('pointerup', onCompassUp);
+        window.removeEventListener('pointercancel', onCompassCancel);
+        window.removeEventListener('blur', onCompassCancel);
         if (!compassMoved && this.app.viewport) {
           if (typeof this.app.viewport.setBearing === 'function') {
             this.app.viewport.setBearing(0);
@@ -142,7 +167,23 @@ class LocationHudController {
         }
       };
 
-      this.compassEl.addEventListener('pointerdown', (e) => {
+      const onCompassCancel = () => {
+        if (!compassDragging) return;
+        compassDragging = false;
+        if (this.compassEl) this.compassEl.classList.remove('active');
+        window.removeEventListener('pointermove', onCompassMove);
+        window.removeEventListener('pointerup', onCompassUp);
+        window.removeEventListener('pointercancel', onCompassCancel);
+        window.removeEventListener('blur', onCompassCancel);
+      };
+      this._domCleanups.push(() => {
+        window.removeEventListener('pointermove', onCompassMove);
+        window.removeEventListener('pointerup', onCompassUp);
+        window.removeEventListener('pointercancel', onCompassCancel);
+        window.removeEventListener('blur', onCompassCancel);
+      });
+
+      this._listen(this.compassEl, 'pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
         compassDragging = true;
@@ -152,13 +193,15 @@ class LocationHudController {
         this.compassEl.classList.add('active');
         window.addEventListener('pointermove', onCompassMove);
         window.addEventListener('pointerup', onCompassUp);
+        window.addEventListener('pointercancel', onCompassCancel);
+        window.addEventListener('blur', onCompassCancel);
       });
     }
 
     // Hook finalize-quality changes to update pre-flight tile estimate
     const qualitySelect = document.getElementById('finalize-quality');
     if (qualitySelect) {
-      qualitySelect.addEventListener('change', () => {
+      this._listen(qualitySelect, 'change', () => {
         const matchingRadio = document.querySelector(`input[name="finalize-quality-radio"][value="${qualitySelect.value}"]`);
         if (matchingRadio && !matchingRadio.checked) {
           matchingRadio.checked = true;
@@ -170,7 +213,7 @@ class LocationHudController {
     const qualityRadios = document.querySelectorAll('input[name="finalize-quality-radio"]');
     if (qualityRadios.length) {
       qualityRadios.forEach(radio => {
-        radio.addEventListener('change', (e) => {
+        this._listen(radio, 'change', (e) => {
           if (e.target.checked) {
             if (qualitySelect) {
               qualitySelect.value = e.target.value;
@@ -185,7 +228,7 @@ class LocationHudController {
 
     const finalizeSplit = document.getElementById('finalize-split-group');
     if (finalizeSplit) {
-      finalizeSplit.addEventListener('mouseenter', () => this.updateEstimate());
+      this._listen(finalizeSplit, 'mouseenter', () => this.updateEstimate());
     }
 
     // Initial update
@@ -438,10 +481,12 @@ class LocationHudController {
     if (this._activeAbortController) {
       this._activeAbortController.abort();
     }
-    this._activeAbortController = new AbortController();
-    const signal = this._activeAbortController.signal;
+    const controller = new AbortController();
+    this._activeAbortController = controller;
+    const signal = controller.signal;
+    const geocodeGen = ++this._geocodeGen;
     const timeoutId = setTimeout(() => {
-      if (this._activeAbortController) this._activeAbortController.abort();
+      if (this._activeAbortController === controller) controller.abort();
     }, 5000);
 
     try {
@@ -454,13 +499,14 @@ class LocationHudController {
 
       this._lastGeocodeAt = now;
       const res = await fetch(netCheck.url, { signal, headers: { 'Accept': 'application/json' } });
+      if (signal.aborted || geocodeGen !== this._geocodeGen) return;
       if (res.status === 429) {
         this._geocodeBackoffUntil = Date.now() + 30000;
         return;
       }
       if (!res.ok) return;
       const data = await res.json();
-      if (!data) return;
+      if (!data || signal.aborted || geocodeGen !== this._geocodeGen) return;
 
       const addr = data.address || {};
       const place = addr.city || addr.town || addr.village || addr.municipality || addr.county || addr.state || '';
@@ -492,7 +538,9 @@ class LocationHudController {
       // Graceful ignore aborts or network limits
     } finally {
       clearTimeout(timeoutId);
-      this._activeAbortController = null;
+      if (this._activeAbortController === controller) {
+        this._activeAbortController = null;
+      }
     }
   }
 
@@ -543,8 +591,14 @@ class LocationHudController {
     const offset = { normal: 0, high: 1, ultra: 2 }[quality] || 0;
 
     const session = this.app.session;
-    const width = (session && session.compSettings && session.compSettings.width) || 1920;
-    const height = (session && session.compSettings && session.compSettings.height) || 1080;
+    const width = (session && session.composition && session.composition.width) ||
+      (session && session.mapState && session.mapState.compWidth) ||
+      (session && session.compSettings && session.compSettings.width) ||
+      1920;
+    const height = (session && session.composition && session.composition.height) ||
+      (session && session.mapState && session.mapState.compHeight) ||
+      (session && session.compSettings && session.compSettings.height) ||
+      1080;
     const tileSize = (this.app.viewport && this.app.viewport.tileSize) || 256;
     const estimateKey = `${quality}|${width}|${height}|${tileSize}`;
     if (this._lastEstimateKey === estimateKey) return;
@@ -587,13 +641,23 @@ class LocationHudController {
   }
 
   dispose() {
-    if (this._reverseTimer) clearTimeout(this._reverseTimer);
+    if (this._reverseTimer) {
+      clearTimeout(this._reverseTimer);
+      this._reverseTimer = null;
+    }
+    this._geocodeGen++;
     if (this._exit3DTimer) {
       clearTimeout(this._exit3DTimer);
       this._exit3DTimer = null;
     }
     this._has3DBufferActive = false;
-    if (this._activeAbortController) this._activeAbortController.abort();
+    if (this._activeAbortController) {
+      this._activeAbortController.abort();
+      this._activeAbortController = null;
+    }
+    if (Array.isArray(this._domCleanups)) {
+      this._domCleanups.splice(0).forEach(fn => { try { fn(); } catch (_err) {} });
+    }
     this._cache.clear();
     this._bound = false;
   }

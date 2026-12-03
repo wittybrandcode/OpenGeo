@@ -30,14 +30,14 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
     '  }\n' +
     '}\n';
 
-  layer.property("Position").expression =
+  opengeoTransformProp(layer, 'ADBE Position', 'Position').expression =
     resolveMapPreamble +
     'var ox = 0, oy = 0, oz = 0;\n' +
     'try { var pOff = effect("Position Offset")(1); ox = pOff[0]; oy = pOff[1]; } catch(e) {}\n' +
     'try { oz = effect("Altitude (Z Offset)")(1); } catch(e) {}\n' +
     'if (map && map.transform) { var p = map.transform.position; var pz = (p && p.length > 2) ? p[2] : 0; [p[0] + ox, p[1] + oy, pz - 1 - oz]; } else { [value[0] + ox, value[1] + oy, (value.length > 2 ? value[2] : 0) - oz]; }';
 
-  layer.property("Anchor Point").expression =
+  opengeoTransformProp(layer, 'ADBE Anchor Point', 'Anchor Point').expression =
     resolveMapPreamble +
     'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
     '  try {\n' +
@@ -56,7 +56,7 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
     '  } catch(anchorErr) { value; }\n' +
     '}';
 
-  layer.property("Scale").expression =
+  opengeoTransformProp(layer, 'ADBE Scale', 'Scale').expression =
     resolveMapPreamble +
     'var sm = 1.0;\n' +
     'try { sm = effect("Scale Multiplier %")(1) / 100; } catch(e) {}\n' +
@@ -67,7 +67,7 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
     '}';
 
   try {
-    layer.property("Z Rotation").expression =
+    opengeoTransformProp(layer, 'ADBE Rotate Z', 'Z Rotation').expression =
       'var r = 0;\n' +
       'try { r = effect("Rotation Offset")(1); } catch(e) {}\n' +
       'value + r;';
@@ -77,21 +77,21 @@ function opengeoVectorBindToMap(layer, mapLayerName) {
 function opengeoVectorAddCheckbox(fx, name, value) {
   var control = fx.addProperty("ADBE Checkbox Control");
   control.name = name;
-  control.property("Checkbox").setValue(value ? 1 : 0);
+  control.property(1).setValue(value ? 1 : 0);
   return control;
 }
 
 function opengeoVectorAddSlider(fx, name, value) {
   var control = fx.addProperty("ADBE Slider Control");
   control.name = name;
-  control.property("Slider").setValue(value);
+  control.property(1).setValue(value);
   return control;
 }
 
 function opengeoVectorAddColor(fx, name, value) {
   var control = fx.addProperty("ADBE Color Control");
   control.name = name;
-  control.property("Color").setValue(value);
+  control.property(1).setValue(value);
   return control;
 }
 
@@ -126,7 +126,7 @@ function opengeoVectorCreateController(outerComp, mapLayerName, payload, feature
   controller.comment = featurePrefix + 'controller';
   controller.threeDLayer = true;
   try {
-    controller.property('Anchor Point').setValue([0, 0]);
+    opengeoTransformProp(controller, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0]);
   } catch (anchorErr) {
     /* anchor point fallback */
   }
@@ -135,7 +135,7 @@ function opengeoVectorCreateController(outerComp, mapLayerName, payload, feature
     var marker = new MarkerValue(String(payload.displayName || payload.layerName || featureId));
     marker.chapter = String(payload.sourceId || payload.sourceName || '');
     marker.cuePointName = featureId;
-    controller.property('Marker').setValueAtTime(0, marker);
+    opengeoProp(controller, 'ADBE Marker', 'Marker').setValueAtTime(0, marker);
   } catch (markerError) {
     /* marker creation fallback */
   }
@@ -191,7 +191,7 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
     '      }\n' +
     '    } catch(eOff) {}\n';
 
-  controller.property('Position').expression =
+  opengeoTransformProp(controller, 'ADBE Position', 'Position').expression =
     resolveMapPreamble +
     'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
     '  try {\n' +
@@ -224,7 +224,14 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
 function opengeoVectorCreateShapeLayer(outerComp, mapLayerName, payload, definition, comment) {
   var shapeLayer = outerComp.layers.addShape();
   if (!shapeLayer) return null;
-  shapeLayer.name = (payload.layerName || 'Vector Map') + ' - ' + (definition.title || definition.id || 'VECTOR');
+  var baseShapeName = (payload.layerName || 'Vector Map') + ' - ' + (definition.title || definition.id || 'VECTOR');
+  var uniqueShapeName = baseShapeName;
+  var suffixIdx = 2;
+  while (findLayerByName(outerComp, uniqueShapeName)) {
+    uniqueShapeName = baseShapeName + ' (' + suffixIdx + ')';
+    suffixIdx++;
+  }
+  shapeLayer.name = uniqueShapeName;
   shapeLayer.comment = comment;
   opengeoVectorBindToMap(shapeLayer, mapLayerName);
 
@@ -252,12 +259,37 @@ function opengeoVectorCreateShapeLayer(outerComp, mapLayerName, payload, definit
         }
       }
     }
+
+    if (definition.perFeatureStyle === true) {
+      var featClosed = definition.isClosed !== false && feature.isClosed !== false;
+      if (featClosed) {
+        var grpFill = groupContents.addProperty("ADBE Vector Graphic - Fill");
+        if (grpFill) {
+          var gfCol = grpFill.property("ADBE Vector Fill Color") || grpFill.property("Color") || grpFill.property(4);
+          if (gfCol && feature.fillColor instanceof Array) gfCol.setValue(feature.fillColor);
+          var gfOp = grpFill.property("ADBE Vector Fill Opacity") || grpFill.property("Opacity") || grpFill.property(5);
+          if (gfOp) gfOp.expression = 'effect("Show Fill")(1) == 1 ? effect("Fill Opacity")(1) : 0';
+        }
+      }
+      var grpStroke = groupContents.addProperty("ADBE Vector Graphic - Stroke");
+      if (grpStroke) {
+        var gsCol = grpStroke.property("ADBE Vector Stroke Color") || grpStroke.property("Color") || grpStroke.property(3);
+        if (gsCol) {
+          if (!featClosed && feature.strokeColor instanceof Array) gsCol.setValue(feature.strokeColor);
+          else gsCol.expression = 'effect("Stroke Color")(1)';
+        }
+        var gsOp = grpStroke.property("ADBE Vector Stroke Opacity") || grpStroke.property("Opacity") || grpStroke.property(4);
+        if (gsOp) gsOp.expression = 'effect("Show Stroke")(1) == 1 ? effect("Stroke Opacity")(1) : 0';
+        var gsWidth = grpStroke.property("ADBE Vector Stroke Width") || grpStroke.property("Stroke Width") || grpStroke.property(5);
+        if (gsWidth) gsWidth.expression = 'var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? effect("Stroke Width")(1) / Math.abs(s) : 0;';
+      }
+    }
   }
 
   try {
     if ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) {
       $._opengeo.vector.styleEngine.attachStyleControls(shapeLayer, payload, definition);
-      $._opengeo.vector.styleEngine.bindStyleExpressions(shapeLayer, contents, definition.isClosed);
+      $._opengeo.vector.styleEngine.bindStyleExpressions(shapeLayer, contents, definition.isClosed, definition.perFeatureStyle === true);
     }
   } catch (styleError) {
     hLog('Vector style controls warning: ' + styleError.toString());
@@ -286,22 +318,24 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
 
   if (controller) {
     textLayer.parent = controller;
-    textLayer.property("Position").setValue([0, 0]);
-    textLayer.property("Scale").setValue([100, 100]);
+    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').setValue([0, 0]);
+    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100]);
     if (visibilityLayerName) {
       var safeShapeName = opengeoVectorEscapeExpressionString(visibilityLayerName);
       var safeMapName = opengeoVectorEscapeExpressionString(mapLayerName);
-      textLayer.property("Position").expression =
-        'var shp = thisComp.layer("' + safeShapeName + '");\n' +
+      opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
+        'var shp = null;\n' +
+        'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
         'if (shp && shp.effect && shp.effect("Label Offset X") && shp.effect("Label Offset Y")) {\n' +
-        '  var ox = shp.effect("Label Offset X")("Slider");\n' +
-        '  var oy = shp.effect("Label Offset Y")("Slider");\n' +
+        '  var ox = shp.effect("Label Offset X")(1);\n' +
+        '  var oy = shp.effect("Label Offset Y")(1);\n' +
         '  [ox, oy];\n' +
         '} else { value; }';
 
-      textLayer.property("Orientation").expression =
-        'var shp = thisComp.layer("' + safeShapeName + '");\n' +
-        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")("Checkbox") == 1 ? 1 : 0) : 1;\n' +
+      opengeoTransformProp(textLayer, 'ADBE Orientation', 'Orientation').expression =
+        'var shp = null;\n' +
+        'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
+        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0) : 1;\n' +
         'if (autoOrient == 1) {\n' +
         '  var cam = thisComp.activeCamera;\n' +
         '  if (cam && cam.hasVideo) {\n' +
@@ -309,18 +343,20 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
         '  } else { value; }\n' +
         '} else { value; }';
 
-      textLayer.property("Scale").expression =
-        'var shp = thisComp.layer("' + safeShapeName + '");\n' +
+      opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').expression =
+        'var shp = null;\n' +
+        'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
         'if (!shp || !shp.effect || !shp.effect("Label Size")) { value; } else {\n' +
-        '  var baseSize = shp.effect("Label Size")("Slider");\n' +
-        '  var scaleWithZoom = shp.effect("Scale with Zoom") && shp.effect("Scale with Zoom")("Checkbox") == 1;\n' +
+        '  var baseSize = shp.effect("Label Size")(1);\n' +
+        '  var scaleWithZoom = shp.effect("Scale with Zoom") && shp.effect("Scale with Zoom")(1) == 1;\n' +
         '  if (!scaleWithZoom) {\n' +
         '    [baseSize, baseSize];\n' +
         '  } else {\n' +
-        '    var refZoom = shp.effect("Reference Zoom") ? shp.effect("Reference Zoom")("Slider") : 10;\n' +
-        '    var minS = shp.effect("Min Zoom Scale") ? shp.effect("Min Zoom Scale")("Slider") / 100 : 0.25;\n' +
-        '    var maxS = shp.effect("Max Zoom Scale") ? shp.effect("Max Zoom Scale")("Slider") / 100 : 4;\n' +
-        '    var map = thisComp.layer("' + safeMapName + '");\n' +
+        '    var refZoom = shp.effect("Reference Zoom") ? shp.effect("Reference Zoom")(1) : 10;\n' +
+        '    var minS = shp.effect("Min Zoom Scale") ? shp.effect("Min Zoom Scale")(1) / 100 : 0.25;\n' +
+        '    var maxS = shp.effect("Max Zoom Scale") ? shp.effect("Max Zoom Scale")(1) / 100 : 4;\n' +
+        '    var map = null;\n' +
+        '    try { map = thisComp.layer("' + safeMapName + '"); } catch(eM) {}\n' +
         '    var curZoom = (map && map.effect && map.effect("Zoom")) ? map.effect("Zoom")(1).value : refZoom;\n' +
         '    var factor = Math.max(minS, Math.min(maxS, Math.pow(2, curZoom - refZoom)));\n' +
         '    var finalS = baseSize * factor;\n' +
@@ -344,7 +380,7 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '    } catch(err) { /* layer scan fallback */ }\n' +
       '  }\n' +
       '}\n';
-    textLayer.property("Position").expression =
+    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
       resolveMapPreamble +
       'if (!map || !map.effect || !map.effect("Latitude")) { value; } else {\n' +
       '  try {\n' +
@@ -368,12 +404,13 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '    [mapPos[0] + (pt[0] - camX) * s, mapPos[1] + (pt[1] - camY) * s, -1];\n' +
       '  } catch(posErr) { value; }\n' +
       '}';
-    textLayer.property("Scale").setValue([100, 100]);
+    opengeoTransformProp(textLayer, 'ADBE Scale', 'Scale').setValue([100, 100]);
     if (visibilityLayerName) {
       var safeShapeName2 = opengeoVectorEscapeExpressionString(visibilityLayerName);
-      textLayer.property("Orientation").expression =
-        'var shp = thisComp.layer("' + safeShapeName2 + '");\n' +
-        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")("Checkbox") == 1 ? 1 : 0) : 1;\n' +
+      opengeoTransformProp(textLayer, 'ADBE Orientation', 'Orientation').expression =
+        'var shp = null;\n' +
+        'try { shp = thisComp.layer("' + safeShapeName2 + '"); } catch(e) {}\n' +
+        'var autoOrient = (shp && shp.effect && shp.effect("Auto-Orient Label to Camera")) ? (shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0) : 1;\n' +
         'if (autoOrient == 1) {\n' +
         '  var cam = thisComp.activeCamera;\n' +
         '  if (cam && cam.hasVideo) {\n' +
@@ -384,11 +421,12 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
   }
   if (visibilityLayerName) {
     var safeVisibilityLayerName = opengeoVectorEscapeExpressionString(visibilityLayerName);
-    textLayer.property('Opacity').expression =
-      'var shp = thisComp.layer("' + safeVisibilityLayerName + '");\n' +
+    opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression =
+      'var shp = null;\n' +
+      'try { shp = thisComp.layer("' + safeVisibilityLayerName + '"); } catch(e) {}\n' +
       'if (!shp || !shp.effect || !shp.effect("Visible")) { value; } else {\n' +
-      '  var vis = shp.effect("Visible")("Checkbox") == 1;\n' +
-      '  var showLbl = (!shp.effect("Show Label")) ? true : (shp.effect("Show Label")("Checkbox") == 1);\n' +
+      '  var vis = shp.effect("Visible")(1) == 1;\n' +
+      '  var showLbl = (!shp.effect("Show Label")) ? true : (shp.effect("Show Label")(1) == 1);\n' +
       '  (vis && showLbl) ? 100 : 0;\n' +
       '}';
   }
@@ -489,6 +527,7 @@ function opengeoVectorReadPayload(filePath) {
   if (!opengeoIsManagedPayloadFile(file)) return opengeoVectorValidationError('VECTOR_FILE_PATH', 'payload file is outside OpenGeo managed temporary storage');
   if (!file.exists) return opengeoVectorValidationError('VECTOR_FILE_MISSING', 'temp file was not found');
   if (file.length > OPENGEO_VECTOR_LIMITS.fileBytes) return opengeoVectorValidationError('VECTOR_FILE_LIMIT', 'vector payload exceeds the 25 MB limit');
+  file.encoding = 'UTF-8';
   if (!file.open('r')) return opengeoVectorValidationError('VECTOR_FILE_READ', 'vector payload could not be opened');
   var raw = '';
   try { raw = file.read(); } catch (readError) {
@@ -596,7 +635,7 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
                 tracker.threeDLayer = true;
                 var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
                 var archZ = Number(payload.zArchElevation) || 0;
-                tracker.property('Position').expression =
+                opengeoTransformProp(tracker, 'ADBE Position', 'Position').expression =
                   'var shp = null;\n' +
                   'try { shp = thisComp.layer("' + safePrimaryName + '"); } catch(e) {}\n' +
                   'if (!shp) { value; } else {\n' +
@@ -604,9 +643,9 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
                   '    var pct = 1;\n' +
                   '    if (shp.effect("Trim End")) pct = Math.max(0, Math.min(1, shp.effect("Trim End")(1).value / 100));\n' +
                   '    var grp = shp.content(1);\n' +
-                  '    var pth = grp ? grp.content("Path 1") : null;\n' +
+                  '    var pth = grp ? (grp.content("Path 1") || grp.content(1)) : null;\n' +
                   '    var pt2 = (pth && pth.path) ? pth.path.pointOnPath(pct) : [0, 0];\n' +
-                  '    var wPos = shp.toComp(pt2);\n' +
+                  '    var wPos = shp.toWorld(pt2);\n' +
                   '    var arch = ' + archZ + ' * Math.sin(Math.PI * pct);\n' +
                   '    [wPos[0], wPos[1], wPos[2] - arch - 2];\n' +
                   '  } catch(trErr) { value; }\n' +
@@ -773,9 +812,11 @@ function opengeoNormalizeVectorFeatureControls(compId) {
       var anchorLatitude = Number(opengeoVectorReadEffectValue(controller, 'Anchor Latitude', opengeoVectorReadEffectValue(firstShape, 'Anchor Latitude', 0))) || 0;
       var anchorLongitude = Number(opengeoVectorReadEffectValue(controller, 'Anchor Longitude', opengeoVectorReadEffectValue(firstShape, 'Anchor Longitude', 0))) || 0;
       var strokeColor = opengeoVectorReadEffectValue(controller, 'Stroke Color', opengeoVectorReadEffectValue(firstShape, 'Stroke Color', [1.0, 1.0, 1.0, 1.0]));
-      var strokeWidth = Number(opengeoVectorReadEffectValue(controller, 'Stroke Width', opengeoVectorReadEffectValue(firstShape, 'Stroke Width', 3))) || 3;
+      var rawStrokeWidth = Number(opengeoVectorReadEffectValue(controller, 'Stroke Width', opengeoVectorReadEffectValue(firstShape, 'Stroke Width', 3)));
+      var strokeWidth = (isNaN(rawStrokeWidth) || rawStrokeWidth < 0) ? 3 : rawStrokeWidth;
       var fillColor = opengeoVectorReadEffectValue(controller, 'Fill Color', opengeoVectorReadEffectValue(firstShape, 'Fill Color', [16 / 255, 185 / 255, 129 / 255, 1.0]));
-      var fillOpacity = Number(opengeoVectorReadEffectValue(controller, 'Fill Opacity', opengeoVectorReadEffectValue(firstShape, 'Fill Opacity', 75))) || 75;
+      var rawFillOpacity = Number(opengeoVectorReadEffectValue(controller, 'Fill Opacity', opengeoVectorReadEffectValue(firstShape, 'Fill Opacity', 75)));
+      var fillOpacity = (isNaN(rawFillOpacity) || rawFillOpacity < 0) ? 75 : rawFillOpacity;
 
       for (var shapeIndex = 0; shapeIndex < group.shapes.length; shapeIndex++) {
         var shape = group.shapes[shapeIndex];
@@ -800,7 +841,7 @@ function opengeoNormalizeVectorFeatureControls(compId) {
         opengeoVectorEnsureShapeControl(shape, 'Reference Zoom', 'slider', 6);
         opengeoVectorEnsureShapeControl(shape, 'Min Zoom Scale', 'slider', 25);
         opengeoVectorEnsureShapeControl(shape, 'Max Zoom Scale', 'slider', 400);
-        try { shape.property('Opacity').expression = 'effect("Visible")("Checkbox") == 1 ? 100 : 0'; } catch (opacityError) { /* opacity expression fallback */ }
+        try { opengeoTransformProp(shape, 'ADBE Opacity', 'Opacity').expression = 'effect("Visible")(1) == 1 ? 100 : 0'; } catch (opacityError) { /* opacity expression fallback */ }
         shape.enabled = true;
         opengeoVectorOrderShapeControls(shape);
       }
@@ -809,7 +850,7 @@ function opengeoNormalizeVectorFeatureControls(compId) {
       for (var labelIndex = 0; labelIndex < group.labels.length; labelIndex++) {
         try {
           group.labels[labelIndex].threeDLayer = true;
-          group.labels[labelIndex].property('Opacity').expression = 'thisComp.layer("' + safeShapeName + '").effect("Visible")("Checkbox") == 1 ? 100 : 0';
+          opengeoTransformProp(group.labels[labelIndex], 'ADBE Opacity', 'Opacity').expression = 'var s = null; try { s = thisComp.layer("' + safeShapeName + '"); } catch(e) {} (s && s.effect("Visible")) ? (s.effect("Visible")(1) == 1 ? 100 : 0) : 100';
           group.labels[labelIndex].enabled = true;
         } catch (labelError) {
           /* label opacity expression fallback */
@@ -862,7 +903,7 @@ function opengeoFeatureList(compId) {
     features[id].layerCount++;
     var role = rest.substring(separator + 1);
     if (role === 'controller') {
-      features[id].name = String(layer.name || id).replace(/^OG [•\-] /, '').replace(/ [•\-] CTRL$/, '');
+      features[id].name = String(layer.name || id).replace(/^OG [\u2022\-] /, '').replace(/ [\u2022\-] CTRL$/, '');
       features[id].controllerId = layer.index;
       try { features[id].legacyControllerVisible = layer.property('ADBE Effect Parade').property('Visible').property(1).value === 1; } catch (visibilityError) { /* legacy controller lookup fallback */ }
     } else if (role.indexOf('shape:') === 0) {

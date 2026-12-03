@@ -6,11 +6,13 @@ var $ = typeof $ !== 'undefined' ? $ : {};
 $._opengeo = $._opengeo || {};
 
 function opengeoSerializeCompositionResult(containingComp, importedCount, tilesTotal) {
-  var compName = String(containingComp.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return '{"success":true,"tilesImported":' + importedCount +
-    ',"tilesTotal":' + tilesTotal +
-    ',"compId":' + containingComp.id +
-    ',"compName":"' + compName + '"}';
+  return JSON.stringify({
+    success: true,
+    tilesImported: importedCount,
+    tilesTotal: tilesTotal,
+    compId: containingComp.id,
+    compName: String(containingComp.name || '')
+  });
 }
 
 // Register serialization helper on $._opengeo namespace

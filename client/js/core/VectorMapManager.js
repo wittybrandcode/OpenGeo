@@ -628,8 +628,26 @@ class VectorMapManager {
         }
       }
       const groups = { polygons: [], lines: [], points: [] };
+      const getArea = (r) => (engine && typeof engine.signedRingArea === 'function')
+        ? Math.abs(engine.signedRingArea(r))
+        : this._ringArea(r);
       if (merged && merged.geometry) {
-        this._collectGeoJSONGeometry(merged.geometry, groups);
+        let geomToCollect = merged.geometry;
+        if (importConfig.singleShape === true && !importConfig.preserveIslands && geomToCollect.type === 'MultiPolygon' && Array.isArray(geomToCollect.coordinates) && geomToCollect.coordinates.length > 1) {
+          let bestPoly = geomToCollect.coordinates[0];
+          let bestArea = bestPoly && bestPoly[0] ? getArea(bestPoly[0]) : 0;
+          for (let pi = 1; pi < geomToCollect.coordinates.length; pi++) {
+            const poly = geomToCollect.coordinates[pi];
+            const area = poly && poly[0] ? getArea(poly[0]) : 0;
+            if (area > bestArea) {
+              bestArea = area;
+              bestPoly = poly;
+            }
+          }
+          // Preserve main island exterior AND its inner holes
+          geomToCollect = { type: 'Polygon', coordinates: bestPoly || [] };
+        }
+        this._collectGeoJSONGeometry(geomToCollect, groups);
       } else {
         for (let i = 0; i < selectedFeatures.length; i++) {
           if (selectedFeatures[i] && selectedFeatures[i].geometry) {
@@ -642,22 +660,27 @@ class VectorMapManager {
         for (let i = 0; i < selectedFeatures.length; i++) {
           const g = selectedFeatures[i] && selectedFeatures[i].geometry;
           if (!g) continue;
-          if (g.type === 'LineString' || g.type === 'MultiLineString' || g.type === 'Point' || g.type === 'MultiPoint') {
-            this._collectGeoJSONGeometry(g, groups);
+          if (g.type === 'LineString' || g.type === 'MultiLineString' || g.type === 'Point' || g.type === 'MultiPoint' || g.type === 'GeometryCollection') {
+            if (g.type === 'GeometryCollection') {
+              const stack = [g];
+              while (stack.length) {
+                const cur = stack.pop();
+                if (!cur) continue;
+                if (cur.type === 'GeometryCollection' && Array.isArray(cur.geometries)) {
+                  for (let k = 0; k < cur.geometries.length; k++) stack.push(cur.geometries[k]);
+                } else if (cur.type === 'LineString' || cur.type === 'MultiLineString' || cur.type === 'Point' || cur.type === 'MultiPoint') {
+                  this._collectGeoJSONGeometry(cur, groups);
+                }
+              }
+            } else {
+              this._collectGeoJSONGeometry(g, groups);
+            }
           }
         }
       }
 
       if (groups.polygons.length > 1) {
-        const getArea = (r) => (engine && typeof engine.signedRingArea === 'function')
-          ? Math.abs(engine.signedRingArea(r))
-          : this._ringArea(r);
         groups.polygons.sort((a, b) => getArea(b) - getArea(a));
-      }
-      if (importConfig.singleShape === true && !importConfig.preserveIslands && groups.polygons.length > 1) {
-        if (merged && merged.geometry) {
-          groups.polygons = [groups.polygons[0]];
-        }
       }
 
       if (importConfig.autoSimplify && engine && typeof engine.simplifyMercatorRing === 'function') {
@@ -734,6 +757,10 @@ class VectorMapManager {
         : 0;
       const createLabelLimit = 250;
 
+      const polyEntries = [];
+      const lineEntries = [];
+      const pointEntries = [];
+
       for (let i = 0; i < selectedFeatures.length; i++) {
         const feat = selectedFeatures[i];
         if (!feat || !feat.geometry) continue;
@@ -763,48 +790,149 @@ class VectorMapManager {
         const colorRgb = (engine && engine.hexToRgb01)
           ? engine.hexToRgb01(meta.fillColor || '#10b981')
           : [0.06, 0.72, 0.50];
+        const colorVec = [colorRgb[0], colorRgb[1], colorRgb[2], 1.0];
+        const fOpacity = meta.fillOpacity !== undefined ? meta.fillOpacity : 65;
 
         if (featGroups.polygons.length) {
-          layers.push({
-            id: `geojson-poly-${i}`,
-            title: meta.name.toUpperCase(),
-            isClosed: true,
-            features: [{ id: `feat-${i}`, name: meta.name, isClosed: true, rings: featGroups.polygons }],
-            fillColor: [colorRgb[0], colorRgb[1], colorRgb[2], 1.0],
-            fillOpacity: meta.fillOpacity !== undefined ? meta.fillOpacity : 65,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
-            strokeOpacity: 100
+          polyEntries.push({
+            idx: i,
+            name: meta.name,
+            fillColor: colorVec,
+            fillOpacity: fOpacity,
+            rings: featGroups.polygons
           });
         }
-
         if (featGroups.lines.length) {
-          layers.push({
-            id: `geojson-line-${i}`,
+          lineEntries.push({
+            idx: i,
+            name: `${meta.name} Lines`,
             title: `${meta.name} (Lines)`.toUpperCase(),
-            isClosed: false,
-            features: [{ id: `feat-lines-${i}`, name: `${meta.name} Lines`, isClosed: false, rings: featGroups.lines }],
-            fillOpacity: 0,
-            strokeColor: [colorRgb[0], colorRgb[1], colorRgb[2], 1.0],
-            strokeOpacity: 100
+            fillColor: colorVec,
+            rings: featGroups.lines
           });
         }
-
         if (featGroups.points.length) {
-          layers.push({
-            id: `geojson-pt-${i}`,
+          pointEntries.push({
+            idx: i,
+            name: `${meta.name} Points`,
             title: `${meta.name} (Points)`.toUpperCase(),
-            isClosed: true,
-            features: [{ id: `feat-pts-${i}`, name: `${meta.name} Points`, isClosed: true, rings: featGroups.points }],
-            fillColor: [colorRgb[0], colorRgb[1], colorRgb[2], 1.0],
-            fillOpacity: 100,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
-            strokeOpacity: 100
+            fillColor: colorVec,
+            rings: featGroups.points
           });
         }
 
         if (importConfig.createLabels && labels.length < createLabelLimit && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
           const labelEntry = this._buildGeoJSONLabel(meta.name, engine.computeFeatureVisualLabelPosition(feat.geometry));
           if (labelEntry) labels.push(labelEntry);
+        }
+      }
+
+      const rawLayerCount = polyEntries.length + lineEntries.length + pointEntries.length;
+      if (rawLayerCount <= 18) {
+        for (let k = 0; k < polyEntries.length; k++) {
+          const e = polyEntries[k];
+          layers.push({
+            id: `geojson-poly-${e.idx}`,
+            title: e.name.toUpperCase(),
+            isClosed: true,
+            features: [{ id: `feat-${e.idx}`, name: e.name, isClosed: true, rings: e.rings }],
+            fillColor: e.fillColor,
+            fillOpacity: e.fillOpacity,
+            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeOpacity: 100
+          });
+        }
+        for (let k = 0; k < lineEntries.length; k++) {
+          const e = lineEntries[k];
+          layers.push({
+            id: `geojson-line-${e.idx}`,
+            title: e.title,
+            isClosed: false,
+            features: [{ id: `feat-lines-${e.idx}`, name: e.name, isClosed: false, rings: e.rings }],
+            fillOpacity: 0,
+            strokeColor: e.fillColor,
+            strokeOpacity: 100
+          });
+        }
+        for (let k = 0; k < pointEntries.length; k++) {
+          const e = pointEntries[k];
+          layers.push({
+            id: `geojson-pt-${e.idx}`,
+            title: e.title,
+            isClosed: true,
+            features: [{ id: `feat-pts-${e.idx}`, name: e.name, isClosed: true, rings: e.rings }],
+            fillColor: e.fillColor,
+            fillOpacity: 100,
+            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeOpacity: 100
+          });
+        }
+      } else {
+        // Group large Separate selections into typed layers with per-feature style metadata to stay well under AE's 20-layer cap
+        if (polyEntries.length) {
+          layers.push({
+            id: 'geojson-sep-polys',
+            title: `${layerName} (Polygons)`.toUpperCase(),
+            isClosed: true,
+            perFeatureStyle: true,
+            features: polyEntries.map(e => ({
+              id: `feat-${e.idx}`,
+              name: e.name,
+              isClosed: true,
+              fillColor: e.fillColor,
+              fillOpacity: e.fillOpacity,
+              strokeColor: [1.0, 1.0, 1.0, 1.0],
+              strokeOpacity: 100,
+              rings: e.rings
+            })),
+            fillColor: polyEntries[0].fillColor,
+            fillOpacity: polyEntries[0].fillOpacity,
+            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeOpacity: 100
+          });
+        }
+        if (lineEntries.length) {
+          layers.push({
+            id: 'geojson-sep-lines',
+            title: `${layerName} (Lines)`.toUpperCase(),
+            isClosed: false,
+            perFeatureStyle: true,
+            features: lineEntries.map(e => ({
+              id: `feat-lines-${e.idx}`,
+              name: e.name,
+              isClosed: false,
+              fillColor: e.fillColor,
+              fillOpacity: 0,
+              strokeColor: e.fillColor,
+              strokeOpacity: 100,
+              rings: e.rings
+            })),
+            fillOpacity: 0,
+            strokeColor: lineEntries[0].fillColor,
+            strokeOpacity: 100
+          });
+        }
+        if (pointEntries.length) {
+          layers.push({
+            id: 'geojson-sep-pts',
+            title: `${layerName} (Points)`.toUpperCase(),
+            isClosed: true,
+            perFeatureStyle: true,
+            features: pointEntries.map(e => ({
+              id: `feat-pts-${e.idx}`,
+              name: e.name,
+              isClosed: true,
+              fillColor: e.fillColor,
+              fillOpacity: 100,
+              strokeColor: [1.0, 1.0, 1.0, 1.0],
+              strokeOpacity: 100,
+              rings: e.rings
+            })),
+            fillColor: pointEntries[0].fillColor,
+            fillOpacity: 100,
+            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeOpacity: 100
+          });
         }
       }
     }

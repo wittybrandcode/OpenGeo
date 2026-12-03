@@ -21,6 +21,9 @@
 
 .download-panel {
   width: min(390px, 94vw);
+  max-height: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
   background: var(--bg-panel, #181818);
   border: 1px solid var(--border-color, #383838);
   border-radius: 0px;
@@ -28,6 +31,10 @@
   overflow: hidden;
   transform: translateY(10px);
   animation: slideUp 0.18s ease-out forwards;
+}
+
+.download-body {
+  overflow-y: auto;
 }
 
 @keyframes slideUp {
@@ -215,4 +222,14 @@
   background: rgba(239, 68, 68, 0.25);
   color: #ffffff;
   border-color: rgba(239, 68, 68, 0.5);
+}
+
+@media (max-width: 380px) {
+  .download-header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .download-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

@@ -54,19 +54,18 @@ class TooltipManager {
       return;
     }
 
-    const rawText = target.getAttribute('data-tooltip') || target.getAttribute('title');
+    const titleVal = target.getAttribute('title');
+    const hasFreshTitle = Boolean(titleVal && titleVal.trim());
+    const rawText = hasFreshTitle ? titleVal : target.getAttribute('data-tooltip');
     if (!rawText || !rawText.trim()) return;
 
     // Preserve native accessibility while preventing the native browser delayed tooltip
-    if (target.hasAttribute('title')) {
-      const titleVal = target.getAttribute('title');
-      if (titleVal) {
-        target.setAttribute('data-tooltip', titleVal);
-        if (!target.hasAttribute('aria-label')) {
-          target.setAttribute('aria-label', titleVal);
-        }
-        target.removeAttribute('title');
+    if (hasFreshTitle) {
+      target.setAttribute('data-tooltip', titleVal);
+      if (!target.hasAttribute('aria-label')) {
+        target.setAttribute('aria-label', titleVal);
       }
+      target.removeAttribute('title');
     }
 
     const text = target.getAttribute('data-tooltip');

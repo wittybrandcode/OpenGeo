@@ -20,9 +20,22 @@ class OsmBoundaryService {
     this.MAX_POINTS = 3500; // Safe ceiling for After Effects Shape Layers to prevent freezing
     this.MAX_DISK_CACHE_BYTES = 8 * 1024 * 1024;
     this.MAX_DISK_CACHE_FILES = 20;
+    this.MAX_MEMORY_CACHE_ENTRIES = 16;
+    this.MAX_RAW_CACHE_ENTRIES = 6;
     this._diskCacheDir = null;
     this._memoryCache = new Map();
     this._rawGeometryCache = new Map();
+    this._pendingRequests = new Map();
+  }
+
+  _setBoundedCache(map, key, value, maxEntries) {
+    if (map.has(key)) map.delete(key);
+    map.set(key, value);
+    while (map.size > maxEntries) {
+      const oldestKey = map.keys().next().value;
+      if (oldestKey === undefined) break;
+      map.delete(oldestKey);
+    }
   }
 
   projectPoint(point) {
@@ -43,11 +56,22 @@ class OsmBoundaryService {
   projectRing(ring) {
     if (!Array.isArray(ring) || ring.length < 3) return null;
     const projected = [];
+    const halfWorld = this.MAP_SIZE / 2;
+    let prevX = null;
     for (let i = 0; i < ring.length; i++) {
       const pt = this.projectPoint(ring[i]);
       if (pt) {
-        if (!projected.length || projected[projected.length - 1][0] !== pt[0] || projected[projected.length - 1][1] !== pt[1]) {
-          projected.push(pt);
+        let wx = pt[0];
+        if (prevX !== null) {
+          let step = wx - prevX;
+          while (step > halfWorld) step -= this.MAP_SIZE;
+          while (step < -halfWorld) step += this.MAP_SIZE;
+          wx = prevX + step;
+        }
+        prevX = wx;
+        const snapped = [Math.round(wx * 100) / 100, pt[1]];
+        if (!projected.length || projected[projected.length - 1][0] !== snapped[0] || projected[projected.length - 1][1] !== snapped[1]) {
+          projected.push(snapped);
         }
       }
     }
@@ -171,7 +195,7 @@ class OsmBoundaryService {
     if (this._rawGeometryCache.has(iso3)) {
       const cachedRaw = this._rawGeometryCache.get(iso3);
       const res = this._buildResultFromRaw(iso3, countryName, cachedRaw.meta, cachedRaw.allRings, targetZoom);
-      this._memoryCache.set(cacheKey, res);
+      this._setBoundedCache(this._memoryCache, cacheKey, res, this.MAX_MEMORY_CACHE_ENTRIES);
       this._writeDiskCache(cacheKey, res);
       return res;
     }
@@ -179,10 +203,21 @@ class OsmBoundaryService {
     // Check persistent bounded disk cache if Node fs is available
     const diskCached = this._readDiskCache(cacheKey);
     if (diskCached) {
-      this._memoryCache.set(cacheKey, diskCached);
+      this._setBoundedCache(this._memoryCache, cacheKey, diskCached, this.MAX_MEMORY_CACHE_ENTRIES);
       return diskCached;
     }
 
+    const signal = options && options.signal ? options.signal : null;
+    if (signal && signal.aborted) {
+      return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
+    }
+
+    // Deduplicate concurrent network fetches for identical (iso3, zoomBucket)
+    if (this._pendingRequests.has(cacheKey)) {
+      return this._pendingRequests.get(cacheKey);
+    }
+
+    const requestPromise = (async () => {
     // Query GeoBoundaries gbOpen High-Resolution OSM-Derived Boundaries
     const apiUrl = `https://www.geoboundaries.org/api/current/gbOpen/${encodeURIComponent(iso3)}/ADM0/`;
     
@@ -195,7 +230,10 @@ class OsmBoundaryService {
     }
 
     try {
-      const meta = await this._fetchJson(apiValidation.url);
+      const meta = await this._fetchJson(apiValidation.url, signal);
+      if (signal && signal.aborted) {
+        return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
+      }
       if (!meta || !meta.boundaryISO) {
         return { ok: false, message: `No Ultra-HD boundary metadata found for ${iso3}.`, fallbackRequired: true };
       }
@@ -230,18 +268,22 @@ class OsmBoundaryService {
 
       let geojsonData = null;
       try {
-        geojsonData = await this._fetchJson(downloadValidation.url);
+        geojsonData = await this._fetchJson(downloadValidation.url, signal);
       } catch (primaryErr) {
+        if (signal && signal.aborted) throw primaryErr;
         if (meta.simplifiedGeometryGeoJSON && rawDownloadUrl !== meta.simplifiedGeometryGeoJSON) {
           const simplifiedUrl = normalizeUrl(meta.simplifiedGeometryGeoJSON);
           try {
-            geojsonData = await this._fetchJson(simplifiedUrl);
+            geojsonData = await this._fetchJson(simplifiedUrl, signal);
           } catch (_secErr) {
             throw primaryErr;
           }
         } else {
           throw primaryErr;
         }
+      }
+      if (signal && signal.aborted) {
+        return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
       }
 
       if (!geojsonData) {
@@ -270,13 +312,13 @@ class OsmBoundaryService {
         return { ok: false, message: `Could not parse polygon rings for ${iso3}.`, fallbackRequired: true };
       }
 
-      // Cache raw rings in memory so subsequent zooms never hit network
-      this._rawGeometryCache.set(iso3, { meta, allRings });
+      // Cache raw rings in memory with LRU bound so subsequent zooms never hit network
+      this._setBoundedCache(this._rawGeometryCache, iso3, { meta, allRings }, this.MAX_RAW_CACHE_ENTRIES);
 
       const result = this._buildResultFromRaw(iso3, countryName, meta, allRings, targetZoom);
 
-      // Store in memory cache
-      this._memoryCache.set(cacheKey, result);
+      // Store in bounded memory cache
+      this._setBoundedCache(this._memoryCache, cacheKey, result, this.MAX_MEMORY_CACHE_ENTRIES);
 
       // Store in bounded managed disk cache
       this._writeDiskCache(cacheKey, result);
@@ -284,11 +326,24 @@ class OsmBoundaryService {
       return result;
 
     } catch (fetchErr) {
+      if ((signal && signal.aborted) || (fetchErr && fetchErr.name === 'AbortError')) {
+        return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
+      }
       return {
         ok: false,
         message: `Ultra OSM boundary fetch failed: ${fetchErr.message}`,
         fallbackRequired: true
       };
+    }
+    })();
+
+    this._pendingRequests.set(cacheKey, requestPromise);
+    try {
+      return await requestPromise;
+    } finally {
+      if (this._pendingRequests.get(cacheKey) === requestPromise) {
+        this._pendingRequests.delete(cacheKey);
+      }
     }
   }
 
@@ -337,7 +392,7 @@ class OsmBoundaryService {
     };
   }
 
-  async _fetchJson(url) {
+  async _fetchJson(url, signal) {
     let transport = typeof TileTransport !== 'undefined' ? TileTransport : null;
     if (!transport && typeof globalThis !== 'undefined' && globalThis.TileTransport) {
       transport = globalThis.TileTransport;
@@ -345,15 +400,32 @@ class OsmBoundaryService {
     if (!transport) {
       throw new Error('TileTransport is required for network operations.');
     }
+    if (signal && signal.aborted) {
+      const err = new Error('Request aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const res = transport.request(url, {
       timeoutMs: 20000,
       maxBytes: 16 * 1024 * 1024
     });
-    const buffer = res && res.promise ? await res.promise : await res;
-    const text = typeof Buffer !== 'undefined' && Buffer.isBuffer(buffer)
-      ? buffer.toString('utf8')
-      : new TextDecoder('utf-8').decode(new Uint8Array(buffer));
-    return JSON.parse(text);
+    const onAbort = () => {
+      if (res && typeof res.abort === 'function') res.abort();
+    };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    try {
+      const buffer = res && res.promise ? await res.promise : await res;
+      const text = typeof Buffer !== 'undefined' && Buffer.isBuffer(buffer)
+        ? buffer.toString('utf8')
+        : new TextDecoder('utf-8').decode(new Uint8Array(buffer));
+      return JSON.parse(text);
+    } finally {
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+    }
   }
 
   _getNodeModules() {

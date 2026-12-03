@@ -197,7 +197,7 @@ class ToolbarController {
     });
     this._listen(document.getElementById('provider-settings-close'), 'click', close);
     this._listen(document.getElementById('provider-settings-cancel'), 'click', close);
-    this._listen(document.getElementById('provider-settings-save'), () => {
+    this._listen(document.getElementById('provider-settings-save'), 'click', () => {
       const result = manager.saveSettings({
         keys: this._readProviderKeys(),
         customUrl: customUrl ? customUrl.value : ''

@@ -95,12 +95,21 @@ class AEBridge {
     if (!jobManager) throw new Error('A JobManager is required for payload-file commands');
     const fs = require('fs');
     const jobId = jobManager.startJob('bridge_payload');
+    let timedOut = false;
     try {
       const payloadFile = jobManager.createTempFile(jobId, '.json');
       await new Promise((resolve, reject) => fs.writeFile(payloadFile, JSON.stringify(payload), 'utf8', error => error ? reject(error) : resolve()));
       return await this.invoke(command, { payloadFile }, options);
+    } catch (err) {
+      if (err && err.code === 'BRIDGE_TIMEOUT') timedOut = true;
+      throw err;
     } finally {
-      jobManager.finishJob(jobId);
+      if (timedOut) {
+        const t = setTimeout(() => jobManager.finishJob(jobId), 15000);
+        if (t && typeof t.unref === 'function') t.unref();
+      } else {
+        jobManager.finishJob(jobId);
+      }
     }
   }
 

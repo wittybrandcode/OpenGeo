@@ -5,6 +5,7 @@ class MegaTileStitcher {
     this.cacheSignature = String(cacheSignature || 'default').replace(/[^a-zA-Z0-9_-]/g, '_');
     this.coverageReports = [];
     this._destroyed = false;
+    this._ownedFlights = new Set();
     this.artifactStore = new MegaTileArtifactStore({
       artifactKind: options.artifactKind || 'preview-cache',
       providerSignature: options.providerSignature || cacheSignature || 'default',
@@ -82,6 +83,13 @@ class MegaTileStitcher {
 
   destroy() {
     this._destroyed = true;
+    for (const flightKey of this._ownedFlights) {
+      const entry = MegaTileStitcher._singleFlights.get(flightKey);
+      if (entry && entry.owner === this) {
+        MegaTileStitcher._singleFlights.delete(flightKey);
+      }
+    }
+    this._ownedFlights.clear();
     if (this.workers && this.workers.length) {
       for (const slot of this.workers) {
         try { slot.instance.terminate(); } catch (_termErr) {}
@@ -171,6 +179,19 @@ class MegaTileStitcher {
     return this._megaAsset(group, sourceTileSize, stitchedPath);
   }
 
+  _isFatalStitchError(error) {
+    if (this._destroyed) return true;
+    if (this.artifactStore && this.artifactStore.artifactKind === 'finalize-revision') return true;
+    const fatalCodes = new Set([
+      'MEGATILE_CANCELLED',
+      'MEGATILE_FINALIZE_TARGET_CONFLICT',
+      'MEGATILE_FINALIZE_SINGLE_FLIGHT_CONFLICT',
+      'MEGATILE_WORKER_DECODE_INCOMPLETE',
+      'MEGATILE_CHILD_READ_FAILED'
+    ]);
+    return !!(error && fatalCodes.has(error.code));
+  }
+
   async _stitchGroupOrFallback(group, blockFactor, sourceTileSize, allOutputTiles) {
     const canvasSize = blockFactor * sourceTileSize;
     const megaFilePath = `${this.cacheDir}/mega${canvasSize}_${this.compId}_${this.cacheSignature}_${group.z}_${group.x}_${group.y}.png`;
@@ -183,12 +204,7 @@ class MegaTileStitcher {
         return;
       }
     } catch (error) {
-      const fatalCodes = new Set([
-        'MEGATILE_CANCELLED',
-        'MEGATILE_FINALIZE_TARGET_CONFLICT',
-        'MEGATILE_FINALIZE_SINGLE_FLIGHT_CONFLICT'
-      ]);
-      if (this._destroyed || (error && fatalCodes.has(error.code))) throw error;
+      if (this._isFatalStitchError(error)) throw error;
     }
     for (const child of group.children) {
       allOutputTiles.push(this._baseAsset(child, sourceTileSize));
@@ -259,7 +275,8 @@ class MegaTileStitcher {
         for (const t of zTiles) {
           try {
             allOutputTiles.push(await this._stitchBaseTile(t, sourceTileSize));
-          } catch (_error) {
+          } catch (error) {
+            if (this._isFatalStitchError(error)) throw error;
             // Keep the old exact-placement fallback for an unavailable Canvas;
             // it is deliberately marked gutter-free so the host never stretches it.
             allOutputTiles.push(this._baseAsset(t, sourceTileSize));
@@ -324,7 +341,8 @@ class MegaTileStitcher {
                   for (const t of z1Group.children) {
                     try {
                       allOutputTiles.push(await this._stitchBaseTile(t, sourceTileSize));
-                    } catch (_error) {
+                    } catch (error) {
+                      if (this._isFatalStitchError(error)) throw error;
                       allOutputTiles.push(this._baseAsset(t, sourceTileSize));
                     }
                   }
@@ -372,13 +390,19 @@ class MegaTileStitcher {
     }
     const flightKey = `${outputPath}|${spec.cacheSignature}`;
     const active = MegaTileStitcher._singleFlights.get(flightKey);
-    if (active) {
+    if (active && (!active.owner || !active.owner._destroyed)) {
       if (this.artifactStore.artifactKind !== 'preview-cache') {
         const conflict = new Error('Finalize MegaTile target is already being produced.');
         conflict.code = 'MEGATILE_FINALIZE_SINGLE_FLIGHT_CONFLICT';
         return Promise.reject(conflict);
       }
-      return active.then(() => {
+      const activePromise = active.promise || active;
+      return activePromise.then(() => {
+        if (this._destroyed) {
+          const cancelled = new Error('MegaTile stitcher was disposed.');
+          cancelled.code = 'MEGATILE_CANCELLED';
+          throw cancelled;
+        }
         const manifest = this.artifactStore.validateCache(spec);
         if (!manifest) {
           const error = new Error('Concurrent Preview MegaTile publication did not produce a valid artifact.');
@@ -392,9 +416,14 @@ class MegaTileStitcher {
     const flight = this._stitchCanvasOwned(
       children, startX, startY, size, sourceTileSize, outputPath, spec, prepared.loadedChildren
     );
-    MegaTileStitcher._singleFlights.set(flightKey, flight);
+    const flightEntry = { promise: flight, owner: this };
+    MegaTileStitcher._singleFlights.set(flightKey, flightEntry);
+    this._ownedFlights.add(flightKey);
     const release = () => {
-      if (MegaTileStitcher._singleFlights.get(flightKey) === flight) MegaTileStitcher._singleFlights.delete(flightKey);
+      this._ownedFlights.delete(flightKey);
+      if (MegaTileStitcher._singleFlights.get(flightKey) === flightEntry) {
+        MegaTileStitcher._singleFlights.delete(flightKey);
+      }
     };
     flight.then(release, release);
     return flight;

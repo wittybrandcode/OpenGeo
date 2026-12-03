@@ -226,6 +226,26 @@
 
       if (el.modeSeparate) el.modeSeparate.addEventListener('click', () => this.setMode('separate'));
       if (el.modeBloc) el.modeBloc.addEventListener('click', () => this.setMode('bloc'));
+      if (el.overlay) {
+        const modeRadios = el.overlay.querySelectorAll('input[name="geojson-import-mode"]');
+        modeRadios.forEach(radio => {
+          radio.addEventListener('change', (e) => {
+            if (e && e.target && e.target.checked) {
+              this.setMode(e.target.value === 'bloc' ? 'bloc' : 'separate');
+            }
+          });
+        });
+      }
+      this._onModalKeyDown = (e) => {
+        if (!this.isOpen || !e || e.key !== 'Escape') return;
+        const openDialog = document.getElementById('opengeo-dialog');
+        if (openDialog && openDialog.classList.contains('visible')) return;
+        e.preventDefault();
+        this.cancel();
+      };
+      if (typeof document !== 'undefined') {
+        document.addEventListener('keydown', this._onModalKeyDown);
+      }
       if (el.selectAllBtn) el.selectAllBtn.addEventListener('click', () => this.selectAll(true));
       if (el.deselectAllBtn) el.deselectAllBtn.addEventListener('click', () => this.selectAll(false));
       if (el.invertBtn) el.invertBtn.addEventListener('click', () => this.invertSelection());
@@ -1731,7 +1751,6 @@
       }
       this._updateFooterSummary(selectedCount, totalFeats);
       this._renderSelectedSidebar();
-      this._syncOptionChipStates();
 
       if (this._elements.lodContainer) {
         while (this._elements.lodContainer.firstChild) {
@@ -1749,6 +1768,7 @@
         }
         this._elements.lodContainer.appendChild(badge);
       }
+      this._syncOptionChipStates();
     }
 
     _highlightFeatureOnMap(rawIndexOrIndex) {
@@ -1868,6 +1888,16 @@
         this._resolveConfirm = null;
         this._rejectConfirm = null;
       }
+    }
+
+    dispose() {
+      this.close();
+      if (typeof document !== 'undefined' && this._onModalKeyDown) {
+        document.removeEventListener('keydown', this._onModalKeyDown);
+        this._onModalKeyDown = null;
+      }
+      this._elements = {};
+      this._bound = false;
     }
   }
 

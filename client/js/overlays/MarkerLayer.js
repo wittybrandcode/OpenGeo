@@ -44,32 +44,36 @@ class MarkerLayer {
   }
 
   render(ctx) {
-    if (!this.viewport) return;
-    
-    for (let i = 0; i < this.markers.length; i++) {
-      const m = this.markers[i];
-      const px = this.viewport.latLngToScreen(m.lat, m.lng);
-      
-      // Basic culling
-      if (px.x < -20 || px.x > this.viewport.width + 20 ||
-          px.y < -20 || px.y > this.viewport.height + 20) continue;
-          
-      ctx.beginPath();
-      ctx.arc(px.x, px.y - 6, 5, 0, Math.PI * 2);
-      ctx.fillStyle = '#e34850';
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      
-      if (m.label) {
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.fillRect(px.x - 30, px.y + 4, 60, 14);
-        ctx.fillStyle = '#fff';
-        ctx.font = '9px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(m.label.substring(0, 12), px.x, px.y + 15);
+    if (!this.viewport || !ctx) return;
+    ctx.save();
+    try {
+      for (let i = 0; i < this.markers.length; i++) {
+        const m = this.markers[i];
+        const px = this.viewport.latLngToScreen(m.lat, m.lng);
+        
+        // Basic culling
+        if (px.x < -20 || px.x > this.viewport.width + 20 ||
+            px.y < -20 || px.y > this.viewport.height + 20) continue;
+            
+        ctx.beginPath();
+        ctx.arc(px.x, px.y - 6, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#e34850';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        
+        if (m.label) {
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+          ctx.fillRect(px.x - 30, px.y + 4, 60, 14);
+          ctx.fillStyle = '#fff';
+          ctx.font = '9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.label.substring(0, 12), px.x, px.y + 15);
+        }
       }
+    } finally {
+      ctx.restore();
     }
   }
 }

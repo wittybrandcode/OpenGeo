@@ -300,20 +300,22 @@ class MegaTileArtifactStore {
   async _acquireLock(lockPath, isCancelled) {
     const fs = require('fs');
     const deadline = Date.now() + this.lockWaitMs;
+    let unlinkedStale = false;
     while (true) {
       if (isCancelled && isCancelled()) throw this._error('MEGATILE_CANCELLED', 'MegaTile lock wait was cancelled.');
       try {
         return fs.openSync(lockPath, 'wx');
       } catch (error) {
-        if (!error || error.code !== 'EEXIST') throw error;
+        if (!error || (error.code !== 'EEXIST' && error.code !== 'EPERM' && error.code !== 'EBUSY')) throw error;
         try {
           const age = Date.now() - fs.statSync(lockPath).mtimeMs;
-          if (age > this.lockTtlMs) {
+          if (age > this.lockTtlMs && !unlinkedStale) {
+            unlinkedStale = true;
             fs.unlinkSync(lockPath);
             continue;
           }
         } catch (_statError) {
-          continue;
+          // Lock disappeared or is momentarily inaccessible; fall through to deadline & backoff.
         }
         if (Date.now() >= deadline) throw this._error('MEGATILE_LOCK_TIMEOUT', 'Timed out waiting for a MegaTile publication lock.');
         await new Promise(resolve => setTimeout(resolve, 50));

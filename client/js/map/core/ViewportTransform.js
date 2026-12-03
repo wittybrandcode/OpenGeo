@@ -66,14 +66,42 @@ class ViewportTransform {
    * @param {number} tileSize
    * @returns {{lat: number, lng: number}}
    */
-  static screenToLatLng(px, py, centerLat, centerLng, zoom, width, height, tileSize) {
+  static unprojectScreenPoint(px, py, width, height, pitch = 0, bearing = 0, perspectivePx = 1000) {
+    const p = Math.max(0, Math.min(45, Number(pitch) || 0));
+    const b = Number(bearing) || 0;
+    if (p <= 0.05 && Math.abs(b) <= 0.05) {
+      return { x: px, y: py };
+    }
+    const halfW = (Number(width) || 0) / 2;
+    const halfH = (Number(height) || 0) / 2;
+    const sx = px - halfW;
+    const sy = py - halfH;
+    const d = Math.max(100, Number(perspectivePx) || 1000);
+    const radP = (p * Math.PI) / 180;
+    const cosP = Math.cos(radP);
+    const sinP = Math.sin(radP);
+    const denom = d * cosP + sy * sinP;
+    const safeDenom = denom > 10 ? denom : 10;
+    const yr = (sy * d) / safeDenom;
+    const xr = sx * ((d - yr * sinP) / d);
+    const radB = (b * Math.PI) / 180;
+    const cosB = Math.cos(radB);
+    const sinB = Math.sin(radB);
+    return {
+      x: halfW + (xr * cosB - yr * sinB),
+      y: halfH + (xr * sinB + yr * cosB)
+    };
+  }
+
+  static screenToLatLng(px, py, centerLat, centerLng, zoom, width, height, tileSize, pitch = 0, bearing = 0, perspectivePx = 1000) {
+    const unprojected = this.unprojectScreenPoint(px, py, width, height, pitch, bearing, perspectivePx);
     const center = this.effectiveCenterWorld(centerLat, centerLng, zoom, tileSize);
     const size = (typeof MercatorMath !== 'undefined')
       ? MercatorMath.getWorldSize(zoom, tileSize)
       : MercatorProjection.getWorldSize(zoom, tileSize);
 
-    let targetWorldX = center.x + px - width / 2;
-    const targetWorldY = center.y + py - height / 2;
+    let targetWorldX = center.x + unprojected.x - width / 2;
+    const targetWorldY = center.y + unprojected.y - height / 2;
 
     if (targetWorldX < 0) targetWorldX = ((targetWorldX % size) + size) % size;
     if (targetWorldX > size) targetWorldX = targetWorldX % size;

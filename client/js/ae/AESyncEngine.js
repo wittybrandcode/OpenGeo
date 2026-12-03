@@ -213,6 +213,7 @@ class AESyncEngine {
       this._pruneCameraWrites();
       try {
         const result = await this.aeBridge.invoke('camera.update', camera, { timeoutMs: 10000 });
+        if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         if (result && result.applied === false) {
           this._cameraWrites.delete(camera.revision);
           if (camera.revision === this._latestLocalIntentRevision) {
@@ -228,6 +229,7 @@ class AESyncEngine {
           this._acknowledgeRevision(result.appliedRevision);
         }
       } catch (e) {
+        if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         this._cameraWrites.delete(camera.revision);
         if (camera.revision === this._latestLocalIntentRevision) {
           this._latestLocalIntentRevision = this._lastAcknowledgedRevision;
@@ -266,6 +268,13 @@ class AESyncEngine {
       if (state.compId && state.compId !== activeCompId) {
         const oldId = activeCompId;
         this.setActiveComp(state.compId);
+        if (state.compWidth && state.compHeight && this.session) {
+          this.session.setComposition(Object.assign({}, this.session.composition || {}, {
+            compId: state.compId,
+            width: state.compWidth,
+            height: state.compHeight
+          }));
+        }
         this._activeControllerId = state.controllerId || null;
         if (typeof globalEventBus !== 'undefined') {
           const eventName = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents.SYNC_COMP_CHANGED : 'sync:compChanged';
@@ -357,9 +366,9 @@ class AESyncEngine {
     }
 
     // A response older than an already acknowledged write was in flight before
-    // the write reached AE. Suppress that stale snapshot only.
+    // the write reached AE. Suppress that stale snapshot only; do not adopt
+    // unrecognized cross-session revisions into active circular comparison state.
     if (this._lastAcknowledgedRevision > 0 && this._isRevisionAfter(this._lastAcknowledgedRevision, revision)) return true;
-    this._acknowledgeRevision(revision);
     return false;
   }
 

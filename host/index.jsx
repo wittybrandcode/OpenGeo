@@ -2,6 +2,7 @@
 // OpenGeo ExtendScript Host Engine (Modular Entry Point)
 // ============================================================================
 
+#include "modules/json2.jsx"
 #include "modules/helpers.jsx"
 #include "modules/metadataSync.jsx"
 #include "modules/compositionAssets.jsx"

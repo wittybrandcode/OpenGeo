@@ -162,14 +162,18 @@ class SearchPanel {
       this._listen(this.detectedPinBtn, 'click', () => {
         if (!this._detectedTarget) return;
         const target = this._detectedTarget;
+        if (typeof target.lat !== 'number' || typeof target.lng !== 'number') return;
         this.jumpToDetectedTarget();
+        if (typeof globalEventBus !== 'undefined') {
+          globalEventBus.emit('ui:status', { message: `Ready to place pin at ${target.lat.toFixed(4)}°, ${target.lng.toFixed(4)}°`, isError: false });
+        }
         const pinModal = document.getElementById('spatial-pin-modal');
         if (pinModal) {
           const nameInput = document.getElementById('pin-name-input');
           if (nameInput) nameInput.value = target.placeName || `${target.source || 'Pin'}`;
           const coordsBadge = document.getElementById('pin-coords-badge');
           if (coordsBadge) coordsBadge.textContent = `${target.lat.toFixed(4)}°, ${target.lng.toFixed(4)}°`;
-          pinModal.style.display = 'block';
+          pinModal.style.display = 'flex';
           pinModal.classList.add('visible');
           if (window.lucide && typeof window.lucide.createIcons === 'function') {
             window.lucide.createIcons({ root: pinModal });
@@ -271,6 +275,8 @@ class SearchPanel {
     const directLoc = this._parseUniversalLocation(query);
     if (directLoc) {
       if (directLoc.isShortlink) {
+        this._shortlinkGen = (this._shortlinkGen || 0) + 1;
+        const myShortlinkGen = this._shortlinkGen;
         this.showDetectedBadge({
           source: 'Resolving Link...',
           lat: null,
@@ -279,6 +285,8 @@ class SearchPanel {
         });
         if (typeof UniversalGeoParser !== 'undefined' && UniversalGeoParser.resolveShortlink) {
           UniversalGeoParser.resolveShortlink(directLoc.url).then(resolved => {
+            if (myShortlinkGen !== this._shortlinkGen) return;
+            if (!this.detectedBadge || this.detectedBadge.style.display === 'none') return;
             if (resolved && resolved.valid) {
               this.showDetectedBadge(resolved);
               if (autoJump) this.jumpToDetectedTarget();
@@ -286,12 +294,14 @@ class SearchPanel {
               this.hideDetectedBadge();
             }
           }).catch(() => {
+            if (myShortlinkGen !== this._shortlinkGen) return;
             this.hideDetectedBadge();
           });
         }
         return;
       }
 
+      this._shortlinkGen = (this._shortlinkGen || 0) + 1;
       this.showDetectedBadge(directLoc);
       if (autoJump) {
         this.jumpToDetectedTarget();
@@ -753,10 +763,12 @@ class SearchPanel {
   dispose() {
     clearTimeout(this.timer);
     this._requestGeneration += 1;
+    this._shortlinkGen = (this._shortlinkGen || 0) + 1;
     if (this._activeRequest) this._activeRequest.abort();
     this._activeRequest = null;
     this._domUnsubscribers.splice(0).forEach(unsubscribe => unsubscribe());
     if (this.resultsList) this.resultsList.textContent = '';
+    this.hideDetectedBadge();
     this.hideResults();
   }
 }

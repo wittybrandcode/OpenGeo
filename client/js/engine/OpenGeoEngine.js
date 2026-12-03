@@ -54,6 +54,8 @@ var OpenGeo = (function () {
       lat: init.lat != null ? init.lat : 0,
       lon: init.lon != null ? init.lon : 0,
       zoom: init.zoom != null ? init.zoom : 2,
+      pitch: init.pitch != null ? init.pitch : 0,
+      bearing: init.bearing != null ? init.bearing : 0,
       viewportWidth: init.viewportWidth != null ? init.viewportWidth : 1920,
       viewportHeight: init.viewportHeight != null ? init.viewportHeight : 1080
     };
@@ -65,6 +67,10 @@ var OpenGeo = (function () {
   };
   Camera.prototype.setZoom = function (zoom) {
     this._state.zoom = Math.max(0, Math.min(19, zoom));
+  };
+  Camera.prototype.setOrientation = function (pitch, bearing) {
+    if (pitch !== undefined) this._state.pitch = Math.max(0, Math.min(45, Number(pitch) || 0));
+    if (bearing !== undefined) this._state.bearing = (((Number(bearing) || 0) % 360) + 360) % 360;
   };
   Camera.prototype.setViewport = function (w, h) {
     this._state.viewportWidth = w;
@@ -81,7 +87,13 @@ var OpenGeo = (function () {
   TileGrid.prototype.getVisibleTiles = function (cam) {
     var baseZoom = Math.floor(cam.zoom);
     var tiles = CoveragePlanner.planComposition(
-      { lat: cam.lat, lon: cam.lon, zoom: cam.compZoom !== undefined ? cam.compZoom : baseZoom },
+      {
+        lat: cam.lat,
+        lon: cam.lon,
+        zoom: cam.compZoom !== undefined ? cam.compZoom : baseZoom,
+        pitch: cam.pitch || 0,
+        bearing: cam.bearing || 0
+      },
       {
         width: cam.viewportWidth || cam.compWidth || 1920,
         height: cam.viewportHeight || cam.compHeight || 1080,
@@ -113,6 +125,8 @@ var OpenGeo = (function () {
       : TileDownloader.getConfiguredLimitBytes();
     this._writeCount = 0;
     this._lastEnforceTime = 0;
+    this._protectedPaths = new Set();
+    this._suspendEviction = false;
   }
 
   TileDownloader.DEFAULT_MAX_DISK_BYTES = 512 * 1024 * 1024;
@@ -132,6 +146,13 @@ var OpenGeo = (function () {
   TileDownloader.prototype.downloadBatch = function (tiles, onProgress) {
     var self = this;
     self._cancelled = false;
+    var normPath = function (p) { return String(p || '').replace(/\\/g, '/').toLowerCase(); };
+    for (var pIdx = 0; pIdx < tiles.length; pIdx++) {
+      var t = tiles[pIdx];
+      self._protectedPaths.add(normPath(self.filePath(t, '.png')));
+      self._protectedPaths.add(normPath(self.filePath(t, '.jpg')));
+    }
+    self._suspendEviction = true;
     var results = [];
     var done = 0;
     var total = tiles.length;
@@ -143,7 +164,13 @@ var OpenGeo = (function () {
         return r;
       });
     });
-    return Promise.all(promises).then(function () { return results; });
+    return Promise.all(promises).then(function () {
+      self._suspendEviction = false;
+      return results;
+    }, function (err) {
+      self._suspendEviction = false;
+      throw err;
+    });
   };
 
   TileDownloader.prototype.downloadSingle = function (tile) {
@@ -296,7 +323,7 @@ var OpenGeo = (function () {
         var enc = (window.cep && window.cep.encoding && window.cep.encoding.Base64) || 'Base64';
         written = cepFs.writeFile(fp, b64, enc).err === 0;
       }
-      if (written) {
+      if (written && !this._suspendEviction) {
         this._writeCount = (this._writeCount || 0) + 1;
         var now = Date.now();
         if (this._writeCount % 50 === 0 || (now - (this._lastEnforceTime || 0)) > 60000) {
@@ -310,7 +337,7 @@ var OpenGeo = (function () {
   TileDownloader.prototype.enforceDiskBudget = function (maxBytes) {
     this._lastEnforceTime = Date.now();
     var limit = (typeof maxBytes === 'number' && maxBytes >= 0) ? maxBytes : this._maxDiskBytes;
-    return Engine._enforceDiskCacheBudget(this._cacheDir, limit);
+    return Engine._enforceDiskCacheBudget(this._cacheDir, limit, this._protectedPaths);
   };
 
   TileDownloader.prototype._mkdir = function (dir) {
@@ -401,9 +428,10 @@ var OpenGeo = (function () {
     this._sourceTileSize = config.sourceTileSize || 256;
   }
 
-  Engine.prototype.setCamera = function (lat, lon, zoom) {
+  Engine.prototype.setCamera = function (lat, lon, zoom, pitch, bearing) {
     this._camera.setPosition(lat, lon);
     if (zoom !== undefined) this._camera.setZoom(zoom);
+    this._camera.setOrientation(pitch, bearing);
   };
   Engine.prototype.setZoom = function (z) { this._camera.setZoom(z); };
   Engine.prototype.setViewport = function (w, h) { this._camera.setViewport(w, h); };
@@ -506,7 +534,10 @@ var OpenGeo = (function () {
             continue;
           }
           if (st.isDirectory()) {
-            stack.push(fullPath);
+            // Never scan or evict stitched PreviewMegaTiles stored inside cacheDir
+            if (String(entries[i]).toLowerCase() !== 'previewmegatiles') {
+              stack.push(fullPath);
+            }
           } else if (/\.(png|jpe?g)$/i.test(entries[i])) {
             result.files.push({ path: fullPath, size: st.size || 0, mtimeMs: st.mtimeMs || 0 });
             result.totalBytes += st.size || 0;
@@ -519,7 +550,7 @@ var OpenGeo = (function () {
     return result;
   };
 
-  Engine._enforceDiskCacheBudget = function (cacheDir, maxBytes) {
+  Engine._enforceDiskCacheBudget = function (cacheDir, maxBytes, protectedPaths) {
     var scan = Engine._scanDiskCacheFiles(cacheDir);
     if (!(maxBytes > 0) || scan.totalBytes <= maxBytes || typeof require === 'undefined') {
       return { evicted: 0, freedBytes: 0, totalBytes: scan.totalBytes };
@@ -532,8 +563,13 @@ var OpenGeo = (function () {
     var evicted = 0;
     var freedBytes = 0;
     var remainingBytes = scan.totalBytes;
+    var hasProtected = protectedPaths && typeof protectedPaths.has === 'function' && protectedPaths.size > 0;
     for (var i = 0; i < scan.files.length && remainingBytes > targetBytes; i++) {
       var entry = scan.files[i];
+      if (hasProtected) {
+        var normEntry = String(entry.path || '').replace(/\\/g, '/').toLowerCase();
+        if (protectedPaths.has(normEntry)) continue;
+      }
       try {
         fs.unlinkSync(entry.path);
         evicted++;

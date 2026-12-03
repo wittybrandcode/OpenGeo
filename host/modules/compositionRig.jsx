@@ -14,8 +14,8 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
 
   mapLayer.collapseTransformation = true;
   mapLayer.threeDLayer = true;
-  mapLayer.property('Anchor Point').setValue([compWidth / 2, compHeight / 2]);
-  mapLayer.property('Position').setValue([compWidth / 2, compHeight / 2]);
+  opengeoTransformProp(mapLayer, 'ADBE Anchor Point', 'Anchor Point').setValue([compWidth / 2, compHeight / 2]);
+  opengeoTransformProp(mapLayer, 'ADBE Position', 'Position').setValue([compWidth / 2, compHeight / 2]);
 
   var effects = mapLayer.property('ADBE Effect Parade');
   if (!hasEffect(mapLayer, 'Latitude')) {
@@ -60,8 +60,10 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
         var ctrlNameEscaped = String(mapLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
         var defaultZoom = 1874;
         try {
-          if (cameraLayer.property('Camera Options') && cameraLayer.property('Camera Options').property('Zoom')) {
-            defaultZoom = cameraLayer.property('Camera Options').property('Zoom').value;
+          var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+          var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
+          if (camZoomProp) {
+            defaultZoom = camZoomProp.value;
           }
         } catch(zErr) {
           /* camera zoom property lookup fallback */
@@ -71,7 +73,7 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
           try { cameraLayer.parent = orbitLayer; } catch (parentErr) { /* parent assignment fallback */ }
         }
 
-        var camPoi = cameraLayer.property('Point of Interest');
+        var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
         if (camPoi) {
           if (orbitLayer) {
             camPoi.expression = '[0, 0, 0];\n';
@@ -88,7 +90,7 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
           }
         }
 
-        var camPos = cameraLayer.property('Position');
+        var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
         if (camPos) {
           if (orbitLayer) {
             camPos.expression =
@@ -134,7 +136,7 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
   }
 
   try {
-    var xRot = mapLayer.property('X Rotation') || mapLayer.property('ADBE Rotate X');
+    var xRot = opengeoTransformProp(mapLayer, 'ADBE Rotate X', 'X Rotation');
     if (xRot) {
       if (cameraCreated) {
         xRot.expression = '';
@@ -209,7 +211,7 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
     orbitLayer.threeDLayer = true;
     orbitLayer.enabled = false;
     var ctrlNameEscaped = String(mapLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    var orbitPos = orbitLayer.property('Position');
+    var orbitPos = opengeoTransformProp(orbitLayer, 'ADBE Position', 'Position');
     if (orbitPos) {
       orbitPos.expression =
         'var ctrl = null;\n' +
@@ -221,7 +223,7 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
         '  [' + (compWidth / 2) + ', ' + (compHeight / 2) + ', 0];\n' +
         '}\n';
     }
-    var zRot = orbitLayer.property('Z Rotation') || orbitLayer.property('ADBE Rotate Z');
+    var zRot = opengeoTransformProp(orbitLayer, 'ADBE Rotate Z', 'Z Rotation');
     if (zRot) {
       zRot.expression =
         'var ctrl = null;\n' +
@@ -265,7 +267,7 @@ function opengeoInstallMapPivotExpressions(mapPivot, containingCompName, mapcomp
     '    [s, s, s];\n' +
     '  } catch(scaleErr) { value; }\n' +
     '}';
-  mapPivot.property('Scale').expression = scaleExpr;
+  opengeoTransformProp(mapPivot, 'ADBE Scale', 'Scale').expression = scaleExpr;
 
   var anchorExpr =
     preamble +
@@ -288,14 +290,14 @@ function opengeoInstallMapPivotExpressions(mapPivot, containingCompName, mapcomp
     '    [((worldPos[0] % mapSize) + mapSize) % mapSize, worldPos[1], 0];\n' +
     '  } catch(anchorErr) { value; }\n' +
     '}';
-  mapPivot.property('Anchor Point').expression = anchorExpr;
+  opengeoTransformProp(mapPivot, 'ADBE Anchor Point', 'Anchor Point').expression = anchorExpr;
   mapPivot.threeDLayer = true;
   try {
-    mapPivot.property('Position').expression = '';
+    opengeoTransformProp(mapPivot, 'ADBE Position', 'Position').expression = '';
   } catch (ignoreExpression) {
     /* expression clear fallback */
   }
-  mapPivot.property('Position').setValue([compWidth / 2, compHeight / 2, 0]);
+  opengeoTransformProp(mapPivot, 'ADBE Position', 'Position').setValue([compWidth / 2, compHeight / 2, 0]);
 }
 
 // Register rig helpers on $._opengeo namespace
