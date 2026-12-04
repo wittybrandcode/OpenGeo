@@ -44,6 +44,19 @@ function buildZXP(cmdBin, sign, certPath, certPass, tsaUrl) {
     process.exit(1);
   }
 
+  let activeCertPath = certPath;
+  let activeCertPass = certPass;
+  if (sign) {
+    if (!activeCertPath || !activeCertPass) {
+      log('ERROR: --sign requires both --cert <path.p12> and --pass <password>.');
+      process.exit(1);
+    }
+    if (!fs.existsSync(activeCertPath)) {
+      log('ERROR: Certificate file not found: ' + activeCertPath);
+      process.exit(1);
+    }
+  }
+
   if (fs.existsSync(PACKAGE_DEST)) {
     fs.unlinkSync(PACKAGE_DEST);
     log('Removed existing ' + PACKAGE_NAME);
@@ -51,19 +64,7 @@ function buildZXP(cmdBin, sign, certPath, certPass, tsaUrl) {
 
   let tempCertDir = null;
   try {
-    let activeCertPath = certPath;
-    let activeCertPass = certPass;
-
-    if (sign) {
-      if (!activeCertPath || !activeCertPass) {
-        log('ERROR: --sign requires both --cert <path.p12> and --pass <password>.');
-        process.exit(1);
-      }
-      if (!fs.existsSync(activeCertPath)) {
-        log('ERROR: Certificate file not found: ' + activeCertPath);
-        process.exit(1);
-      }
-    } else {
+    if (!sign) {
       tempCertDir = fs.mkdtempSync(path.join(os.tmpdir(), 'opengeo-zxp-'));
       activeCertPath = path.join(tempCertDir, 'selfsigned.p12');
       activeCertPass = crypto.randomBytes(16).toString('hex');
@@ -95,14 +96,17 @@ function buildZXP(cmdBin, sign, certPath, certPass, tsaUrl) {
 
 // CLI
 const args = process.argv.slice(2);
+function getFlagValue(argv, flag) {
+  const idx = argv.indexOf(flag);
+  if (idx < 0 || idx + 1 >= argv.length) return null;
+  const val = argv[idx + 1];
+  return (typeof val === 'string' && !val.startsWith('--')) ? val : null;
+}
 const shouldSign = args.includes('--sign');
 const allowMissing = args.includes('--allow-missing');
-const certIndex = args.indexOf('--cert');
-const certPath = certIndex >= 0 ? args[certIndex + 1] : null;
-const passIndex = args.indexOf('--pass');
-const certPass = passIndex >= 0 ? args[passIndex + 1] : null;
-const tsaIndex = args.indexOf('--tsa');
-const tsaUrl = (tsaIndex >= 0 ? args[tsaIndex + 1] : null) || process.env.OPENGEO_ZXP_TSA || null;
+const certPath = getFlagValue(args, '--cert');
+const certPass = getFlagValue(args, '--pass');
+const tsaUrl = getFlagValue(args, '--tsa') || process.env.OPENGEO_ZXP_TSA || null;
 
 const cmdBin = findZXPSignCmd();
 if (!cmdBin) {

@@ -33,7 +33,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
       options = options || {};
       var comp = ensureComp(compId);
       if (!comp) return 'error: comp not found';
-      if (typeof lat !== 'number' || typeof lng !== 'number') return 'error: invalid pin coordinates';
+      if (typeof lat !== 'number' || typeof lng !== 'number' || !isFinite(lat) || !isFinite(lng)) return 'error: invalid pin coordinates';
 
       var mapLayer = findLayerByComment(comp, 'opengeo:controller');
       if (!mapLayer || !mapLayer.source) return 'error: OpenGeo map controller layer not found';
@@ -250,7 +250,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           textLayer.parent = pin;
           textLayer.threeDLayer = true;
           opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
-            'try { parent.effect("Label Offset")(1).value; } catch(e) { [0, -45, 0]; }';
+            'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], 0]; } catch(e) { [0, -45, 0]; }';
 
           var sourceText = opengeoProp(opengeoProp(textLayer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || textLayer.property('Source Text');
           if (sourceText) {

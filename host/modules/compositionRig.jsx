@@ -222,12 +222,12 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
       orbitLayer.name = 'OpenGeo Camera Orbit';
       orbitLayer.comment = 'opengeo:camera_orbit';
     }
-    orbitLayer.threeDLayer = true;
-    orbitLayer.enabled = false;
+    if (!orbitLayer.threeDLayer) orbitLayer.threeDLayer = true;
+    if (orbitLayer.enabled !== false) orbitLayer.enabled = false;
     var ctrlNameEscaped = opengeoEscapeDoubleQuoteString(mapLayer.name);
     var orbitPos = opengeoTransformProp(orbitLayer, 'ADBE Position', 'Position');
     if (orbitPos) {
-      orbitPos.expression =
+      var expectedOrbitPosExpr =
         'var ctrl = null;\n' +
         'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) {}\n' +
         'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
@@ -236,15 +236,21 @@ function opengeoEnsureCameraOrbitNull(containingComp, mapLayer, compWidth, compH
         '} else {\n' +
         '  [' + (compWidth / 2) + ', ' + (compHeight / 2) + ', 0];\n' +
         '}\n';
+      if (orbitPos.expression !== expectedOrbitPosExpr) {
+        orbitPos.expression = expectedOrbitPosExpr;
+      }
     }
     var zRot = opengeoTransformProp(orbitLayer, 'ADBE Rotate Z', 'Z Rotation');
     if (zRot) {
-      zRot.expression =
+      var expectedOrbitZExpr =
         'var ctrl = null;\n' +
         'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) {}\n' +
         'var b = 0;\n' +
         'if (ctrl) { try { b = ctrl.effect("Bearing")(1).value; } catch(eB) {} }\n' +
         'b;\n';
+      if (zRot.expression !== expectedOrbitZExpr) {
+        zRot.expression = expectedOrbitZExpr;
+      }
     }
     return orbitLayer;
   } catch (orbitErr) {

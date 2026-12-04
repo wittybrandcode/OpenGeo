@@ -132,6 +132,14 @@ class FinalizeController {
         stitched.tiles.length, activeCompId, snapshot, transaction.revisionId
       );
       this._assertTypedImportResult(commitResult, stitched.tiles.length, transaction.revisionId, 'commit', expectedAssetIds);
+      if (commitResult.commitState === 'reconciliation-required') {
+        transaction.state = 'reconciliation-required';
+        const reconError = new Error(
+          'Finalize commit status could not be confirmed. Assets were preserved; reopen the composition before retrying.'
+        );
+        reconError.code = 'FINALIZE_RECONCILIATION_REQUIRED';
+        throw reconError;
+      }
       if (commitResult.commitState !== 'committed') {
         const commitError = new Error('After Effects did not confirm the finalized revision commit.');
         commitError.code = 'FINALIZE_COMMIT_UNCONFIRMED';
@@ -190,7 +198,8 @@ class FinalizeController {
           });
           return true;
         }
-        if (reconciliation && reconciliation.ok === true) {
+        if (reconciliation && reconciliation.ok === true &&
+            reconciliation.commitState !== 'reconciliation-required') {
           transaction.state = 'not-started';
           if (this.fsm && this.fsm.canTransition('ROLLING_BACK')) this.fsm.transition('ROLLING_BACK');
           await this._rollbackTransaction(transaction);
@@ -703,8 +712,12 @@ class FinalizeController {
         try {
           if (typeof CSInterface !== 'undefined') {
             const cs = new CSInterface();
-            const extPath = cs.getSystemPath(SystemPath.EXTENSION);
-            if (extPath) candidates.push(path.join(extPath, 'config', 'performance-budgets.json'));
+            let extPath = cs.getSystemPath(SystemPath.EXTENSION);
+            if (extPath) {
+              extPath = decodeURIComponent(String(extPath).replace(/^file:\/\//i, ''));
+              if (/^\/[A-Za-z]:/.test(extPath)) extPath = extPath.slice(1);
+              candidates.push(path.join(extPath, 'config', 'performance-budgets.json'));
+            }
           }
         } catch (_csErr) {}
         if (typeof __dirname === 'string' && __dirname) {
@@ -845,8 +858,11 @@ class FinalizeController {
         bearing: snapshot.camera.bearing || 0
       },
       providerSignature: snapshot.providerSignature || snapshot.sourceKey || null,
-      tileSize: snapshot.sourceTileSize || null
+      tileSize: snapshot.tileSize || (this.app.session && this.app.session.mapState && this.app.session.mapState.tileSize) || 256
     });
+    if (this.app && this.app.syncManager) {
+      this.app.syncManager._providerOverrideActive = false;
+    }
     const metadataSaved = (commitResult && commitResult.metadataApplied === true) ||
       await this.app.metadataManager.saveSnapshotToComp(
         activeCompId, snapshot, true, transaction.revisionId
@@ -914,7 +930,8 @@ class FinalizeController {
       return await this.app.aeBridge.invoke('composition.getRevision', {
         operationId: transaction.revisionId,
         documentId: transaction.snapshot.documentId,
-        compId: transaction.compId
+        compId: transaction.compId,
+        expected: Number(transaction.expectedCount) || 0
       }, { timeoutMs: 30000 });
     } catch (error) {
       console.warn('[FinalizeController] Commit reconciliation failed:', error);

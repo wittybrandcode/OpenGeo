@@ -256,8 +256,8 @@ class InputHandler {
     this._wheelTargetZoom = this.viewport.clampZoom(baseZoom - delta * 0.0018);
     const prevPoint = this._wheelAnimationPoint;
     const pointerMoved = !prevPoint || Math.hypot(point.x - prevPoint.x, point.y - prevPoint.y) > 4;
-    this._wheelAnimationPoint = point;
     if (!this._wheelAnchorGeo || pointerMoved) {
+      this._wheelAnimationPoint = point;
       this._wheelAnchorGeo = this.viewport.screenToLatLng(point.x, point.y);
     }
     if (this._wheelAnimationFrameId === null) this._tickWheelZoom();

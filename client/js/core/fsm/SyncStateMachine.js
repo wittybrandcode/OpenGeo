@@ -22,7 +22,7 @@ class SyncStateMachine {
     this._onStateChange = typeof options.onStateChange === 'function' ? options.onStateChange : null;
 
     this._transitions = {
-      [SyncState.DETACHED]: [SyncState.ATTACHED_IDLE],
+      [SyncState.DETACHED]: [SyncState.ATTACHED_IDLE, SyncState.EXPORTING_PREVIEW],
       [SyncState.ATTACHED_IDLE]: [
         SyncState.DETACHED,
         SyncState.SCRUBBING_CTI,

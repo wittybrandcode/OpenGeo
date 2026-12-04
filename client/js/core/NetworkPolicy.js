@@ -16,18 +16,40 @@ class NetworkPolicy {
       if (parsed.username || parsed.password) {
         return { ok: false, error: this.createError('NETWORK_URL_CREDENTIALS', 'Credentials are not allowed in network URLs.') };
       }
-      const host = String(parsed.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+      const rawHost = String(parsed.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+      const host = rawHost.replace(/\.+$/, '');
+      const isPrivateIpv4 = (ip) => (
+        /^0\./.test(ip) ||
+        /^127\./.test(ip) ||
+        /^10\./.test(ip) ||
+        /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) ||
+        /^169\.254\./.test(ip) ||
+        /^192\.168\./.test(ip) ||
+        /^172\.(?:1[6-9]|2\d|3[01])\./.test(ip)
+      );
+      const isPrivateMappedIpv6 = (h) => {
+        const dotMapped = h.match(/^(?:::ffff:|0:0:0:0:0:ffff:)(\d+\.\d+\.\d+\.\d+)$/i);
+        if (dotMapped) return isPrivateIpv4(dotMapped[1]);
+        const hexMapped = h.match(/^(?:::ffff:|0:0:0:0:0:ffff:)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+        if (hexMapped) {
+          const hi = parseInt(hexMapped[1], 16);
+          const lo = parseInt(hexMapped[2], 16);
+          const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+          return isPrivateIpv4(ipv4);
+        }
+        return false;
+      };
       const isPrivateHost = !host ||
         host === 'localhost' ||
-        host === '::1' ||
-        host === '0.0.0.0' ||
+        /\.localhost$/i.test(host) ||
         /\.local$/i.test(host) ||
-        /^127\./.test(host) ||
-        /^10\./.test(host) ||
-        /^169\.254\./.test(host) ||
-        /^192\.168\./.test(host) ||
-        /^172\.(?:1[6-9]|2\d|3[01])\./.test(host) ||
-        /^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe80:/i.test(host);
+        host === '::' ||
+        host === '::1' ||
+        /^0+(?::0+)*$/.test(host) ||
+        /^0+(?::0+)*:1$/.test(host) ||
+        isPrivateIpv4(host) ||
+        isPrivateMappedIpv6(host) ||
+        /^fc[0-9a-f]{2}:|^fd[0-9a-f]{2}:|^fe[89ab][0-9a-f]:/i.test(host);
       if (isPrivateHost) {
         return { ok: false, error: this.createError('NETWORK_HOST_FORBIDDEN', 'Local or private network hosts are not allowed.') };
       }

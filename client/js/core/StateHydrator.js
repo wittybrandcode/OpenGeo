@@ -41,8 +41,15 @@ class StateHydrator {
     const bearing = ((rawBearing % 360) + 360) % 360;
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(compZoom)) return this._failure('HYDRATION_CAMERA_INVALID', 'Persisted camera values are invalid.');
 
-    const isSameComp = !compId || !before.composition || !before.composition.compId ||
-      String(compId) === String(before.composition.compId);
+    let isSameComp;
+    if (before.hydratedCompId) {
+      isSameComp = !compId || String(compId) === String(before.hydratedCompId);
+    } else if (before.previousCompId && compId && String(before.previousCompId) !== String(compId)) {
+      isSameComp = false;
+    } else {
+      isSameComp = !compId || !before.composition || !before.composition.compId ||
+        String(compId) === String(before.composition.compId);
+    }
     const defaultProvider = (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.defaults && OpenGeoConfig.defaults.tileSource)
       ? OpenGeoConfig.defaults.tileSource
       : 'esri';
@@ -51,6 +58,9 @@ class StateHydrator {
     const providerId = this.providerManager && !this.providerManager.getProvider(providerCandidate)
       ? fallbackProvider
       : providerCandidate;
+    const providerSignature = this.providerManager && typeof this.providerManager.getSignature === 'function'
+      ? this.providerManager.getSignature(providerId)
+      : null;
     const tileSize = metadata.tileSize === undefined
       ? (isSameComp ? before.camera.tileSize : 256)
       : metadata.tileSize;
@@ -69,6 +79,7 @@ class StateHydrator {
           displayName: String(metadata.displayName || (isSameComp && before.composition && before.composition.displayName) || 'OpenGeo Map').slice(0, 80)
         },
         providerId,
+        providerSignature,
         tileSize,
         camera: { lat, lng, compZoom, pitch, bearing },
         isFinalized: typeof metadata.isFinalized === 'boolean' ? metadata.isFinalized : (isSameComp ? before.isFinalized : false),

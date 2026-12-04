@@ -155,6 +155,10 @@ class DialogManager {
   }
 
   dispose() {
+    if (this._focusTimer) {
+      clearTimeout(this._focusTimer);
+      this._focusTimer = null;
+    }
     if (this._resolve) this._finish(this._mode === 'prompt' ? null : (this._mode === 'alert' ? true : false));
     if (this.confirmButton) this.confirmButton.removeEventListener('click', this._onConfirm);
     if (this.cancelButton) this.cancelButton.removeEventListener('click', this._onCancel);

@@ -9,6 +9,8 @@ class MapSession {
     this.contracts = typeof OpenGeoStateContracts !== 'undefined' ? OpenGeoStateContracts : null;
     this.mapState = new MapState();
     this.composition = null;
+    this.hydratedCompId = null;
+    this.previousCompId = null;
     this.documentId = preferences.documentId || this._createDocumentId();
     this.providerId = config.defaults.tileSource;
     this.isFinalized = false;
@@ -84,6 +86,11 @@ class MapSession {
   }
 
   setComposition(composition, options = {}) {
+    const prevCompId = this.composition && this.composition.compId ? this.composition.compId : null;
+    const nextCompId = composition && composition.compId ? composition.compId : null;
+    if (prevCompId && String(prevCompId) !== String(nextCompId || '')) {
+      this.previousCompId = prevCompId;
+    }
     this.composition = composition ? Object.assign({}, composition) : null;
     if (composition && Number.isFinite(composition.width) && Number.isFinite(composition.height)) {
       this.mapState.setCompSize(composition.width, composition.height);
@@ -97,6 +104,8 @@ class MapSession {
       : [];
     this.documentId = this._createDocumentId();
     this.composition = null;
+    this.hydratedCompId = null;
+    this.previousCompId = null;
     this.isFinalized = false;
     this.finalizedCamera = null;
     this.operationIds = { preview: null, sync: null, finalize: null };
@@ -139,6 +148,9 @@ class MapSession {
         providerSignature: options.providerSignature || null,
         tileSize: options.tileSize || this.mapState.tileSize || 256
       };
+      if (this.composition && this.composition.compId) {
+        this.hydratedCompId = this.composition.compId;
+      }
     } else {
       this.finalizedCamera = null;
     }
@@ -164,6 +176,8 @@ class MapSession {
         if (!composition || !Number.isFinite(composition.width) || composition.width <= 0 ||
             !Number.isFinite(composition.height) || composition.height <= 0) throw new Error('Composition dimensions are invalid.');
         this.composition = Object.assign({}, composition);
+        this.hydratedCompId = composition.compId || null;
+        this.previousCompId = null;
         this.mapState.setCompSize(composition.width, composition.height);
       }
       if (documentState.providerId !== undefined) {
@@ -198,6 +212,7 @@ class MapSession {
             pitch: this.mapState.pitch || 0,
             bearing: this.mapState.bearing || 0,
             providerId: this.providerId || null,
+            providerSignature: documentState.providerSignature || null,
             tileSize: this.mapState.tileSize || 256
           };
         } else {
@@ -234,6 +249,10 @@ class MapSession {
   completeOperation(kind, generation) {
     if (this.generations[kind] !== generation) return false;
     this.operations[kind] = 'completed';
+    if (kind === 'sync' && this.composition && this.composition.compId) {
+      this.hydratedCompId = this.composition.compId;
+      this.previousCompId = null;
+    }
     this._notify({ type: 'operation', kind, status: 'completed', origin: 'system' });
     this._emitOperationEvent('operation:result', { operationId: this.operationIds[kind], kind, ok: true, status: 'completed', generation });
     return true;
@@ -271,6 +290,8 @@ class MapSession {
         compHeight: this.mapState.compHeight
       },
       composition: this.composition ? Object.assign({}, this.composition) : null,
+      hydratedCompId: this.hydratedCompId,
+      previousCompId: this.previousCompId,
       documentId: this.documentId,
       providerId: this.providerId,
       isFinalized: this.isFinalized,
@@ -331,6 +352,8 @@ class MapSession {
     this.isFinalized = snapshot.isFinalized;
     this.finalizedCamera = snapshot.finalizedCamera ? Object.assign({}, snapshot.finalizedCamera) : null;
     this.composition = snapshot.composition ? Object.assign({}, snapshot.composition) : null;
+    this.hydratedCompId = snapshot.hydratedCompId !== undefined ? snapshot.hydratedCompId : null;
+    this.previousCompId = snapshot.previousCompId !== undefined ? snapshot.previousCompId : null;
     this.generations = Object.assign({}, snapshot.generations);
     this.operations = Object.assign({}, snapshot.operations);
     this.operationIds = Object.assign({}, snapshot.operationIds);

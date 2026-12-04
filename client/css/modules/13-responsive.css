@@ -7,7 +7,7 @@
   .bottom-btn:not(.finalize-btn) span {
     display: none;
   }
-  .bottom-btn {
+  .bottom-btn:not(.sovereign-finalize-btn) {
     padding: 2px 5px;
     gap: 0;
   }

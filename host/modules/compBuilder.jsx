@@ -80,6 +80,9 @@ function opengeoBuildComposition(jsonData) {
       // Import the next preview as a hidden staging revision. The prior visible
       // generation remains intact until the full manifest is available.
       var replaceFinal = data.replaceFinal === true;
+      var prevCompOwnership = opengeoReadOwnership(currentSource);
+      var sourceChanged = !!(prevCompOwnership.source && data.source && prevCompOwnership.source !== String(data.source));
+      var placeAboveFinal = data.placeAboveFinal === true || sourceChanged;
       data.previewStaging = true;
     }
 
@@ -91,7 +94,7 @@ function opengeoBuildComposition(jsonData) {
         opengeoDiscardPreviewRevision(mapComp, folders, documentId, previewRevision);
         throw new Error('Preview import incomplete: ' + importedCount + '/' + tiles.length + ' tiles');
       }
-      var promotedCount = opengeoCommitPreviewRevision(mapComp, folders, documentId, previewRevision, replaceFinal, importedCount);
+      var promotedCount = opengeoCommitPreviewRevision(mapComp, folders, documentId, previewRevision, replaceFinal, importedCount, placeAboveFinal);
       if (promotedCount !== importedCount) {
         opengeoDiscardPreviewRevision(mapComp, folders, documentId, previewRevision);
         throw new Error('Preview commit incomplete: ' + promotedCount + '/' + importedCount + ' layers');

@@ -63,11 +63,12 @@ function opengeoDiscardPreviewRevision(mapComp, folders, documentId, revision) {
  * preview (and, only when requested, previous final) stays visible until every
  * new layer exists, preventing AE's viewer from revealing tiles one by one.
  */
-function opengeoCommitPreviewRevision(mapComp, folders, documentId, revision, replaceFinal, expectedCount) {
+function opengeoCommitPreviewRevision(mapComp, folders, documentId, revision, replaceFinal, expectedCount, placeAboveFinal) {
   var expectedDocument = opengeoSanitizeIdentity(documentId);
   var expectedRevision = opengeoSanitizeIdentity(revision);
   var stagingLayers = [];
   var oldLayers = [];
+  var existingFinalLayers = [];
   var layerIndex;
   for (layerIndex = 1; layerIndex <= mapComp.numLayers; layerIndex++) {
     var layer = mapComp.layer(layerIndex);
@@ -75,9 +76,11 @@ function opengeoCommitPreviewRevision(mapComp, folders, documentId, revision, re
     if (ownership.document !== expectedDocument) continue;
     var isCurrentStage = ownership.role === 'preview-staging' && ownership.revision === expectedRevision;
     var isOldPreview = ownership.role === 'preview' || (ownership.role === 'preview-staging' && !isCurrentStage);
-    var isReplaceableFinal = replaceFinal === true && ownership.role === 'final-active';
+    var isFinalActive = ownership.role === 'final-active';
+    var isReplaceableFinal = replaceFinal === true && isFinalActive;
     if (isCurrentStage) stagingLayers.push(layer);
     else if (isOldPreview || isReplaceableFinal) oldLayers.push(layer);
+    else if (isFinalActive) existingFinalLayers.push(layer);
   }
 
   // Validate the complete hidden revision before touching the visible one.
@@ -100,13 +103,21 @@ function opengeoCommitPreviewRevision(mapComp, folders, documentId, revision, re
       promoted++;
     }
     if (replaceFinal !== true) {
-      for (var sIdx = 0; sIdx < stagingLayers.length; sIdx++) {
-        try {
-          if (typeof stagingLayers[sIdx].moveToEnd === 'function') {
-            stagingLayers[sIdx].moveToEnd();
+      if (placeAboveFinal === true) {
+        // Provider or tile-size override: keep new preview layers on top and
+        // hide stale final-active layers without deleting them so Undo remains intact.
+        for (var fIdx = 0; fIdx < existingFinalLayers.length; fIdx++) {
+          try { existingFinalLayers[fIdx].enabled = false; } catch (ignoreHideFinal) {}
+        }
+      } else {
+        for (var sIdx = 0; sIdx < stagingLayers.length; sIdx++) {
+          try {
+            if (typeof stagingLayers[sIdx].moveToEnd === 'function') {
+              stagingLayers[sIdx].moveToEnd();
+            }
+          } catch (ignoreMove) {
+            /* moveToEnd layer order fallback */
           }
-        } catch (ignoreMove) {
-          /* moveToEnd layer order fallback */
         }
       }
     }
@@ -635,6 +646,32 @@ function opengeoRollbackCompositionRevision(args) {
       var removed = opengeoRemovePreparedRevision(resolved.mapComp, folders, documentId, operationId);
       result.removedLayers = removed.layers;
       result.removedAssets = removed.assets;
+      // If a mid-commit failure disabled prior final-active/preview layers before
+      // staging was rolled back, restore them so rollback never leaves a blank map.
+      var hasVisibleMapLayer = false;
+      var disabledFinals = [];
+      var disabledPreviews = [];
+      for (var rIdx = 1; rIdx <= resolved.mapComp.numLayers; rIdx++) {
+        var rLayer = resolved.mapComp.layer(rIdx);
+        if (!rLayer) continue;
+        var rOwn = opengeoReadOwnership(rLayer.comment);
+        if (rOwn.document !== documentId) continue;
+        if (rOwn.role === 'final-active' || rOwn.role === 'preview') {
+          if (rLayer.enabled === true) {
+            hasVisibleMapLayer = true;
+          } else if (rOwn.role === 'final-active') {
+            disabledFinals.push(rLayer);
+          } else {
+            disabledPreviews.push(rLayer);
+          }
+        }
+      }
+      if (!hasVisibleMapLayer) {
+        var toRestore = disabledFinals.length > 0 ? disabledFinals : disabledPreviews;
+        for (var resIdx = 0; resIdx < toRestore.length; resIdx++) {
+          try { toRestore[resIdx].enabled = true; } catch (ignoreRestoreLayer) {}
+        }
+      }
       return JSON.stringify(result);
     });
   } catch (rollbackError) {
@@ -653,15 +690,18 @@ function opengeoGetCompositionRevision(args) {
     var resolved = opengeoResolveTransactionComps(data.compId, documentId);
     var activeRevision = null;
     var activeCount = 0;
+    var stagingActiveCount = 0;
     for (var layerIndex = 1; layerIndex <= resolved.mapComp.numLayers; layerIndex++) {
       var layer = resolved.mapComp.layer(layerIndex);
       if (!layer || layer.enabled !== true) continue;
       var ownership = opengeoReadOwnership(layer.comment);
-      if (ownership.document === documentId &&
-          (ownership.role === 'final-active' || ownership.role === 'final-staging')) {
-        if (requestedRevision && ownership.revision !== requestedRevision) continue;
+      if (ownership.document !== documentId) continue;
+      if (requestedRevision && ownership.revision !== requestedRevision) continue;
+      if (ownership.role === 'final-active') {
         if (!activeRevision) activeRevision = ownership.revision || null;
         if (ownership.revision === activeRevision) activeCount++;
+      } else if (ownership.role === 'final-staging') {
+        stagingActiveCount++;
       }
     }
     if (activeCount > 0 && (!expectedCount || activeCount >= expectedCount)) {
@@ -686,7 +726,8 @@ function opengeoGetCompositionRevision(args) {
       documentId: documentId,
       activeRevision: activeRevision,
       activeCount: activeCount,
-      commitState: activeCount > 0 ? 'incomplete' : 'not-started'
+      stagingActiveCount: stagingActiveCount,
+      commitState: (activeCount > 0 || stagingActiveCount > 0) ? 'incomplete' : 'not-started'
     });
   } catch (revisionError) {
     return JSON.stringify({ ok: false, documentId: documentId, activeRevision: null, activeCount: 0, commitState: 'unknown', warnings: [revisionError.toString()] });

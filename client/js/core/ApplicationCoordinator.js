@@ -105,7 +105,10 @@ class ApplicationCoordinator {
   _onTileSizeChanged(size) {
     if (size !== 256 && size !== 512) return;
     const app = this.app;
-    if (app.syncManager) app.syncManager.invalidateBackgroundWork();
+    if (app.syncManager) {
+      app.syncManager._providerOverrideActive = true;
+      app.syncManager.invalidateBackgroundWork();
+    }
     app.session.setTileSize(size);
     app.tileManager.clearCache();
     app.tileManager.setSource(app.tileManager.source, app.providerManager.getSignature(app.tileManager.source));
@@ -121,6 +124,7 @@ class ApplicationCoordinator {
   _onAeCamera(camera) {
     const app = this.app;
     if (app.compositionController && app.compositionController._isLoading) {
+      if (camera) app.compositionController._pendingAeCamera = Object.assign({}, camera);
       return;
     }
     if (camera) {

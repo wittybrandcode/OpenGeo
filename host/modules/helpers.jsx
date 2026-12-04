@@ -307,7 +307,19 @@ function opengeoEnsureMapBed(mapComp, mapPivot, documentId, revision, sourceKey)
     if (!bedLayer && mapComp.layers && typeof mapComp.layers.addSolid === 'function') {
       bedLayer = mapComp.layers.addSolid(bedColor, bedName, 2048, 2048, mapComp.pixelAspect || 1, mapComp.duration);
     } else if (bedLayer && bedLayer.source && bedLayer.source.mainSource && bedLayer.source.mainSource.color !== undefined) {
-      try { bedLayer.source.mainSource.color = bedColor; } catch (colErr) {}
+      var isSharedBed = typeof opengeoIsAssetSharedOutsideComp === 'function' && opengeoIsAssetSharedOutsideComp(bedLayer.source, mapComp);
+      if (isSharedBed && mapComp.layers && typeof mapComp.layers.addSolid === 'function') {
+        var curCol = bedLayer.source.mainSource.color;
+        var colorDiffers = !curCol || Math.abs(curCol[0] - bedColor[0]) > 0.005 ||
+          Math.abs(curCol[1] - bedColor[1]) > 0.005 || Math.abs(curCol[2] - bedColor[2]) > 0.005;
+        if (colorDiffers) {
+          var isolatedBed = mapComp.layers.addSolid(bedColor, bedName, 2048, 2048, mapComp.pixelAspect || 1, mapComp.duration);
+          try { bedLayer.remove(); } catch (remBedErr) {}
+          bedLayer = isolatedBed;
+        }
+      } else {
+        try { bedLayer.source.mainSource.color = bedColor; } catch (colErr) {}
+      }
     }
     if (!bedLayer) return null;
     bedLayer.threeDLayer = true;

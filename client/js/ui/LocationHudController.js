@@ -436,8 +436,9 @@ class LocationHudController {
     if (this._lastOfflineKey !== offlineBucket) {
       this._lastOfflineKey = offlineBucket;
       const offlineName = this._resolveOfflineCountry(lat, lng);
-      if (offlineName && this.locationNameEl.textContent !== offlineName) {
-        this.locationNameEl.textContent = offlineName;
+      const nextText = offlineName || '';
+      if (this.locationNameEl.textContent !== nextText) {
+        this.locationNameEl.textContent = nextText;
       }
     }
 
@@ -452,27 +453,40 @@ class LocationHudController {
     const resolver = this.app.geographyIdentityResolver;
     if (!resolver || !resolver.countries) return null;
 
-    // Country label coordinates in country-index-10m.json live in zoom-10 Mercator space (262,144px world)
+    // Country label/bbox coordinates in country-index-10m.json live in zoom-10 Mercator space (262,144px world)
     if (typeof MercatorProjection !== 'undefined') {
       const point = MercatorProjection.latLngToWorldPoint(lat, lng, 10, 256);
+      let bboxMatchIso3 = null;
+      let bboxMatchDistSq = Infinity;
       let closestIso3 = null;
       let minDistanceSq = Infinity;
       for (const iso3 in resolver.countries) {
         const country = resolver.countries[iso3];
-        if (country && country.label && country.label.length >= 2) {
-          let dx = point.x - country.label[0];
-          if (dx > 131072) dx -= 262144;
-          if (dx < -131072) dx += 262144;
-          const dy = point.y - country.label[1];
-          const distSq = dx * dx + dy * dy;
-          if (distSq < minDistanceSq) {
-            minDistanceSq = distSq;
-            closestIso3 = iso3;
+        if (!country || !country.label || country.label.length < 2) continue;
+        let dx = point.x - country.label[0];
+        if (dx > 131072) dx -= 262144;
+        if (dx < -131072) dx += 262144;
+        const dy = point.y - country.label[1];
+        const distSq = dx * dx + dy * dy;
+        if (Array.isArray(country.bbox) && country.bbox.length >= 4) {
+          const [bx0, by0, bx1, by1] = country.bbox;
+          const inX = (bx1 - bx0 < 131072) ? (point.x >= bx0 && point.x <= bx1) : (point.x >= bx0 || point.x <= bx1);
+          if (inX && point.y >= by0 && point.y <= by1 && distSq < bboxMatchDistSq) {
+            bboxMatchDistSq = distSq;
+            bboxMatchIso3 = iso3;
           }
         }
+        if (distSq < minDistanceSq) {
+          minDistanceSq = distSq;
+          closestIso3 = iso3;
+        }
       }
-      // Proximity threshold in zoom-10 Mercator pixels (~15,800px radius covers large countries while rejecting open ocean)
-      if (closestIso3 && minDistanceSq < 250000000) {
+      if (bboxMatchIso3) {
+        const c = resolver.countries[bboxMatchIso3];
+        return c.nameLong || c.name || null;
+      }
+      // Fallback proximity threshold (~7,000px radius in zoom-10 Mercator space ≈ 1,000km; rejects open ocean)
+      if (closestIso3 && minDistanceSq < 49000000) {
         const c = resolver.countries[closestIso3];
         return c.nameLong || c.name || null;
       }

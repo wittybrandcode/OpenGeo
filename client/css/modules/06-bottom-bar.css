@@ -164,8 +164,14 @@
   background: var(--bg-hover);
 }
 
-.quality-radio-btn:has(input:checked),
+/* Separate rule blocks so CEP 11 (Chromium 88 < 105) drops only :has() and keeps .active */
 .quality-radio-btn.active {
+  color: #ffffff;
+  font-weight: 600;
+  background: var(--accent-subtle);
+}
+
+.quality-radio-btn:has(input:checked) {
   color: #ffffff;
   font-weight: 600;
   background: var(--accent-subtle);

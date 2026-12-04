@@ -371,51 +371,79 @@ class PolylineMath {
    */
   static simplifyRingsForZoom(rings, compZoom, targetLimit = 3500) {
     if (!Array.isArray(rings) || !rings.length) return [];
+    const validRings = rings.filter(ring => Array.isArray(ring) && ring.length > 0);
+    if (!validRings.length) return [];
     const limit = Math.max(20, Number(targetLimit) || 3500);
     const targetBudget = this.calculateLODBudget(compZoom, limit);
 
     let totalPoints = 0;
-    for (let r = 0; r < rings.length; r++) {
-      if (Array.isArray(rings[r])) totalPoints += rings[r].length;
+    for (let r = 0; r < validRings.length; r++) {
+      totalPoints += validRings[r].length;
     }
 
     // If already within budget, keep raw rings intact
     if (totalPoints <= targetBudget) {
-      return rings.map(ring => ring.slice());
+      return validRings.map(ring => ring.slice());
     }
 
-    // Keep only the largest rings if rings.length * 4 exceeds targetBudget so we never breach the vertex ceiling
-    let activeRings = rings;
-    const maxRingsForBudget = Math.max(1, Math.floor(targetBudget / 4));
-    if (rings.length > maxRingsForBudget) {
-      activeRings = rings
-        .map((ring, idx) => ({ ring, idx, len: Array.isArray(ring) ? ring.length : 0 }))
+    // simplifyVisvalingam pins up to 6 vertices per closed ring (endpoints + 4 extremes).
+    // Reserve at least 35% of the vertex budget for primary/mainland geometry when
+    // archipelagos contain hundreds of tiny islands so the mainland is never crushed.
+    const MIN_CLOSED_RING_COST = 6;
+    let activeRings = validRings;
+    const denseRingThreshold = Math.max(1, Math.floor(targetBudget / 12));
+    const maxRingsForBudget = validRings.length > denseRingThreshold
+      ? Math.max(1, Math.floor((targetBudget * 0.65) / MIN_CLOSED_RING_COST))
+      : Math.max(1, Math.floor(targetBudget / MIN_CLOSED_RING_COST));
+    if (validRings.length > maxRingsForBudget) {
+      activeRings = validRings
+        .map((ring, idx) => ({ ring, idx, len: ring.length }))
         .sort((a, b) => b.len - a.len)
         .slice(0, maxRingsForBudget)
         .sort((a, b) => a.idx - b.idx)
         .map(item => item.ring);
-      totalPoints = activeRings.reduce((sum, r) => sum + (Array.isArray(r) ? r.length : 0), 0);
+      totalPoints = activeRings.reduce((sum, r) => sum + r.length, 0);
     }
 
     // Allocate quotas across rings proportionally without exceeding targetBudget
-    const minFloor = Math.max(4, Math.min(8, Math.floor(targetBudget / Math.max(1, activeRings.length))));
+    const ringFloors = activeRings.map(r => Math.min(r.length, MIN_CLOSED_RING_COST));
+    const floorSum = ringFloors.reduce((sum, v) => sum + v, 0);
+    const remainingBudget = Math.max(0, targetBudget - floorSum);
+    const excessTotal = activeRings.reduce((sum, r, idx) => sum + Math.max(0, r.length - ringFloors[idx]), 0);
     const ringBudgets = new Array(activeRings.length);
     let allocated = 0;
     for (let r = 0; r < activeRings.length; r++) {
       const len = activeRings[r].length;
-      const share = Math.round((len / Math.max(1, totalPoints)) * targetBudget);
-      const ringBudget = Math.max(minFloor, Math.min(len, share));
+      const floor = ringFloors[r];
+      const extraCap = Math.max(0, len - floor);
+      const extraShare = excessTotal > 0 ? Math.floor((extraCap / excessTotal) * remainingBudget) : 0;
+      const ringBudget = Math.min(len, floor + extraShare);
       ringBudgets[r] = ringBudget;
       allocated += ringBudget;
     }
 
-    // Trim any excess above targetBudget starting from largest rings
+    // Distribute any rounding remainder to the largest rings first
+    let leftover = targetBudget - allocated;
+    if (leftover > 0) {
+      const bySizeDesc = activeRings.map((r, i) => ({ i, len: r.length })).sort((a, b) => b.len - a.len);
+      for (const item of bySizeDesc) {
+        if (leftover <= 0) break;
+        const room = Math.max(0, item.len - ringBudgets[item.i]);
+        if (room > 0) {
+          const add = Math.min(leftover, room);
+          ringBudgets[item.i] += add;
+          leftover -= add;
+        }
+      }
+    }
+
+    // Trim any excess above targetBudget starting from largest rings down to their floor
     let diff = allocated - targetBudget;
     if (diff > 0) {
       const sortedIndices = activeRings.map((r, i) => ({ i, len: r.length })).sort((a, b) => b.len - a.len);
       for (const item of sortedIndices) {
         if (diff <= 0) break;
-        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - 4));
+        const reduce = Math.min(diff, Math.max(0, ringBudgets[item.i] - ringFloors[item.i]));
         ringBudgets[item.i] -= reduce;
         diff -= reduce;
       }

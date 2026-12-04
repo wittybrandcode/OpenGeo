@@ -134,8 +134,8 @@ class OperationLogger {
     if (Array.isArray(value)) return value.slice(0, 100).map(item => this._redact(item, depth + 1));
     const result = {};
     for (const key of Object.keys(value)) {
-      const isDiagnosticKey = /^(?:sourceKey|placementKey|downloadKey|cacheKey|providerSignature|featureSignature|cacheSignature)$/i.test(key);
-      if (!isDiagnosticKey && /(?:^keys?$|api.?keys?|access.?tokens?|tokens?|authorization|secret|password|auth.?signature|^signature$)/i.test(key)) {
+      const isDiagnosticKey = /^(?:sourceKey|placementKey|downloadKey|cacheKey|tileKey|renderKey|idempotencyKey|providerSignature|featureSignature|cacheSignature)$/i.test(key);
+      if (!isDiagnosticKey && /(?:keys?|tokens?|authorization|secret|password|signature)/i.test(key)) {
         result[key] = '[REDACTED]';
       } else if (key === 'stack') {
         const clipped = String(value[key] || '').split('\n').slice(0, 8).join('\n');

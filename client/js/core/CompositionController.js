@@ -11,6 +11,8 @@ class CompositionController {
     this.viewport = (isDeps && appOrDeps.viewport) || (this.app && this.app.viewport) || null;
     this.loadRevision = 0;
     this.saveTimer = null;
+    this._isLoading = false;
+    this._pendingAeCamera = null;
   }
 
   create(settings) {
@@ -69,18 +71,28 @@ class CompositionController {
   async load(compId, options = {}) {
     const revision = ++this.loadRevision;
     this._isLoading = true;
+    this._pendingAeCamera = null;
     const liveCamera = options && options.liveCamera ? options.liveCamera : null;
     const previewDrafts = this.app.featureManager
       ? this.app.featureManager.registry.list().filter(item => item.hostPresent === false && item.previewPayload && !item.wasHostPresent)
       : [];
     this.app.activeCompId = compId;
     this.cancelPendingSave();
-    if (this.app.syncManager && typeof this.app.syncManager.invalidateBackgroundWork === 'function') {
-      this.app.syncManager.invalidateBackgroundWork();
+    if (this.app.syncManager) {
+      this.app.syncManager._providerOverrideActive = false;
+      if (typeof this.app.syncManager.invalidateBackgroundWork === 'function') {
+        this.app.syncManager.invalidateBackgroundWork();
+      }
     }
     try {
       if (!compId) {
-        if (this.app.featureManager) await this.app.featureManager.hydrate(previewDrafts);
+        if (this.app.featureManager) {
+          const preservedDraftPayloads = {};
+          previewDrafts.forEach(item => {
+            if (item && item.id && item.previewPayload) preservedDraftPayloads[String(item.id)] = item.previewPayload;
+          });
+          await this.app.featureManager.hydrate(previewDrafts, { preservedPayloads: preservedDraftPayloads });
+        }
         if (revision !== this.loadRevision || this.app.activeCompId) return false;
         this.app._schedulePreviewRender();
         globalEventBus.emit('ui:status', { message: 'No active OpenGeo composition.', isError: false });
@@ -91,8 +103,11 @@ class CompositionController {
       if (!state) {
         if (this.app.featureManager) await this.app.featureManager.hydrate([]);
         if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
-        if (liveCamera && this.app.coordinator && typeof this.app.coordinator._onAeCamera === 'function') {
-          this.app.coordinator._onAeCamera(liveCamera);
+        this._isLoading = false;
+        const effectiveCamera = this._pendingAeCamera || liveCamera;
+        this._pendingAeCamera = null;
+        if (effectiveCamera && this.app.coordinator && typeof this.app.coordinator._onAeCamera === 'function') {
+          this.app.coordinator._onAeCamera(effectiveCamera);
         }
         return false;
       }
@@ -134,7 +149,14 @@ class CompositionController {
       globalEventBus.emit('toast:show', { message: msg, type: 'warning', duration: 5000 });
       return false;
     } finally {
-      if (revision === this.loadRevision) this._isLoading = false;
+      if (revision === this.loadRevision) {
+        this._isLoading = false;
+        const deferredCamera = this._pendingAeCamera;
+        this._pendingAeCamera = null;
+        if (deferredCamera && this.app.activeCompId === compId && this.app.coordinator && typeof this.app.coordinator._onAeCamera === 'function') {
+          this.app.coordinator._onAeCamera(deferredCamera);
+        }
+      }
     }
   }
 
@@ -156,7 +178,7 @@ class CompositionController {
       if (this.app.syncEngine) this.app.syncEngine.setActiveComp(nextCompId);
       else this.app.activeCompId = nextCompId;
       if (this.app.toolbarController) this.app.toolbarController.syncKeyframeRecordingState(nextCompId);
-      await this.load(nextCompId);
+      await this.load(nextCompId, { liveCamera: state && state.camera ? state.camera : null });
     }
     return nextCompId;
   }

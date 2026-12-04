@@ -304,13 +304,14 @@ class GeoJSONLayer {
     const h = this.viewport.height;
     const worldSize = (this.viewport.tileSize || 256) * Math.pow(2, this.viewport.zoom || 2);
     const is3D = (Math.abs(this.viewport.pitch || 0) > 0.1) || (Math.abs(this.viewport.bearing || 0) > 0.1);
-    const padX = is3D ? w * 0.6 : 0;
-    const padY = is3D ? h * 0.9 : 0;
+    // In 3D tilted views, never project negative off-screen Y values past the
+    // perspective horizon; sample strictly inside the visible screen [0..w, 0..h]
+    // and pad the resulting geographic bounds instead.
+    const topY = is3D ? Math.min(h * 0.05, 24) : 0;
     const samplePoints = [
-      [-padX, -padY], [w / 2, -padY], [w + padX, -padY],
-      [-padX, h / 2], [w + padX, h / 2],
-      [-padX, h + padY], [w / 2, h + padY], [w + padX, h + padY],
-      [0, 0], [w, 0], [0, h], [w, h]
+      [0, topY], [w / 2, topY], [w, topY],
+      [0, h / 2], [w / 2, h / 2], [w, h / 2],
+      [0, h], [w / 2, h], [w, h]
     ];
     let minLat = Infinity, maxLat = -Infinity;
     let minLng = Infinity, maxLng = -Infinity;
@@ -325,12 +326,14 @@ class GeoJSONLayer {
       if (pt.lng > maxLng) maxLng = pt.lng;
     }
     if (validCount < 2) return null;
-    const wraps = (w >= worldSize * 0.85) || ((maxLng - minLng) > 180) || is3D && (maxLng - minLng) > 160;
+    const latPad = is3D ? Math.max(2, (maxLat - minLat) * 0.18) : 2;
+    const lngPad = is3D ? Math.max(2, (maxLng - minLng) * 0.18) : 2;
+    const wraps = (w >= worldSize * 0.85) || ((maxLng - minLng) > 180);
     return {
-      minLat: minLat - 2,
-      maxLat: maxLat + 2,
-      minLng: minLng - 2,
-      maxLng: maxLng + 2,
+      minLat: Math.max(-85.0511, minLat - latPad),
+      maxLat: Math.min(85.0511, maxLat + latPad),
+      minLng: minLng - lngPad,
+      maxLng: maxLng + lngPad,
       wrapsAntimeridian: wraps
     };
   }

@@ -1361,7 +1361,7 @@ assertDoesNotThrow(() => {
   const builder = fs.readFileSync(path.resolve(__dirname, '../host/modules/compBuilder.jsx'), 'utf8');
   const collisionGuard = "tileIndex + '_' + tile.z + '_' + tile.x + '_' + tile.y";
   if (!tiles.includes(collisionGuard) ||
-      builder.indexOf('opengeoCommitPreviewRevision(mapComp, folders, documentId, previewRevision, replaceFinal, importedCount)') < 0) {
+      builder.indexOf('opengeoCommitPreviewRevision(mapComp, folders, documentId, previewRevision, replaceFinal, importedCount') < 0) {
     throw new Error('Mixed-zoom MegaTiles can still collapse onto one Preview layer name');
   }
 }, 'Mixed-zoom Preview revisions use unique layers and preserve the visible map on mismatch');

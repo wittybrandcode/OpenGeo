@@ -177,7 +177,7 @@ class VectorPreviewLayer {
 
     const entries = this._index10m.layers[layerName] || [];
     const features = [];
-    let missingVisibleChunks = 0;
+    let pendingVisibleChunks = 0;
     for (let index = 0; index < entries.length; index++) {
       const entry = entries[index];
       if (!this._isVisible(entry.bbox, viewWindow)) continue;
@@ -186,13 +186,17 @@ class VectorPreviewLayer {
         chunk.lastUsed = this._renderTick;
         for (let featureIndex = 0; featureIndex < chunk.features.length; featureIndex++) features.push(chunk.features[featureIndex]);
       } else {
-        missingVisibleChunks++;
-        this._requestChunk(entry);
+        const lastFail = this._failedLoads ? this._failedLoads.get(entry.id) : 0;
+        const inBackoff = !!(lastFail && Date.now() - lastFail < 30000);
+        if (!inBackoff) {
+          pendingVisibleChunks++;
+          this._requestChunk(entry);
+        }
       }
     }
-    // Keep 50m overview visible until ALL visible 10m chunks for this layer arrive
-    // so partially arrived chunks never blank the remaining visible ocean/land.
-    if (missingVisibleChunks > 0 && overview) {
+    // Keep 50m overview visible while visible 10m chunks are actively loading,
+    // without locking permanently to 50m if a single chunk failed and is in backoff.
+    if (pendingVisibleChunks > 0 && overview) {
       return this.repository.getDatasetLayer(overview, layerName);
     }
     return features.length ? features : (overview ? this.repository.getDatasetLayer(overview, layerName) : []);
@@ -224,6 +228,8 @@ class VectorPreviewLayer {
 
   _requestChunk(entry) {
     if (!entry || this._disposed || this._chunks.has(entry.id) || this._pendingLoads.has(entry.id) || this._queuedChunkIds.has(entry.id)) return;
+    const lastFail = this._failedLoads ? this._failedLoads.get(entry.id) : 0;
+    if (lastFail && Date.now() - lastFail < 30000) return;
     this._queuedChunkIds.add(entry.id);
     this._chunkLoadQueue.push(entry);
     this._drainChunkQueue();
@@ -240,8 +246,15 @@ class VectorPreviewLayer {
   _loadChunk(entry) {
     const maxBytes = Math.max(2 * 1024 * 1024, Number(entry.bytes) + 1024);
     const request = this.repository.loadDatasetAsync(entry.file, { maxBytes }).then(chunk => {
-      if (this._disposed) return;
-      if (!chunk || chunk.layer !== entry.id.split('-')[0] || !Array.isArray(chunk.features)) return;
+      if (this._disposed) {
+        if (chunk && this.repository.unloadDataset) this.repository.unloadDataset(entry.file);
+        return;
+      }
+      if (!chunk || chunk.layer !== entry.id.split('-')[0] || !Array.isArray(chunk.features)) {
+        if (this._failedLoads) this._failedLoads.set(entry.id, Date.now());
+        return;
+      }
+      if (this._failedLoads) this._failedLoads.delete(entry.id);
       this._chunks.set(entry.id, {
         file: entry.file,
         features: chunk.features,
@@ -251,6 +264,8 @@ class VectorPreviewLayer {
       });
       this._loadedChunkPoints += Number(entry.pointCount) || 0;
       this._emitRenderInvalidation();
+    }, () => {
+      if (this._failedLoads) this._failedLoads.set(entry.id, Date.now());
     });
     this._trackLoad(entry.id, request);
     request.then(() => this._completeChunkLoad(entry.id), () => this._completeChunkLoad(entry.id));

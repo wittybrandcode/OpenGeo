@@ -20,35 +20,37 @@ class MegaTileStitcher {
     this.worker = null;
     this.jobQueue = new Map();
     this.jobCounter = 0;
+    this._nextSlotId = 1;
+    this._respawnCount = 0;
+    this._maxRespawns = 3;
     const hwConcurrency = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
       ? navigator.hardwareConcurrency
       : 4;
     this.workerPoolSize = options.workerPoolSize || Math.min(4, Math.max(2, hwConcurrency - 1));
     if (this.supportsWorker) {
       for (let wIdx = 0; wIdx < this.workerPoolSize; wIdx++) {
-        const w = this._createPooledWorker(wIdx);
+        const w = this._createPooledWorker();
         this.workers.push(w);
       }
       this.worker = this.workers[0] ? this.workers[0].instance : null;
     }
   }
 
-  _createPooledWorker(workerIndex) {
+  _createPooledWorker() {
     const instance = new Worker('js/engine/stitcherWorker.js?v=6');
-    const slot = { instance, index: workerIndex, activeJobs: 0 };
+    const slotId = this._nextSlotId++;
+    const slot = { instance, slotId, index: slotId, activeJobs: 0 };
 
     instance.onmessage = (e) => {
       const { id, status, error } = e.data;
       const job = this.jobQueue.get(id);
       if (job) {
+        this.jobQueue.delete(id);
         slot.activeJobs = Math.max(0, slot.activeJobs - 1);
         if (status === 'success') {
-          this._publishWorkerResult(job, e.data).then(job.resolve, job.reject).finally(() => {
-            this.jobQueue.delete(id);
-          });
+          this._publishWorkerResult(job, e.data).then(job.resolve, job.reject);
         } else {
           console.error('[MegaTileStitcher] Worker Error:', error);
-          this.jobQueue.delete(id);
           const workerError = new Error(error || 'MegaTile worker failed');
           workerError.code = e.data.code || 'MEGATILE_WORKER_FAILED';
           job.reject(workerError);
@@ -59,7 +61,7 @@ class MegaTileStitcher {
     instance.onerror = (err) => {
       console.error('[MegaTileStitcher] Worker unhandled error:', err);
       for (const [id, job] of this.jobQueue.entries()) {
-        if (job.workerIndex === workerIndex) {
+        if (job.slotId === slot.slotId) {
           this.jobQueue.delete(id);
           job.reject(new Error('Worker crashed'));
         }
@@ -68,9 +70,10 @@ class MegaTileStitcher {
       try { instance.terminate(); } catch (_tErr) {}
       const idx = this.workers.indexOf(slot);
       if (idx !== -1) {
-        if (!this._destroyed && this.supportsWorker) {
+        if (!this._destroyed && this.supportsWorker && this._respawnCount < this._maxRespawns) {
+          this._respawnCount += 1;
           try {
-            const replacement = this._createPooledWorker(workerIndex);
+            const replacement = this._createPooledWorker();
             this.workers[idx] = replacement;
             if (idx === 0) this.worker = replacement.instance;
           } catch (_respawnErr) {
@@ -474,7 +477,7 @@ class MegaTileStitcher {
       if (workerSlot && workerSlot.instance) {
         const jobId = ++this.jobCounter;
         workerSlot.activeJobs += 1;
-        this.jobQueue.set(jobId, { resolve, reject, spec, workerIndex: workerSlot.index });
+        this.jobQueue.set(jobId, { resolve, reject, spec, slotId: workerSlot.slotId, workerIndex: workerSlot.index });
         
         // Child bytes were read and SHA-256 fingerprinted before the cache
         // decision. Reuse those exact bytes for the Worker to avoid a TOCTOU

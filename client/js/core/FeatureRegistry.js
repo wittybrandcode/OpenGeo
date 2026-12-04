@@ -67,6 +67,7 @@ class FeatureRegistry {
     const item = this._items.get(String(id || ''));
     if (!item) return false;
     if (state && typeof state.visible === 'boolean') item.visible = state.visible;
+    if (state || item.hostPresent) item.wasHostPresent = true;
     item.hostPresent = !!state;
     item.ae = state ? {
       controllerId: state.controllerId || null,
@@ -126,6 +127,7 @@ class FeatureRegistry {
       layerName: String(item.layerName || item.name || id).slice(0, 160),
       visible: item.visible !== false,
       hostPresent: item.hostPresent !== false,
+      wasHostPresent: item.wasHostPresent === true,
       previewAvailable: item.previewAvailable === true || !!item.previewPayload,
       previewPayload: item.previewPayload || null,
       sourcePath: typeof item.sourcePath === 'string' ? item.sourcePath.slice(0, 2048) : null,

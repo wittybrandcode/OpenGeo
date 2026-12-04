@@ -47,21 +47,31 @@ class PreviewController {
         this.app.previewMode = 'raster';
         try { localStorage.setItem('opengeo_preview_mode', 'raster'); } catch (_e) {}
       }
+      const fallbackButton = typeof document !== 'undefined' && document.getElementById ? document.getElementById('preview-mode-btn') : null;
+      if (fallbackButton) {
+        fallbackButton.classList.toggle('active', false);
+        fallbackButton.setAttribute('aria-pressed', 'false');
+        fallbackButton.title = 'Switch to offline vector preview';
+      }
       if (!options.silent) globalEventBus.emit('toast:show', { message: 'Offline vector boundaries are unavailable.', type: 'error' });
       return false;
     }
     this.mode = nextMode;
     this.app.previewMode = nextMode;
     try { localStorage.setItem('opengeo_preview_mode', nextMode); } catch (_e) {}
-    const button = document.getElementById('preview-mode-btn');
+    const button = typeof document !== 'undefined' && document.getElementById ? document.getElementById('preview-mode-btn') : null;
     if (button) {
       const vector = nextMode === 'vector';
       button.classList.toggle('active', vector);
       button.setAttribute('aria-pressed', vector ? 'true' : 'false');
       button.title = vector ? 'Switch to satellite tile preview' : 'Switch to offline vector preview';
     }
-    if (nextMode === 'vector' && this.app.tileManager && this.app.tileManager.downloader) {
-      this.app.tileManager.downloader.cancelAll();
+    if (nextMode === 'vector' && this.app.tileManager) {
+      if (typeof this.app.tileManager.cancelPendingTiles === 'function') {
+        this.app.tileManager.cancelPendingTiles();
+      } else if (this.app.tileManager.downloader) {
+        this.app.tileManager.downloader.cancelAll();
+      }
     }
     this.triggerTileUpdate();
     if (!options.silent) globalEventBus.emit('ui:status', {

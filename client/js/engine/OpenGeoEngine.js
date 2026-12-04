@@ -127,6 +127,7 @@ var OpenGeo = (function () {
     this._lastEnforceTime = 0;
     this._protectedPaths = new Set();
     this._suspendEviction = false;
+    this._activeBatches = 0;
   }
 
   TileDownloader.DEFAULT_MAX_DISK_BYTES = 512 * 1024 * 1024;
@@ -152,6 +153,7 @@ var OpenGeo = (function () {
       self._protectedPaths.add(normPath(self.filePath(t, '.png')));
       self._protectedPaths.add(normPath(self.filePath(t, '.jpg')));
     }
+    self._activeBatches = (self._activeBatches || 0) + 1;
     self._suspendEviction = true;
     var results = [];
     var done = 0;
@@ -165,15 +167,18 @@ var OpenGeo = (function () {
       });
     });
     var finishBatch = function () {
-      self._suspendEviction = false;
-      try {
-        if (Engine && typeof Engine.enforceDiskBudget === 'function') {
-          Engine.enforceDiskBudget(self._dir, self._budgetBytes, self._protectedPaths);
+      self._activeBatches = Math.max(0, (self._activeBatches || 1) - 1);
+      if (self._activeBatches === 0) {
+        self._suspendEviction = false;
+        try {
+          if (typeof self.enforceDiskBudget === 'function') {
+            self.enforceDiskBudget();
+          }
+        } catch (_budgetErr) {
+          /* ignore post-batch disk budget error */
         }
-      } catch (_budgetErr) {
-        /* ignore post-batch disk budget error */
+        self._protectedPaths.clear();
       }
-      self._protectedPaths.clear();
     };
     return Promise.all(promises).then(function () {
       finishBatch();

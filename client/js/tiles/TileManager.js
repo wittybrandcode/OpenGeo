@@ -46,6 +46,17 @@ class TileManager {
     this.cache.clear();
   }
 
+  cancelPendingTiles() {
+    if (this.downloader && typeof this.downloader.cancelAll === 'function') {
+      this.downloader.cancelAll();
+    }
+    for (const [renderKey, entry] of this._activeTiles) {
+      if (!entry || !entry.loaded) {
+        this._activeTiles.delete(renderKey);
+      }
+    }
+  }
+
   update(viewport, tileUrlsProvider) {
     const visible = TileGrid.getVisibleTiles(viewport);
     const newKeys = new Set();

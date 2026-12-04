@@ -232,7 +232,7 @@ class App {
     if (this.settingsPanel) this.settingsPanel.dispose();
     if (this.toast) this.toast.dispose();
     if (this.tileManager) this.tileManager.dispose();
-    if (this.renderer && typeof this.renderer.dispose === 'function') this.renderer.dispose();
+    if (this.mapRenderer && typeof this.mapRenderer.dispose === 'function') this.mapRenderer.dispose();
     if (this.syncEngine) this.syncEngine.dispose();
     if (this.syncManager) this.syncManager.dispose();
     if (this.finalizeController) this.finalizeController.dispose();

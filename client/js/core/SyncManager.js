@@ -16,6 +16,7 @@ class SyncManager {
     this._trajectoryDownloadSession = null;
     this._previewStitcher = null;
     this._syncModalVisible = false;
+    this._providerOverrideActive = false;
     this.maxTrajectoryPreviewTiles = 2500;
     this.fsm = (typeof SyncStateMachine !== 'undefined')
       ? new SyncStateMachine({
@@ -76,6 +77,14 @@ class SyncManager {
         if (this.app.isKeyframeRecording || (this.app.toolbarController && this.app.toolbarController.hasPendingKeyframeMutation(this.app.activeCompId))) {
           return;
         }
+        const finalizedCam = this.app.session.finalizedCamera;
+        const mapState = this.app.session.mapState;
+        const activeSig = this.app.tileManager && this.app.tileManager.sourceSignature;
+        if ((finalizedCam.providerId && this.app.session.providerId && finalizedCam.providerId !== this.app.session.providerId) ||
+            (finalizedCam.providerSignature && activeSig && finalizedCam.providerSignature !== activeSig) ||
+            (finalizedCam.tileSize && mapState && mapState.tileSize && finalizedCam.tileSize !== mapState.tileSize)) {
+          this._providerOverrideActive = true;
+        }
         this.app.session.setFinalized(false);
       }
     }
@@ -124,6 +133,7 @@ class SyncManager {
    * schedule exactly one viewport export after its Canvas preview is reset.
    */
   invalidateForProviderChange() {
+    this._providerOverrideActive = true;
     this.invalidateBackgroundWork();
   }
 
@@ -428,7 +438,7 @@ class SyncManager {
         this.app.session.cancelOperation('preview', activeGen);
         this._trajectoryOperationGeneration = null;
       }
-      if (this.fsm && this.fsm.state === SyncState.CAPTURING_TRAJECTORY) {
+      if (runId === this._trajectoryRunId && this.fsm && this.fsm.state === SyncState.CAPTURING_TRAJECTORY) {
         const target = (this.app && this.app.activeCompId) ? SyncState.ATTACHED_IDLE : SyncState.DETACHED;
         if (this.fsm.canTransition(target)) {
           this.fsm.transition(target);
@@ -564,8 +574,11 @@ class SyncManager {
         isPreview: true,
         previewGeneration: currentGeneration,
         // Every navigation preview is an overlay. An explicit Finalize is the
-        // only operation that replaces a completed final render.
+        // only operation that replaces a completed final render. When the user
+        // switches provider or tile size on a finalized map, place the new
+        // preview above (and hide) the stale final revision so the new map is visible.
         replaceFinal: false,
+        placeAboveFinal: !createIfNeeded && this._providerOverrideActive === true,
         source: snapshot.sourceKey,
         documentId: snapshot.documentId,
         displayName: snapshot.composition && snapshot.composition.displayName
@@ -628,7 +641,8 @@ class SyncManager {
       if (downloadSession && this._syncDownloadSession === downloadSession) {
         this._syncDownloadSession = null;
       }
-      if (this.fsm && this.fsm.state === SyncState.EXPORTING_PREVIEW) {
+      if (currentGeneration === this.app.session.generations.sync &&
+          this.fsm && this.fsm.state === SyncState.EXPORTING_PREVIEW) {
         const target = (this.app && this.app.activeCompId) ? SyncState.ATTACHED_IDLE : SyncState.DETACHED;
         if (this.fsm.canTransition(target)) {
           this.fsm.transition(target);

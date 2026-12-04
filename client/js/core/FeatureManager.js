@@ -183,11 +183,13 @@ class FeatureManager {
       : preservedPayloadsOrOptions;
     const revision = ++this._hydrateRevision;
     const compId = this.app.activeCompId || null;
-    this.registry.replaceAll(items || []);
+    this.registry.replaceAll(items || [], { silent: true });
     const current = this.registry.list();
     const previews = {};
+    const attemptedPreviewIds = new Set();
     for (let index = 0; index < current.length; index++) {
       const item = current[index];
+      attemptedPreviewIds.add(item.id);
       let payload = await this._resolveItemPreviewPayload(item);
       if (!payload && preservedPayloads && preservedPayloads[item.id]) {
         payload = preservedPayloads[item.id];
@@ -202,7 +204,7 @@ class FeatureManager {
     const postReconcile = this.registry.list();
     for (let index = 0; index < postReconcile.length; index++) {
       const item = postReconcile[index];
-      if (!item.previewPayload) {
+      if (!item.previewPayload && !attemptedPreviewIds.has(item.id)) {
         const discoveredPayload = await this._resolveItemPreviewPayload(item);
         if (revision !== this._hydrateRevision || this.app.activeCompId !== compId) return false;
         if (discoveredPayload) {
@@ -251,14 +253,13 @@ class FeatureManager {
         const sourceId = type === 'country'
           ? host.id.substring('country-'.length)
           : (type === 'continent' ? host.id.substring('continent-'.length) : '');
-        const sourcePath = this._shouldPersistPayload(type) ? this._getPayloadPath(host.id) : null;
+        const sourcePath = this._shouldPersistPayload(type, sourceId) ? this._getPayloadPath(host.id) : null;
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, wasHostPresent: true, ae: host }, { silent: true });
       }
     }
     this.registry.list().forEach(item => {
       if (this._featureOperations && this._featureOperations.has(item.id)) return;
       if (!seen[item.id]) {
-        if (item.hostPresent) item.wasHostPresent = true;
         this.registry.setHostState(item.id, null, { silent: true });
       }
     });
@@ -310,13 +311,25 @@ class FeatureManager {
         if (Array.isArray(style.fillColor)) p.fillColor = style.fillColor.slice();
         if (Array.isArray(style.strokeColor)) p.strokeColor = style.strokeColor.slice();
         if (style.strokeWidth !== undefined && Number.isFinite(Number(style.strokeWidth))) {
-          p.strokeWidth = Math.max(0.5, Math.min(24, Number(style.strokeWidth)));
+          p.strokeWidth = Math.max(0, Math.min(24, Number(style.strokeWidth)));
         }
         const validOpacity = (style.fillOpacity !== undefined && Number.isFinite(Number(style.fillOpacity)))
           ? Math.max(0, Math.min(100, Number(style.fillOpacity)))
           : null;
         if (validOpacity !== null) {
           p.fillOpacity = validOpacity;
+        }
+        if (style.altitude !== undefined && Number.isFinite(Number(style.altitude))) {
+          p.altitude = Math.max(-5000, Math.min(5000, Number(style.altitude)));
+        }
+        if (typeof style.showLabel === 'boolean') {
+          p.showLabel = style.showLabel;
+        }
+        if (typeof style.animateReveal === 'boolean') {
+          p.animateReveal = style.animateReveal;
+        }
+        if (style.revealDuration !== undefined && Number.isFinite(Number(style.revealDuration))) {
+          p.revealDuration = Math.max(0.2, Math.min(30, Number(style.revealDuration)));
         }
         p.layers = (p.layers || []).map(layer => Object.assign({}, layer, {
           fillColor: Array.isArray(style.fillColor) ? style.fillColor.slice() : layer.fillColor,
@@ -387,14 +400,17 @@ class FeatureManager {
       },
       ae: pinSpec.pinLayerId ? { controllerId: Number(pinSpec.pinLayerId) || null, layerCount: 1 } : null
     };
+    const expectedCompId = this.app.activeCompId;
+    const expectedDocId = this.app.session ? this.app.session.documentId : null;
     this.registry.upsert(descriptor);
     this._persistPayload(id, descriptor.previewPayload).then((persistedPath) => {
-      if (persistedPath) {
-        const current = this.registry.get(id);
-        if (current) {
-          current.sourcePath = persistedPath;
-          this.app._scheduleMetadataSave();
-        }
+      if (!persistedPath) return;
+      if (this.app.activeCompId !== expectedCompId) return;
+      if (expectedDocId && this.app.session && this.app.session.documentId !== expectedDocId) return;
+      const current = this.registry.get(id);
+      if (current) {
+        this.registry.upsert(Object.assign({}, current, { sourcePath: persistedPath }), { silent: true });
+        this.app._scheduleMetadataSave();
       }
     }).catch(() => {});
     this.app._scheduleMetadataSave();

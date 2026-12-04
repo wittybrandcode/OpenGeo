@@ -6,16 +6,28 @@ class Toast {
       this.container.setAttribute('aria-live', 'polite');
     }
     this._timers = new Set();
+    this._toastTimers = new Map();
     
     if (typeof globalEventBus !== 'undefined') {
       this._unsubscribe = globalEventBus.on('toast:show', (data) => this.show(data.message, data.type, data.duration));
     }
   }
 
+  _clearToastTimer(el) {
+    const timer = this._toastTimers && this._toastTimers.get(el);
+    if (timer) {
+      clearTimeout(timer);
+      this._timers.delete(timer);
+      this._toastTimers.delete(el);
+    }
+  }
+
   show(message, type = 'info', duration = 3000) {
     if (!this.container) return;
     while (this.container.children && this.container.children.length >= 4) {
-      this.container.removeChild(this.container.firstChild);
+      const oldest = this.container.firstChild;
+      this._clearToastTimer(oldest);
+      this.container.removeChild(oldest);
     }
     
     const toast = document.createElement('div');
@@ -40,11 +52,14 @@ class Toast {
           toast.parentNode.removeChild(toast);
         }
         this._timers.delete(removeTimer);
+        this._toastTimers.delete(toast);
       }, 260);
       this._timers.delete(exitTimer);
       this._timers.add(removeTimer);
+      this._toastTimers.set(toast, removeTimer);
     }, duration);
     this._timers.add(exitTimer);
+    this._toastTimers.set(toast, exitTimer);
   }
 
   dispose() {
@@ -52,5 +67,6 @@ class Toast {
     this._unsubscribe = null;
     this._timers.forEach(timer => clearTimeout(timer));
     this._timers.clear();
+    if (this._toastTimers) this._toastTimers.clear();
   }
 }

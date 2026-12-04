@@ -363,8 +363,13 @@ class OsmBoundaryService {
         if (callerAborted) return;
         callerAborted = true;
         flight.activeCallers = Math.max(0, flight.activeCallers - 1);
-        if (flight.activeCallers === 0 && flight.controller) {
-          try { flight.controller.abort(); } catch (_e) {}
+        if (flight.activeCallers === 0) {
+          if (this._pendingRequests.get(cacheKey) === flight) {
+            this._pendingRequests.delete(cacheKey);
+          }
+          if (flight.controller) {
+            try { flight.controller.abort(); } catch (_e) {}
+          }
         }
         finish({ ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false });
       };

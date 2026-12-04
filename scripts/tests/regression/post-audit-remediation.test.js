@@ -51,13 +51,16 @@ async function test(name, fn) {
 
   // 1. P0-02: Zero Layer.comment inside AE Expressions across all host JSX modules
   await test('P0-02: No Layer.comment property exists inside any AE expression in host/', () => {
-    const hostDir = path.join(root, 'host', 'modules');
-    for (const file of fs.readdirSync(hostDir)) {
-      if (!file.endsWith('.jsx')) continue;
-      const src = fs.readFileSync(path.join(hostDir, file), 'utf8');
-      assert.strictEqual(/\b(?:l|shp)\.comment\b/.test(src), false, `Found illegal .comment in expression in ${file}`);
+    const hostDirs = [path.join(root, 'host', 'modules'), path.join(root, 'host', 'modules', 'vector')];
+    for (const hostDir of hostDirs) {
+      if (!fs.existsSync(hostDir)) continue;
+      for (const file of fs.readdirSync(hostDir)) {
+        if (!file.endsWith('.jsx')) continue;
+        const src = fs.readFileSync(path.join(hostDir, file), 'utf8');
+        assert.strictEqual(/\b(?:l|shp)\.comment\b/.test(src), false, `Found illegal .comment in expression in ${file}`);
+      }
     }
-    const pinSrc = fs.readFileSync(path.join(hostDir, 'spatialPinHost.jsx'), 'utf8');
+    const pinSrc = fs.readFileSync(path.join(hostDirs[0], 'spatialPinHost.jsx'), 'utf8');
     assert.strictEqual(pinSrc.includes("mapLayer.effect('Zoom')"), false, 'spatialPinHost.jsx must not call expression-only .effect() on ExtendScript AVLayer');
     assert.strictEqual(pinSrc.includes("property('ADBE Effect Parade')"), true, 'spatialPinHost.jsx must read Zoom via ADBE Effect Parade');
   });
@@ -165,7 +168,9 @@ async function test(name, fn) {
   await test('P1-11: OpenGeo.TileDownloader._httpGet returns rejected Promise on invalid URL', async () => {
     const NetworkPolicy = require(path.join(root, 'client/js/core/NetworkPolicy.js'));
     const TileTransport = require(path.join(root, 'client/js/tiles/TileTransport.js'));
-    const OpenGeo = loadBrowserClass('client/js/engine/OpenGeoEngine.js', 'OpenGeo', { NetworkPolicy, TileTransport });
+    const TileAddress = require(path.join(root, 'client/js/tiles/TileAddress.js'));
+    const CachePolicy = loadBrowserClass('client/js/tiles/CachePolicy.js', 'CachePolicy', { TileAddress });
+    const OpenGeo = loadBrowserClass('client/js/engine/OpenGeoEngine.js', 'OpenGeo', { NetworkPolicy, TileTransport, CachePolicy, TileAddress });
     const dl = new OpenGeo.TileDownloader('/tmp/cache', 4);
     let rejected = false;
     try {
@@ -305,6 +310,412 @@ async function test(name, fn) {
     const f2 = jm.createTempFile(jid, '.json');
     assert.notStrictEqual(f1, f2, 'Two createTempFile calls on same job must not collide');
     jm.finishJob(jid);
+  });
+
+  // 13. P0-R1 Integration: Real AESyncEngine -> MapSession -> StateHydrator comp switch isolation
+  await test('P0-R1 Integration: AESyncEngine.setActiveComp + StateHydrator never leaks Comp A into Comp B', () => {
+    const MercatorMath = require(path.join(root, 'client/js/core/geometry/MercatorMath.js'));
+    const MercatorProjection = loadBrowserClass('client/js/map/MercatorProjection.js', 'MercatorProjection', { MercatorMath });
+    const MapState = loadBrowserClass('client/js/MapState.js', 'MapState', { MercatorProjection });
+    const MapSession = loadBrowserClass('client/js/core/MapSession.js', 'MapSession', { MapState });
+    const StateHydrator = require(path.join(root, 'client/js/core/StateHydrator.js'));
+    const AESyncEngine = loadBrowserClass('client/js/ae/AESyncEngine.js', 'AESyncEngine', { MercatorProjection });
+
+    const session = new MapSession({ defaults: { tileSource: 'esri', tileSize: 256, centerLat: 0, centerLng: 0, zoom: 3 } });
+    const hydrator = new StateHydrator(session, null);
+    const syncEngine = new AESyncEngine({ invoke: async () => ({}) }, session);
+
+    // Hydrate Comp A as finalized Mapbox document
+    syncEngine.setActiveComp('compA');
+    const resA = hydrator.hydrate({
+      documentId: 'doc_comp_A',
+      source: 'mapboxSatellite',
+      tileSize: 512,
+      centerLat: 36.7,
+      centerLng: 3.0,
+      zoom: 10,
+      isFinalized: true
+    }, 'compA');
+    assert.strictEqual(resA.ok, true);
+    assert.strictEqual(session.isFinalized, true);
+    assert.strictEqual(session.hydratedCompId, 'compA');
+
+    // Production sequence: AESyncEngine switches activeComp to Comp B BEFORE StateHydrator runs!
+    syncEngine.setActiveComp('compB');
+    const resB = hydrator.hydrate({ centerLat: 48.8, centerLng: 2.3, zoom: 8 }, 'compB');
+    assert.strictEqual(resB.ok, true);
+    assert.notStrictEqual(session.documentId, 'doc_comp_A', 'Comp B must not inherit Comp A documentId after setActiveComp');
+    assert.strictEqual(session.isFinalized, false, 'Comp B must not inherit Comp A isFinalized after setActiveComp');
+    assert.notStrictEqual(session.providerId, 'mapboxSatellite', 'Comp B must not inherit Comp A providerId');
+    assert.strictEqual(session.hydratedCompId, 'compB');
+  });
+
+  // 14. P1-R01 & P1-R02 Integration: FinalizeController 512px source keeps tileSize=256 and provider switch sets placeAboveFinal
+  await test('P1-R01/R02 Integration: Finalize preserves mapState tileSize and provider switch overrides final-active', async () => {
+    const MercatorMath = require(path.join(root, 'client/js/core/geometry/MercatorMath.js'));
+    const MercatorProjection = loadBrowserClass('client/js/map/MercatorProjection.js', 'MercatorProjection', { MercatorMath });
+    const MapState = loadBrowserClass('client/js/MapState.js', 'MapState', { MercatorProjection });
+    const MapSession = loadBrowserClass('client/js/core/MapSession.js', 'MapSession', { MapState });
+    const SyncManager = loadBrowserClass('client/js/core/SyncManager.js', 'SyncManager', { MercatorProjection });
+    const FinalizeController = require(path.join(root, 'client/js/core/FinalizeController.js'));
+
+    const session = new MapSession({ defaults: { tileSource: 'mapboxSatellite', tileSize: 256, centerLat: 36, centerLng: 3, zoom: 8 } });
+    session.setComposition({ compId: 'comp1', width: 1920, height: 1080 });
+    const mockApp = {
+      session,
+      activeCompId: 'comp1',
+      tileManager: { source: 'mapboxSatellite', sourceSignature: 'sig-mb' },
+      metadataManager: { saveSnapshotToComp: async () => true },
+      syncManager: null
+    };
+    const syncManager = new SyncManager(mockApp);
+    mockApp.syncManager = syncManager;
+    const fc = new FinalizeController(mockApp);
+    fc.closeProgressUI = () => {};
+    fc._autoCaptureThumbnail = async () => {};
+
+    // Source tiles are 512px (Mapbox) while mapState.tileSize is 256px
+    const tx = {
+      compId: 'comp1',
+      revisionId: 'rev1',
+      snapshot: {
+        generation: session.beginOperation('finalize'),
+        documentId: session.documentId,
+        sourceKey: 'mapboxSatellite',
+        providerSignature: 'sig-mb',
+        sourceTileSize: 512,
+        tileSize: 256,
+        camera: { lat: session.mapState.latitude, lon: session.mapState.longitude, zoom: session.mapState.compZoom, pitch: 0, bearing: 0 }
+      }
+    };
+    await fc._applyCommittedFinalizeState(tx, { metadataApplied: true }, []);
+    assert.strictEqual(session.finalizedCamera.tileSize, 256, 'finalizedCamera must record mapState tileSize (256), not sourceTileSize (512)');
+    assert.strictEqual(syncManager._isFinalizedViewUnchanged(), true, 'Finalized 512px provider view must stay locked when unchanged');
+
+    // Switching provider must set _providerOverrideActive so preview layers appear above final-active
+    syncManager.invalidateForProviderChange();
+    assert.strictEqual(syncManager._providerOverrideActive, true);
+  });
+
+  // 15. P1-R03 & P1-R04 Integration: CompositionController.load applies liveCamera and defers in-flight AE camera
+  await test('P1-R03/R04 Integration: CompositionController.load applies liveCamera on !state and flushes pendingAeCamera', async () => {
+    const CompositionController = loadBrowserClass('client/js/core/CompositionController.js', 'CompositionController');
+    const ApplicationCoordinator = loadBrowserClass('client/js/core/ApplicationCoordinator.js', 'ApplicationCoordinator');
+
+    const appliedCameras = [];
+    let resolveLoad = null;
+    const app = {
+      activeCompId: null,
+      _suppressViewportEffects: false,
+      syncEngine: { isApplyingAeState: false },
+      session: { setCamera(cam) { appliedCameras.push(cam); } },
+      preferencesStore: { saveSession() {} },
+      metadataManager: {
+        loadFromComp: () => new Promise(r => { resolveLoad = r; })
+      },
+      _triggerTileUpdate() {},
+      _scheduleMetadataSave() {},
+      _schedulePreviewRender() {}
+    };
+    const cc = new CompositionController(app);
+    const coord = new ApplicationCoordinator(app);
+    coord.updateUIInfo = () => {};
+    coord.schedulePrefsSave = () => {};
+    app.compositionController = cc;
+    app.coordinator = coord;
+
+    const loadPromise = cc.load('compEmpty', { liveCamera: { lat: 12, lng: 34, zoom: 7, pitch: 10, bearing: 20 } });
+    assert.strictEqual(cc._isLoading, true);
+    // AE camera moves while load is in flight -> must be stashed, not lost!
+    coord._onAeCamera({ lat: 40, lng: -3, zoom: 9, pitch: 15, bearing: 45 });
+    assert.strictEqual(appliedCameras.length, 0, 'Must not apply camera while loading');
+    resolveLoad(null);
+    await loadPromise;
+    assert.strictEqual(cc._isLoading, false);
+    assert.strictEqual(appliedCameras.length, 1, 'Pending AE camera must be applied once load finishes');
+    assert.strictEqual(appliedCameras[0].lat, 40);
+    assert.strictEqual(appliedCameras[0].lng, -3);
+  });
+
+  // 16. P1-R06 & P1-R16 Integration: Real FeatureManager + FeatureRegistry persist sourcePath, wasHostPresent, and style fields
+  await test('P1-R06/R16 Integration: FeatureManager + FeatureRegistry persist pin sourcePath, wasHostPresent, and style fields', async () => {
+    const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
+    const FeatureManager = loadBrowserClass('client/js/core/FeatureManager.js', 'FeatureManager', { require });
+    const registry = new FeatureRegistry();
+    const app = {
+      activeCompId: 'comp1',
+      session: { documentId: 'doc1' },
+      aeBridge: {
+        invoke: async (cmd) => {
+          if (cmd === 'feature.list') return { features: [] };
+          return { ok: true };
+        }
+      },
+      _scheduleMetadataSave() {},
+      _schedulePreviewRender() {}
+    };
+    const fm = new FeatureManager(app, registry);
+    fm._persistPayload = async (id) => `/tmp/opengeo/${id}.json`;
+
+    const pin = fm.registerPin({ featureId: 'pin-test-1', lat: 36.7, lng: 3.0, name: 'Algiers' });
+    await new Promise(r => setImmediate(r));
+    const storedPin = registry.get(pin.id);
+    assert.strictEqual(storedPin.sourcePath, '/tmp/opengeo/pin-test-1.json', 'registerPin must upsert sourcePath into FeatureRegistry');
+
+    // Update style fields including altitude/showLabel/animateReveal/revealDuration/strokeWidth=0
+    await fm.updateFeatureStyle(pin.id, {
+      fillColor: [1, 0, 0, 1],
+      fillOpacity: 55,
+      strokeColor: [0, 1, 0, 1],
+      strokeWidth: 0,
+      altitude: 250,
+      showLabel: false,
+      animateReveal: true,
+      revealDuration: 4.5
+    });
+    const styled = registry.get(pin.id);
+    assert.strictEqual(styled.previewPayload.strokeWidth, 0);
+    assert.strictEqual(styled.previewPayload.altitude, 250);
+    assert.strictEqual(styled.previewPayload.showLabel, false);
+    assert.strictEqual(styled.previewPayload.animateReveal, true);
+    assert.strictEqual(styled.previewPayload.revealDuration, 4.5);
+
+    // Reconcile against empty host: previously hostPresent item must retain wasHostPresent=true
+    await fm.reconcileHost({ compId: 'comp1' });
+    const afterReconcile = registry.get(pin.id);
+    assert.strictEqual(afterReconcile.hostPresent, false);
+    assert.strictEqual(afterReconcile.wasHostPresent, true, 'Deleted host feature must retain wasHostPresent=true in FeatureRegistry');
+  });
+
+  // 17. P1-R07 & P1-R05: PreviewController clears only pending TileManager entries and app.js disposes mapRenderer
+  await test('P1-R07 & P1-R05: TileManager.cancelPendingTiles preserves loaded tiles and app.js disposes mapRenderer', () => {
+    const MemoryCache = loadBrowserClass('client/js/tiles/MemoryCache.js', 'MemoryCache');
+    const TileDownloader = loadBrowserClass('client/js/tiles/TileDownloader.js', 'TileDownloader');
+    const TileManager = loadBrowserClass('client/js/tiles/TileManager.js', 'TileManager', { MemoryCache, TileDownloader });
+    const tm = new TileManager();
+    tm._activeTiles.set('loaded-1', { key: 'loaded-1', cacheKey: 'c1', loaded: true, loading: false, bitmap: {} });
+    tm._activeTiles.set('pending-1', { key: 'pending-1', cacheKey: 'c2', loaded: false, loading: true, bitmap: null });
+    tm.cancelPendingTiles();
+    assert.strictEqual(tm._activeTiles.has('loaded-1'), true, 'Loaded tile must stay cached in _activeTiles');
+    assert.strictEqual(tm._activeTiles.has('pending-1'), false, 'Pending cancelled tile must be removed so it never freezes as shimmer');
+
+    const appSrc = fs.readFileSync(path.join(root, 'client/js/app.js'), 'utf8');
+    assert.strictEqual(appSrc.includes('this.mapRenderer.dispose()'), true);
+    assert.strictEqual(appSrc.includes('this.renderer.dispose()'), false);
+  });
+
+  // 18. P1-R09 Integration: OpenGeoEngine.TileDownloader.downloadBatch invokes enforceDiskBudget after overlapping batches
+  await test('P1-R09 Integration: OpenGeoEngine downloadBatch calls self.enforceDiskBudget only after all overlapping batches finish', async () => {
+    const NetworkPolicy = require(path.join(root, 'client/js/core/NetworkPolicy.js'));
+    const TileTransport = require(path.join(root, 'client/js/tiles/TileTransport.js'));
+    const TileAddress = require(path.join(root, 'client/js/tiles/TileAddress.js'));
+    const CachePolicy = loadBrowserClass('client/js/tiles/CachePolicy.js', 'CachePolicy', { TileAddress });
+    const OpenGeo = loadBrowserClass('client/js/engine/OpenGeoEngine.js', 'OpenGeo', { NetworkPolicy, TileTransport, CachePolicy, TileAddress });
+    const dl = new OpenGeo.TileDownloader('/tmp/cache-test', 4);
+    let enforceCalls = 0;
+    let protectedDuringEnforce = 0;
+    dl.enforceDiskBudget = function () {
+      enforceCalls++;
+      protectedDuringEnforce = this._protectedPaths.size;
+      return { evicted: 0 };
+    };
+    const resolvers = [];
+    dl.downloadSingle = (tile) => new Promise(res => resolvers.push(() => res({ tile, status: 'complete', filePath: '/tmp/a.png' })));
+
+    const b1 = dl.downloadBatch([{ z: 1, x: 0, y: 0 }]);
+    const b2 = dl.downloadBatch([{ z: 1, x: 1, y: 0 }]);
+    resolvers[0]();
+    await b1;
+    assert.strictEqual(enforceCalls, 0, 'Must not run disk budget eviction while second overlapping batch is active');
+    assert.strictEqual(dl._protectedPaths.size >= 4, true, 'Protected paths must remain intact for overlapping batch');
+    resolvers[1]();
+    await b2;
+    assert.strictEqual(enforceCalls, 1, 'Must call self.enforceDiskBudget() once last batch finishes');
+    assert.strictEqual(protectedDuringEnforce >= 4, true, 'Protected paths must still be populated during enforceDiskBudget()');
+    assert.strictEqual(dl._protectedPaths.size, 0, 'Protected paths cleared after eviction');
+  });
+
+  // 19. P1-R10 & P1-R12 Integration: MegaTileStitcher respawn cap + OsmBoundaryService same-tick abort recovery
+  await test('P1-R10 & P1-R12: MegaTileStitcher caps worker respawns and OsmBoundaryService clears aborted flight immediately', async () => {
+    let createdWorkers = 0;
+    const workerInstances = [];
+    class FakeWorker {
+      constructor() {
+        createdWorkers++;
+        this.terminated = false;
+        workerInstances.push(this);
+      }
+      terminate() { this.terminated = true; }
+      postMessage() {}
+    }
+    const MegaTileArtifactStore = require(path.join(root, 'client/js/engine/MegaTileArtifactStore.js'));
+    const MegaTileStitcher = loadBrowserClass('client/js/engine/MegaTileStitcher.js', 'MegaTileStitcher', {
+      Worker: FakeWorker,
+      OffscreenCanvas: function () {},
+      MegaTileArtifactStore,
+      navigator: { hardwareConcurrency: 2 }
+    });
+    const stitcher = new MegaTileStitcher('/tmp/mega', 'c1', 'sig', { workerPoolSize: 1 });
+    assert.strictEqual(createdWorkers, 1);
+    // Repeatedly crash worker -> must cap at 1 initial + 3 respawns = 4 total (never infinite loop!)
+    for (let i = 0; i < 8; i++) {
+      const active = stitcher.workers[0];
+      if (active && active.instance && active.instance.onerror) {
+        active.instance.onerror(new Error('load failed'));
+      }
+    }
+    assert.strictEqual(createdWorkers, 4, `Expected 1 initial + 3 capped respawns = 4 workers, got ${createdWorkers}`);
+    assert.strictEqual(stitcher.workers.length, 0, 'Worker pool must drain cleanly after respawn cap is reached');
+    stitcher.destroy();
+
+    // OsmBoundaryService same-tick abort must clear _pendingRequests immediately
+    const OsmBoundaryService = require(path.join(root, 'client/js/core/OsmBoundaryService.js'));
+    const osm = new OsmBoundaryService();
+    osm._readDiskCache = () => null;
+    let fetchCount = 0;
+    osm._fetchJson = async (_url, sig) => {
+      fetchCount++;
+      return new Promise((resolve) => {
+        if (sig && sig.aborted) return resolve(null);
+        if (sig) sig.addEventListener('abort', () => resolve(null), { once: true });
+        setTimeout(() => resolve({ boundaryISO: 'ZZZ', gjDownloadURL: '' }), 20);
+      });
+    };
+    const ac1 = new AbortController();
+    const p1 = osm.resolveCountryBoundaryAsync('ZZZ', 'Testland', null, { zoom: 6, signal: ac1.signal });
+    ac1.abort(); // Last caller aborts synchronously!
+    // Same-tick second caller MUST start a fresh flight (fetchCount becomes 2), not attach to dead flight!
+    const p2 = osm.resolveCountryBoundaryAsync('ZZZ', 'Testland', null, { zoom: 6 });
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.strictEqual(r1.aborted, true);
+    assert.strictEqual(r2.aborted, undefined, 'Same-tick caller after abort must not receive spurious aborted:true');
+    assert.strictEqual(fetchCount, 2, 'Second caller must initiate a fresh network flight');
+  });
+
+  // 20. P1-R13 & P1-R14: PolylineMath archipelago ceiling + mainland fidelity, GeoJSONLayer 3D bounds
+  await test('P1-R13 & P1-R14: PolylineMath preserves mainland within 3500 ceiling and GeoJSONLayer 3D culling works at pitch=45', () => {
+    const PolylineMath = require(path.join(root, 'client/js/core/geometry/PolylineMath.js'));
+    const makeCircleRing = (cx, cy, r, n) => {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      pts.push(pts[0].slice());
+      return pts;
+    };
+    const archipelago = [makeCircleRing(50000, 50000, 1000, 1000)];
+    for (let i = 0; i < 899; i++) {
+      archipelago.push(makeCircleRing(60000 + i * 20, 60000, 5, 10));
+    }
+    const simplified = PolylineMath.simplifyRingsForZoom(archipelago, 8, 3500);
+    const totalPts = simplified.reduce((sum, r) => sum + r.length, 0);
+    assert.ok(totalPts <= 3500, `Total points (${totalPts}) must not breach 3,500 AE safety ceiling`);
+    assert.ok(simplified[0].length >= 400, `Mainland must stay crisp (>= 400 pts), got ${simplified[0].length}`);
+
+    // GeoJSONLayer 3D bounds at pitch=45 must not explode past horizon to [-85,+85]
+    const MercatorMath = require(path.join(root, 'client/js/core/geometry/MercatorMath.js'));
+    const MercatorProjection = loadBrowserClass('client/js/map/MercatorProjection.js', 'MercatorProjection', { MercatorMath });
+    const MapState = loadBrowserClass('client/js/MapState.js', 'MapState', { MercatorProjection });
+    const Viewport = loadBrowserClass('client/js/map/Viewport.js', 'Viewport', { MercatorProjection, MapState });
+    const GeoJSONLayer = loadBrowserClass('client/js/overlays/GeoJSONLayer.js', 'GeoJSONLayer', { MercatorProjection });
+    const mapState = new MapState();
+    mapState.setCenter(35, 10);
+    mapState.compZoom = 6;
+    mapState.setPitch(45);
+    const viewport = new Viewport(mapState, 1280, 720);
+    viewport.setSize(1280, 720);
+    const layer = new GeoJSONLayer(viewport);
+    const bounds = layer._getViewportGeoBounds();
+    assert.ok(bounds && bounds.maxLat < 75 && bounds.minLat > -10, `Expected localized 3D bounds, got [${bounds && bounds.minLat}, ${bounds && bounds.maxLat}]`);
+    assert.strictEqual(bounds.wrapsAntimeridian, false, 'Localized pitch=45 view at zoom 6 must not disable culling');
+  });
+
+  // 21. P1-R15 + P2 Security/UI: CEP 11 CSS rule split, NetworkPolicy IPv6 SSRF, OperationLogger *Key redaction, Toast eviction cleanup
+  await test('P1-R15 & Security/UI: CEP11 CSS split, NetworkPolicy IPv6 SSRF, OperationLogger *Key redaction, Toast timer cleanup', () => {
+    const bottomBarCss = fs.readFileSync(path.join(root, 'client/css/modules/06-bottom-bar.css'), 'utf8');
+    assert.strictEqual(/\.quality-radio-btn:has\(input:checked\)\s*,\s*\.quality-radio-btn\.active/.test(bottomBarCss), false,
+      'Must not group :has() and .active in one selector list (dropped by CEP 11 / Chromium 88)');
+    assert.strictEqual(/\.quality-radio-btn\.active\s*\{/.test(bottomBarCss), true, 'Must define standalone .quality-radio-btn.active block');
+
+    const NetworkPolicy = require(path.join(root, 'client/js/core/NetworkPolicy.js'));
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://[::]/tile.png').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://[::ffff:127.0.0.1]/tile.png').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://[::ffff:169.254.169.254]/meta').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://sub.localhost/tile.png').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://localhost./tile.png').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://100.64.0.1/tile.png').ok, false);
+    assert.strictEqual(NetworkPolicy.validateHttpsUrl('https://0.1.2.3/tile.png').ok, false);
+
+    const OperationLogger = require(path.join(root, 'client/js/core/OperationLogger.js'));
+    const logger = new OperationLogger(null, { fs: null });
+    const red = logger._redact({
+      sourceKey: 'esri',
+      placementKey: 'p1',
+      featureSignature: 'f1',
+      privateKey: 'secretA',
+      mapboxKey: 'pk.secretB',
+      hmacSignature: 'sigSecretC'
+    }, 0);
+    assert.strictEqual(red.sourceKey, 'esri');
+    assert.strictEqual(red.placementKey, 'p1');
+    assert.strictEqual(red.featureSignature, 'f1');
+    assert.strictEqual(red.privateKey, '[REDACTED]');
+    assert.strictEqual(red.mapboxKey, '[REDACTED]');
+    assert.strictEqual(red.hmacSignature, '[REDACTED]');
+
+    // Toast timer cleanup on eviction (> 4 toasts)
+    const children = [];
+    const fakeContainer = {
+      children,
+      setAttribute() {},
+      appendChild(el) { el.parentNode = fakeContainer; children.push(el); },
+      removeChild(el) { const i = children.indexOf(el); if (i >= 0) children.splice(i, 1); el.parentNode = null; },
+      get firstChild() { return children[0] || null; }
+    };
+    const fakeDoc = {
+      getElementById: () => fakeContainer,
+      createElement: () => ({ className: '', textContent: '', classList: { add() {} }, setAttribute() {}, appendChild() {} })
+    };
+    const Toast = loadBrowserClass('client/js/ui/Toast.js', 'Toast', { document: fakeDoc });
+    const toast = new Toast();
+    for (let i = 0; i < 6; i++) toast.show(`Msg ${i}`, 'info', 60000);
+    assert.strictEqual(children.length, 4);
+    assert.strictEqual(toast._timers.size, 4, 'Evicted toasts must clear their timers');
+    toast.dispose();
+  });
+
+  // 22. P1-R17..R21 Host JSX Integration: Duplicate names, shared Map Bed, revision states, and UndoGroup guard
+  await test('P1-R17..R21 Host JSX: Duplicate naming, camera rig reuse, vectorHost guard, shared Map Bed, rollback recovery', () => {
+    const projectMapsSrc = fs.readFileSync(path.join(root, 'host/modules/projectMapsHost.jsx'), 'utf8');
+    assert.strictEqual(projectMapsSrc.includes('opengeoInstallCameraExpressions'), true, 'projectMapsHost Step 7 must reuse opengeoInstallCameraExpressions');
+    assert.strictEqual(projectMapsSrc.includes('!ctrl.effect("Pitch")'), false, 'projectMapsHost must not contain unguarded !ctrl.effect("Pitch")');
+
+    function CompItem(name) { this.name = name; }
+    const pmCtx = {
+      $: { _opengeo: {} },
+      CompItem,
+      app: { project: { items: { length: 0 } } }
+    };
+    vm.createContext(pmCtx);
+    vm.runInContext(projectMapsSrc, pmCtx);
+    assert.strictEqual(pmCtx.opengeoGenerateDuplicateName('Route - 66'), 'Route - 66 (Copy)');
+    assert.strictEqual(pmCtx.opengeoGenerateDuplicateName('COVID-19'), 'COVID-19 (Copy)');
+    assert.strictEqual(pmCtx.opengeoGenerateDuplicateName('OpenGeo Map \u2022 3016'), 'OpenGeo Map \u2022 3017');
+
+    const vectorSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    assert.strictEqual(vectorSrc.includes('(s && s.effect("Visible"))'), false, 'vectorHost.jsx:852 must wrap s.effect("Visible") in try/catch');
+
+    const helpersSrc = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
+    assert.strictEqual(helpersSrc.includes('opengeoIsAssetSharedOutsideComp(bedLayer.source, mapComp)'), true, 'opengeoEnsureMapBed must check shared SolidSource');
+
+    const txSrc = fs.readFileSync(path.join(root, 'host/modules/compositionTransaction.jsx'), 'utf8');
+    assert.strictEqual(txSrc.includes("ownership.role === 'final-active' || ownership.role === 'final-staging'"), false,
+      'opengeoGetCompositionRevision must not count final-staging as committed final-active');
+    assert.strictEqual(txSrc.includes('placeAboveFinal === true'), true, 'opengeoCommitPreviewRevision must support placeAboveFinal');
+
+    const metaSyncSrc = fs.readFileSync(path.join(root, 'host/modules/metadataSync.jsx'), 'utf8');
+    assert.strictEqual(metaSyncSrc.includes('if (!canApplyCamera && !needsStructuralMutation)'), true, 'opengeoUpdateCamera must return before withUndoGroup on no-op');
   });
 
   console.log('====================================');

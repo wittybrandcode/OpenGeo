@@ -112,36 +112,38 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
     }
 
     var zoomKeyframes = [];
-    var rawKeyTimes = [];
-    var keyProps = [zoomProp, latProp, lonProp];
-    for (var kp = 0; kp < keyProps.length; kp++) {
-      var propObj = keyProps[kp];
-      if (!propObj || propObj.numKeys <= 0) continue;
-      for (var kIdx = 1; kIdx <= propObj.numKeys; kIdx++) {
-        try {
-          var kt = propObj.keyTime(kIdx);
-          if (isFinite(kt)) rawKeyTimes.push(kt);
-        } catch (kfErr) { /* keyframe read fallback */ }
+    if (zoomProp && zoomProp.numKeys > 1) {
+      var rawKeyTimes = [];
+      var keyProps = [zoomProp, latProp, lonProp];
+      for (var kp = 0; kp < keyProps.length; kp++) {
+        var propObj = keyProps[kp];
+        if (!propObj || propObj.numKeys <= 0) continue;
+        for (var kIdx = 1; kIdx <= propObj.numKeys; kIdx++) {
+          try {
+            var kt = propObj.keyTime(kIdx);
+            if (isFinite(kt)) rawKeyTimes.push(kt);
+          } catch (kfErr) { /* keyframe read fallback */ }
+        }
       }
-    }
-    rawKeyTimes.sort(function(a, b) { return a - b; });
-    var uniqueKeyTimes = [];
-    for (var uk = 0; uk < rawKeyTimes.length; uk++) {
-      if (uniqueKeyTimes.length === 0 || Math.abs(rawKeyTimes[uk] - uniqueKeyTimes[uniqueKeyTimes.length - 1]) > 0.00001) {
-        uniqueKeyTimes.push(rawKeyTimes[uk]);
+      rawKeyTimes.sort(function(a, b) { return a - b; });
+      var uniqueKeyTimes = [];
+      for (var uk = 0; uk < rawKeyTimes.length; uk++) {
+        if (uniqueKeyTimes.length === 0 || Math.abs(rawKeyTimes[uk] - uniqueKeyTimes[uniqueKeyTimes.length - 1]) > 0.00001) {
+          uniqueKeyTimes.push(rawKeyTimes[uk]);
+        }
       }
-    }
-    if (uniqueKeyTimes.length > 1) {
-      for (var uIdx = 0; uIdx < uniqueKeyTimes.length; uIdx++) {
-        try {
-          var uTime = uniqueKeyTimes[uIdx];
-          zoomKeyframes.push({
-            time: uTime,
-            lat: latProp.valueAtTime(uTime, false),
-            lon: lonProp.valueAtTime(uTime, false),
-            zoom: zoomProp.valueAtTime(uTime, false)
-          });
-        } catch (uErr) { /* keyframe sample fallback */ }
+      if (uniqueKeyTimes.length > 1) {
+        for (var uIdx = 0; uIdx < uniqueKeyTimes.length; uIdx++) {
+          try {
+            var uTime = uniqueKeyTimes[uIdx];
+            zoomKeyframes.push({
+              time: uTime,
+              lat: latProp.valueAtTime(uTime, false),
+              lon: lonProp.valueAtTime(uTime, false),
+              zoom: zoomProp.valueAtTime(uTime, false)
+            });
+          } catch (uErr) { /* keyframe sample fallback */ }
+        }
       }
     }
 

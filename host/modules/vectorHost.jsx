@@ -849,7 +849,8 @@ function opengeoNormalizeVectorFeatureControls(compId) {
       for (var labelIndex = 0; labelIndex < group.labels.length; labelIndex++) {
         try {
           group.labels[labelIndex].threeDLayer = true;
-          opengeoTransformProp(group.labels[labelIndex], 'ADBE Opacity', 'Opacity').expression = 'var s = null; try { s = thisComp.layer("' + safeShapeName + '"); } catch(e) {} (s && s.effect("Visible")) ? (s.effect("Visible")(1) == 1 ? 100 : 0) : 100';
+          opengeoTransformProp(group.labels[labelIndex], 'ADBE Opacity', 'Opacity').expression =
+            'var s = null; try { s = thisComp.layer("' + safeShapeName + '"); } catch(e) {} var v = 100; if (s) { try { v = s.effect("Visible")(1) == 1 ? 100 : 0; } catch(e2) {} } v;';
           group.labels[labelIndex].enabled = true;
         } catch (labelError) {
           /* label opacity expression fallback */

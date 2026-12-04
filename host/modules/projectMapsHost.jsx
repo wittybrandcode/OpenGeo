@@ -217,9 +217,11 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
   var name = String(baseDisplayName || 'OpenGeo Map').replace(/^\s+|\s+$/g, '');
   if (!app.project || !app.project.items) return name + ' (Copy)';
 
-  // Check if baseName follows bullet-number or dash-number format e.g. "OpenGeo Map • 3016"
-  var dotPattern = /^(.*?)\s*(?:\u2022|-)\s*(\d+)$/;
-  var dotMatch = dotPattern.exec(name);
+  // Match OpenGeo's bullet-number suffix ("OpenGeo Map \u2022 3016") or explicit
+  // "OpenGeo Map - 1" without corrupting arbitrary custom names like "Route - 66" or "COVID-19".
+  var dotPattern = /^(.*?)\s*\u2022\s*(\d+)$/;
+  var legacyOpenGeoDashPattern = /^(OpenGeo Map)\s*-\s*(\d+)$/i;
+  var dotMatch = dotPattern.exec(name) || legacyOpenGeoDashPattern.exec(name);
   if (dotMatch) {
     var prefix = dotMatch[1];
     var maxNum = parseInt(dotMatch[2], 10);
@@ -227,7 +229,7 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
       try {
         var item = app.project.items[i];
         if (item && item instanceof CompItem) {
-          var itemDotMatch = dotPattern.exec(item.name);
+          var itemDotMatch = dotPattern.exec(item.name) || legacyOpenGeoDashPattern.exec(item.name);
           if (itemDotMatch && itemDotMatch[1] === prefix) {
             var n = parseInt(itemDotMatch[2], 10);
             if (n > maxNum) maxNum = n;
@@ -458,80 +460,14 @@ function opengeoDuplicateProjectMap(compId, documentId) {
         opengeoInstallMapPivotExpressions(newMapPivot, newContainingCompName, newMapcompName, newOuterComp.width, newOuterComp.height);
       }
 
-      // 7. Update camera expressions in newOuterComp if camera is present
+      // 7. Update camera & orbit null expressions in newOuterComp via shared rig helpers
       var newCameraLayer = findLayerByComment(newOuterComp, 'opengeo:camera') || findLayerByName(newOuterComp, 'OpenGeo Camera');
       var newOrbitLayer = findLayerByComment(newOuterComp, 'opengeo:camera_orbit') || findLayerByName(newOuterComp, 'OpenGeo Camera Orbit');
-      if (newCameraLayer && newControllerLayer) {
-        var ctrlNameEscaped = String(newControllerLayer.name).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-        var defaultZoom = 1874;
-        try {
-          var dupCamOpts = opengeoProp(newCameraLayer, 'ADBE Camera Options Group', 'Camera Options');
-          var dupCamZoom = opengeoProp(dupCamOpts, 'ADBE Camera Zoom', 'Zoom');
-          if (dupCamZoom) defaultZoom = dupCamZoom.value;
-        } catch (zErr) {
-          /* camera zoom option fallback */
-        }
-
-        if (newOrbitLayer && newCameraLayer.parent !== newOrbitLayer) {
-          try { newCameraLayer.parent = newOrbitLayer; } catch (oParErr) {}
-        }
-
-        var camPoi = opengeoTransformProp(newCameraLayer, 'ADBE Anchor Point', 'Point of Interest');
-        if (camPoi) {
-          if (newOrbitLayer) {
-            camPoi.expression = '[0, 0, 0];\n';
-          } else {
-            camPoi.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
-              'if (ctrl && ctrl.transform && ctrl.transform.position) {\n' +
-              '  var p = ctrl.transform.position;\n' +
-              '  [p[0], p[1], 0];\n' +
-              '} else {\n' +
-              '  [' + (newOuterComp.width / 2) + ', ' + (newOuterComp.height / 2) + ', 0];\n' +
-              '}\n';
-          }
-        }
-
-        var camPos = opengeoTransformProp(newCameraLayer, 'ADBE Position', 'Position');
-        if (camPos) {
-          if (newOrbitLayer) {
-            camPos.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
-              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
-              '  [0, 0, -' + defaultZoom + '];\n' +
-              '} else {\n' +
-              '  var p = ctrl.effect("Pitch")(1).value;\n' +
-              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
-              '  var d = ' + defaultZoom + ';\n' +
-              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
-              '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
-              '  }\n' +
-              '  [0, d * Math.sin(rad), -d * Math.cos(rad)];\n' +
-              '}\n';
-          } else {
-            camPos.expression =
-              'var ctrl = null;\n' +
-              'try { ctrl = thisComp.layer("' + ctrlNameEscaped + '"); } catch(e) { /* ctrl layer fallback */ }\n' +
-              'if (!ctrl || !ctrl.effect || !ctrl.effect("Pitch")) {\n' +
-              '  value;\n' +
-              '} else {\n' +
-              '  var p = ctrl.effect("Pitch")(1).value;\n' +
-              '  var rad = Math.max(0, Math.min(45, p)) * 0.017453292519943295;\n' +
-              '  var b = 0;\n' +
-              '  try { if (ctrl.effect("Bearing")) b = ctrl.effect("Bearing")(1).value; } catch(bErr) {}\n' +
-              '  var radB = b * 0.017453292519943295;\n' +
-              '  var d = ' + defaultZoom + ';\n' +
-              '  try { d = cameraOption.zoom.value; } catch(err) {\n' +
-              '    try { d = cameraOption.zoom; } catch(err2) { /* camera zoom query fallback */ }\n' +
-              '  }\n' +
-              '  var poi = [thisComp.width / 2, thisComp.height / 2, 0];\n' +
-              '  try { poi = pointOfInterest; } catch(poiErr) { /* fallback POI */ }\n' +
-              '  [poi[0] - d * Math.sin(rad) * Math.sin(radB), poi[1] + d * Math.sin(rad) * Math.cos(radB), -d * Math.cos(rad)];\n' +
-              '}\n';
-          }
-        }
+      if (newOrbitLayer && newControllerLayer && typeof opengeoEnsureCameraOrbitNull === 'function') {
+        newOrbitLayer = opengeoEnsureCameraOrbitNull(newOuterComp, newControllerLayer, newOuterComp.width, newOuterComp.height) || newOrbitLayer;
+      }
+      if (newCameraLayer && newControllerLayer && typeof opengeoInstallCameraExpressions === 'function') {
+        opengeoInstallCameraExpressions(newCameraLayer, newOrbitLayer, newControllerLayer, newOuterComp.width, newOuterComp.height);
       }
 
       // 8. Write independent JSON metadata into newOuterComp.comment

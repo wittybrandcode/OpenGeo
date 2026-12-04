@@ -20,7 +20,7 @@ class AESyncEngine {
     this._cameraPushTimer = null;
     this._pendingCamera = null;
     this._lastPushedCamera = null;
-    this._cameraPushInFlight = false;
+    this._cameraPushInFlightCount = 0;
     this._lastPushCompletedAt = 0;
     this._pollInFlight = false;
     this._pollEpoch = 0;
@@ -75,6 +75,14 @@ class AESyncEngine {
 
   cancelNewDocument() {
     this._suspendActiveCompPolling = false;
+  }
+
+  get _cameraPushInFlight() {
+    return this._cameraPushInFlightCount > 0;
+  }
+
+  set _cameraPushInFlight(value) {
+    this._cameraPushInFlightCount = value ? Math.max(1, this._cameraPushInFlightCount) : 0;
   }
 
   getActiveCompId() {
@@ -213,7 +221,7 @@ class AESyncEngine {
 
       this._cameraWrites.set(camera.revision, camera);
       this._pruneCameraWrites();
-      this._cameraPushInFlight = true;
+      this._cameraPushInFlightCount += 1;
       try {
         const result = await this.aeBridge.invoke('camera.update', camera, { timeoutMs: 10000 });
         if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
@@ -245,8 +253,10 @@ class AESyncEngine {
           console.warn('[AESyncEngine] Camera sync failed', e.message);
         }
       } finally {
-        this._cameraPushInFlight = false;
-        this._lastPushCompletedAt = Date.now();
+        this._cameraPushInFlightCount = Math.max(0, this._cameraPushInFlightCount - 1);
+        if (camera.compId === this.getActiveCompId()) {
+          this._lastPushCompletedAt = Date.now();
+        }
       }
     }, 200);
   }

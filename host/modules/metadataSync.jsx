@@ -278,7 +278,6 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
   lng = ((((numLng + 180) % 360) + 360) % 360) - 180;
   zoom = Math.max(0, Math.min((typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23, numZoom));
 
-  return withUndoGroup('OpenGeo: Update Camera', function() {
   try {
     var comp = ensureComp(compId);
     if (!comp) {
@@ -298,50 +297,6 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       });
     }
 
-    // Auto-upgrade legacy pre-v2 compositions once without overwriting v2 layer
-    // blending modes (e.g. ALPHA_ADD on 0-gutter fallback tiles) on every pan/zoom.
-    try {
-      var needsControllerUpgrade = !controller.collapseTransformation || !controller.threeDLayer;
-      if (needsControllerUpgrade && controller.source && controller.source.layers) {
-        var innerComp = controller.source;
-        for (var lIdx = 1; lIdx <= innerComp.numLayers; lIdx++) {
-          try {
-            var innerLayer = innerComp.layer(lIdx);
-            if (innerLayer) {
-              if (!innerLayer.threeDLayer) innerLayer.threeDLayer = true;
-              if (!innerLayer.nullLayer && String(innerLayer.comment || '').indexOf('opengeo:v2;') !== 0) {
-                try { innerLayer.blendingMode = BlendingMode.NORMAL; } catch(bErr) {}
-              }
-            }
-          } catch (innerLayerErr) {
-            /* inner layer 3D upgrade fallback */
-          }
-        }
-      }
-      if (!controller.collapseTransformation) {
-        controller.collapseTransformation = true;
-      }
-      if (!controller.threeDLayer) {
-        controller.threeDLayer = true;
-      }
-      if (needsControllerUpgrade) {
-        for (var cIdx = 1; cIdx <= comp.numLayers; cIdx++) {
-          try {
-            var cLayer = comp.layer(cIdx);
-            if (cLayer && cLayer.comment && (cLayer.comment.indexOf('opengeo:feature:') === 0 || cLayer.comment.indexOf('opengeo:pin:') === 0)) {
-              if (!cLayer.threeDLayer) {
-                cLayer.threeDLayer = true;
-              }
-            }
-          } catch (cLayerErr) {
-            /* comp layer 3D upgrade fallback */
-          }
-        }
-      }
-    } catch (upgradeErr) {
-      /* 3D layer upgrade fallback */
-    }
-
     var effects = controller.property("ADBE Effect Parade");
     if (!effects || !opengeoIsValidObject(effects)) {
       return JSON.stringify({
@@ -356,24 +311,6 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
     var zoomEffect = effects.property('Zoom');
     var pitchEffect = effects.property('Pitch');
     var bearingEffect = effects.property('Bearing');
-    if (!pitchEffect) {
-      try {
-        pitchEffect = effects.addProperty('ADBE Angle Control');
-        pitchEffect.name = 'Pitch';
-        pitchEffect.property(1).setValue(0);
-      } catch (addPitchErr) {
-        /* pitch effect creation fallback */
-      }
-    }
-    if (!bearingEffect) {
-      try {
-        bearingEffect = effects.addProperty('ADBE Angle Control');
-        bearingEffect.name = 'Bearing';
-        bearingEffect.property(1).setValue(0);
-      } catch (addBearingErr) {
-        /* bearing effect creation fallback */
-      }
-    }
 
     if (!latEffect || !lngEffect || !zoomEffect) {
       return JSON.stringify({
@@ -402,113 +339,212 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       (!pitchProperty || opengeoCanSetCameraControlValue(pitchProperty, comp.time, recordKeyframe === true)) &&
       (!bearingProperty || opengeoCanSetCameraControlValue(bearingProperty, comp.time, recordKeyframe === true));
 
-    // Keyframed properties are evaluated from their timeline values. In
-    // normal navigation we therefore leave an existing animation intact;
-    // Record mode is the explicit opt-in that writes at the current CTI.
-    if (canApplyCamera) {
-      opengeoSetCameraControlValue(latitudeProperty, comp.time, lat, recordKeyframe === true);
-      opengeoSetCameraControlValue(longitudeProperty, comp.time, lng, recordKeyframe === true);
-      opengeoSetCameraControlValue(zoomProperty, comp.time, zoom, recordKeyframe === true);
-      if (pitchProperty && pitch !== undefined && pitch !== null && isFinite(parseFloat(pitch))) {
-        var clampedPitch = Math.max(0, Math.min(45, parseFloat(pitch)));
-        opengeoSetCameraControlValue(pitchProperty, comp.time, clampedPitch, recordKeyframe === true);
-      }
-      if (bearingProperty && bearing !== undefined && bearing !== null && isFinite(parseFloat(bearing))) {
-        var unwrappedBearing = opengeoUnwrapTargetBearing(bearingProperty, comp.time, bearing);
-        opengeoSetCameraControlValue(bearingProperty, comp.time, unwrappedBearing, recordKeyframe === true);
-      }
+    var needsControllerUpgrade = !controller.collapseTransformation || !controller.threeDLayer;
+    var existingOrbitLayer = findLayerByComment(comp, 'opengeo:camera_orbit') || findLayerByName(comp, 'OpenGeo Camera Orbit');
+    var existingCameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
+    var needsStructuralMutation = needsControllerUpgrade || !pitchEffect || !bearingEffect ||
+      !existingOrbitLayer || !existingCameraLayer ||
+      (existingOrbitLayer && existingCameraLayer && existingCameraLayer.parent !== existingOrbitLayer);
+
+    // Avoid opening an AE Undo Group on no-op polls / skipped keyframed updates
+    // so continuous camera sync never floods AE's 32-level Undo stack.
+    if (!canApplyCamera && !needsStructuralMutation) {
+      var skippedRevision = opengeoGetSyncRevision(effects);
+      var skippedCamera = {
+        lat: latitudeProperty.valueAtTime(comp.time, false),
+        lng: longitudeProperty.valueAtTime(comp.time, false),
+        zoom: zoomProperty.valueAtTime(comp.time, false),
+        pitch: pitchProperty ? pitchProperty.valueAtTime(comp.time, false) : 0,
+        bearing: bearingProperty ? bearingProperty.valueAtTime(comp.time, false) : 0
+      };
+      return JSON.stringify({
+        applied: false,
+        appliedRevision: skippedRevision,
+        disposition: 'skipped-keyframed-outside-cti',
+        camera: skippedCamera
+      });
     }
 
-    // Ensure and synchronize real After Effects 3D Camera + Orbit Null
-    try {
-      var orbitLayer = typeof opengeoEnsureCameraOrbitNull === 'function'
-        ? opengeoEnsureCameraOrbitNull(comp, controller, comp.width, comp.height)
-        : null;
-      var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
-      var newlyCreatedCamera = false;
-      if (!cameraLayer && comp.layers && typeof comp.layers.addCamera === 'function') {
-        try {
-          cameraLayer = comp.layers.addCamera('OpenGeo Camera', [comp.width / 2, comp.height / 2]);
-          cameraLayer.comment = 'opengeo:camera';
-          cameraLayer.moveToBeginning();
-          newlyCreatedCamera = true;
-        } catch (addCamErr) {
-          /* camera creation fallback */
-        }
-      }
-
-      if (cameraLayer && opengeoIsValidObject(cameraLayer)) {
-        if (orbitLayer && cameraLayer.parent !== orbitLayer) {
-          try { cameraLayer.parent = orbitLayer; } catch (pErr) {}
-        }
-        if (newlyCreatedCamera && typeof opengeoInstallCameraExpressions === 'function') {
-          try {
-            opengeoInstallCameraExpressions(cameraLayer, orbitLayer, controller, comp.width, comp.height);
-          } catch (instCamErr) {}
-        }
-        var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
-        var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
-        var dZoom = 1874;
-        try {
-          var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
-          var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
-          if (camZoomProp) {
-            dZoom = camZoomProp.value;
-          }
-        } catch (zErr) {
-          /* zoom property query fallback */
-        }
-
-        var pVal = pitchProperty ? pitchProperty.valueAtTime(comp.time, false) : (pitch || 0);
-        var bVal = bearingProperty ? bearingProperty.valueAtTime(comp.time, false) : (bearing || 0);
-        var pRad = Math.max(0, Math.min(45, pVal)) * Math.PI / 180;
-        if (orbitLayer) {
-          if (camPoi && !camPoi.expression) {
-            try { camPoi.setValue([0, 0, 0]); } catch (poiSetErr) {}
-          }
-          if (camPos && camPos.numKeys === 0 && !camPos.expression) {
-            camPos.setValue([0, dZoom * Math.sin(pRad), -dZoom * Math.cos(pRad)]);
-          }
-        } else {
-          var bRad = bVal * Math.PI / 180;
-          var curPoi = [comp.width / 2, comp.height / 2, 0];
-          if (camPoi) {
+    var applyMutation = function() {
+      // Auto-upgrade legacy pre-v2 compositions once without overwriting v2 layer
+      // blending modes (e.g. ALPHA_ADD on 0-gutter fallback tiles) on every pan/zoom.
+      try {
+        if (needsControllerUpgrade && controller.source && controller.source.layers) {
+          var innerComp = controller.source;
+          for (var lIdx = 1; lIdx <= innerComp.numLayers; lIdx++) {
             try {
-              curPoi = camPoi.value;
-            } catch (poiErr) {
-              /* curPoi value fallback */
+              var innerLayer = innerComp.layer(lIdx);
+              if (innerLayer) {
+                if (!innerLayer.threeDLayer) innerLayer.threeDLayer = true;
+                if (!innerLayer.nullLayer && String(innerLayer.comment || '').indexOf('opengeo:v2;') !== 0) {
+                  try { innerLayer.blendingMode = BlendingMode.NORMAL; } catch(bErr) {}
+                }
+              }
+            } catch (innerLayerErr) {
+              /* inner layer 3D upgrade fallback */
             }
           }
-          if (camPos && camPos.numKeys === 0) {
-            camPos.setValue([
-              curPoi[0] - dZoom * Math.sin(pRad) * Math.sin(bRad),
-              curPoi[1] + dZoom * Math.sin(pRad) * Math.cos(bRad),
-              -dZoom * Math.cos(pRad)
-            ]);
+        }
+        if (!controller.collapseTransformation) {
+          controller.collapseTransformation = true;
+        }
+        if (!controller.threeDLayer) {
+          controller.threeDLayer = true;
+        }
+        if (needsControllerUpgrade) {
+          for (var cIdx = 1; cIdx <= comp.numLayers; cIdx++) {
+            try {
+              var cLayer = comp.layer(cIdx);
+              if (cLayer && cLayer.comment && (cLayer.comment.indexOf('opengeo:feature:') === 0 || cLayer.comment.indexOf('opengeo:pin:') === 0)) {
+                if (!cLayer.threeDLayer) {
+                  cLayer.threeDLayer = true;
+                }
+              }
+            } catch (cLayerErr) {
+              /* comp layer 3D upgrade fallback */
+            }
           }
         }
+      } catch (upgradeErr) {
+        /* 3D layer upgrade fallback */
       }
-    } catch (camSyncErr) {
-      /* camera sync fallback */
-    }
 
-    var appliedRevision = canApplyCamera
-      ? opengeoSetSyncRevision(effects, revision)
-      : opengeoGetSyncRevision(effects);
-    var actualCamera = {
-      lat: latitudeProperty.valueAtTime(comp.time, false),
-      lng: longitudeProperty.valueAtTime(comp.time, false),
-      zoom: zoomProperty.valueAtTime(comp.time, false),
-      pitch: pitchProperty ? pitchProperty.valueAtTime(comp.time, false) : 0,
-      bearing: bearingProperty ? bearingProperty.valueAtTime(comp.time, false) : 0
+      if (!pitchEffect) {
+        try {
+          pitchEffect = effects.addProperty('ADBE Angle Control');
+          pitchEffect.name = 'Pitch';
+          pitchEffect.property(1).setValue(0);
+          pitchProperty = pitchEffect.property(1);
+        } catch (addPitchErr) {
+          /* pitch effect creation fallback */
+        }
+      }
+      if (!bearingEffect) {
+        try {
+          bearingEffect = effects.addProperty('ADBE Angle Control');
+          bearingEffect.name = 'Bearing';
+          bearingEffect.property(1).setValue(0);
+          bearingProperty = bearingEffect.property(1);
+        } catch (addBearingErr) {
+          /* bearing effect creation fallback */
+        }
+      }
+
+      // Keyframed properties are evaluated from their timeline values. In
+      // normal navigation we therefore leave an existing animation intact;
+      // Record mode is the explicit opt-in that writes at the current CTI.
+      if (canApplyCamera) {
+        opengeoSetCameraControlValue(latitudeProperty, comp.time, lat, recordKeyframe === true);
+        opengeoSetCameraControlValue(longitudeProperty, comp.time, lng, recordKeyframe === true);
+        opengeoSetCameraControlValue(zoomProperty, comp.time, zoom, recordKeyframe === true);
+        if (pitchProperty && pitch !== undefined && pitch !== null && isFinite(parseFloat(pitch))) {
+          var clampedPitch = Math.max(0, Math.min(45, parseFloat(pitch)));
+          opengeoSetCameraControlValue(pitchProperty, comp.time, clampedPitch, recordKeyframe === true);
+        }
+        if (bearingProperty && bearing !== undefined && bearing !== null && isFinite(parseFloat(bearing))) {
+          var unwrappedBearing = opengeoUnwrapTargetBearing(bearingProperty, comp.time, bearing);
+          opengeoSetCameraControlValue(bearingProperty, comp.time, unwrappedBearing, recordKeyframe === true);
+        }
+      }
+
+      // Ensure and synchronize real After Effects 3D Camera + Orbit Null
+      try {
+        var orbitLayer = typeof opengeoEnsureCameraOrbitNull === 'function'
+          ? opengeoEnsureCameraOrbitNull(comp, controller, comp.width, comp.height)
+          : null;
+        var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
+        var newlyCreatedCamera = false;
+        if (!cameraLayer && comp.layers && typeof comp.layers.addCamera === 'function') {
+          try {
+            cameraLayer = comp.layers.addCamera('OpenGeo Camera', [comp.width / 2, comp.height / 2]);
+            cameraLayer.comment = 'opengeo:camera';
+            cameraLayer.moveToBeginning();
+            newlyCreatedCamera = true;
+          } catch (addCamErr) {
+            /* camera creation fallback */
+          }
+        }
+
+        if (cameraLayer && opengeoIsValidObject(cameraLayer)) {
+          if (orbitLayer && cameraLayer.parent !== orbitLayer) {
+            try { cameraLayer.parent = orbitLayer; } catch (pErr) {}
+          }
+          if (newlyCreatedCamera && typeof opengeoInstallCameraExpressions === 'function') {
+            try {
+              opengeoInstallCameraExpressions(cameraLayer, orbitLayer, controller, comp.width, comp.height);
+            } catch (instCamErr) {}
+          }
+          var camPos = opengeoTransformProp(cameraLayer, 'ADBE Position', 'Position');
+          var camPoi = opengeoTransformProp(cameraLayer, 'ADBE Anchor Point', 'Point of Interest');
+          var dZoom = 1874;
+          try {
+            var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+            var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
+            if (camZoomProp) {
+              dZoom = camZoomProp.value;
+            }
+          } catch (zErr) {
+            /* zoom property query fallback */
+          }
+
+          var pVal = pitchProperty ? pitchProperty.valueAtTime(comp.time, false) : (pitch || 0);
+          var bVal = bearingProperty ? bearingProperty.valueAtTime(comp.time, false) : (bearing || 0);
+          var pRad = Math.max(0, Math.min(45, pVal)) * Math.PI / 180;
+          if (orbitLayer) {
+            if (camPoi && !camPoi.expression) {
+              try { camPoi.setValue([0, 0, 0]); } catch (poiSetErr) {}
+            }
+            if (camPos && camPos.numKeys === 0 && !camPos.expression) {
+              camPos.setValue([0, dZoom * Math.sin(pRad), -dZoom * Math.cos(pRad)]);
+            }
+          } else {
+            var bRad = bVal * Math.PI / 180;
+            var curPoi = [comp.width / 2, comp.height / 2, 0];
+            if (camPoi) {
+              try {
+                curPoi = camPoi.value;
+              } catch (poiErr) {
+                /* curPoi value fallback */
+              }
+            }
+            if (camPos && camPos.numKeys === 0) {
+              camPos.setValue([
+                curPoi[0] - dZoom * Math.sin(pRad) * Math.sin(bRad),
+                curPoi[1] + dZoom * Math.sin(pRad) * Math.cos(bRad),
+                -dZoom * Math.cos(pRad)
+              ]);
+            }
+          }
+        }
+      } catch (camSyncErr) {
+        /* camera sync fallback */
+      }
+
+      var appliedRevision = canApplyCamera
+        ? opengeoSetSyncRevision(effects, revision)
+        : opengeoGetSyncRevision(effects);
+      var actualCamera = {
+        lat: latitudeProperty.valueAtTime(comp.time, false),
+        lng: longitudeProperty.valueAtTime(comp.time, false),
+        zoom: zoomProperty.valueAtTime(comp.time, false),
+        pitch: pitchProperty ? pitchProperty.valueAtTime(comp.time, false) : 0,
+        bearing: bearingProperty ? bearingProperty.valueAtTime(comp.time, false) : 0
+      };
+      OPEN_GEO_ACTIVE_STATE_CACHE.activeItemId = null;
+      return JSON.stringify({
+        applied: canApplyCamera,
+        appliedRevision: appliedRevision,
+        disposition: canApplyCamera ? (recordKeyframe === true ? 'recorded' : 'updated') : 'skipped-keyframed-outside-cti',
+        camera: actualCamera
+      });
     };
-    OPEN_GEO_ACTIVE_STATE_CACHE.activeItemId = null;
-    return JSON.stringify({
-      applied: canApplyCamera,
-      appliedRevision: appliedRevision,
-      disposition: canApplyCamera ? (recordKeyframe === true ? 'recorded' : 'updated') : 'skipped-keyframed-outside-cti',
-      camera: actualCamera
-    });
+
+    // Only group explicit keyframe recordings or structural rig upgrades into
+    // AE's Undo stack; continuous 200ms preview pan/zoom writes avoid exhausting Undo.
+    if (recordKeyframe === true || needsStructuralMutation) {
+      return withUndoGroup('OpenGeo: Update Camera', applyMutation);
+    }
+    return applyMutation();
   } catch (e) {
     if (String(e).indexOf('Object is invalid') !== -1) {
       OPEN_GEO_ACTIVE_STATE_CACHE.activeItemId = null;
@@ -522,7 +558,6 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
     }
     return 'error: ' + e.toString();
   }
-  });
 }
 
 function opengeoFindCameraKeyAtTime(property, time) {
