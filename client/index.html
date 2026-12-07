@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>OpenGeo</title>
+  <link rel="stylesheet" href="css/style.css?v=19">
+</head>
+<body>
+  <div id="splash-screen" class="splash-screen">
+    <div class="splash-content" style="text-align: center;">
+      <img src="assets/logos/opengeo-logo.svg" id="splash-logo" alt="OpenGeo Logo" class="splash-logo" title="Click to skip">
+      <div class="splash-text">
+        <span class="splash-brand">OpenGeo</span> <span class="splash-tagline">| Open the Map</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="toolbar">
+      <!-- Dedicated Header Brand / Logo Container -->
+      <div class="header-brand" id="header-brand" title="OpenGeo Map Engine">
+        <span class="header-brand-logo" id="header-brand-logo" aria-hidden="true"><img src="assets/logos/opengeo-logo.svg" alt="OG" class="header-brand-img"></span>
+        <span class="header-brand-title" id="header-brand-title">OpenGeo</span>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <button class="toolbar-btn" id="zoom-in" title="Zoom In">
+        <i data-lucide="zoom-in"></i>
+      </button>
+      <button class="toolbar-btn" id="zoom-out" title="Zoom Out">
+        <i data-lucide="zoom-out"></i>
+      </button>
+      
+      <div class="toolbar-divider"></div>
+      
+      <div class="provider-wrapper">
+        <select class="toolbar-select" id="tile-source" title="Map Source / Style">
+          <option value="esri">Satellite — ESRI World Imagery</option>
+          <option value="mapboxSatellite">Satellite — Mapbox @2x</option>
+          <option value="maptiler">Satellite — MapTiler</option>
+          <option value="cartoDark">Vector Dark — CartoDB Dark Matter</option>
+          <option value="cartoLight">Vector Light — CartoDB Positron</option>
+          <option value="stamenTerrain">Topographic — Stamen Terrain</option>
+          <option value="satellite2025">Satellite — Sentinel-2 2025</option>
+          <option value="satellite2024">Satellite — Sentinel-2 2024</option>
+          <option value="osm">Street — OpenStreetMap</option>
+          <option value="customXYZ">Custom XYZ Server</option>
+        </select>
+      </div>
+      
+      <button class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings">
+        <i data-lucide="settings"></i>
+      </button>
+      <button class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
+        <i data-lucide="map"></i>
+      </button>
+      <button class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
+        <i data-lucide="layers"></i>
+        <span class="toolbar-badge" id="vector-layers-count-badge" style="display:none">0</span>
+      </button>
+      
+      <select class="toolbar-select toolbar-select-hidden" id="tile-size-select" title="Tile Size" style="display:none;">
+        <option value="256">256px</option>
+        <option value="512">512px</option>
+      </select>
+      
+      <select class="toolbar-select toolbar-select-hidden" id="theme-select" title="Panel Theme" style="display:none;">
+        <option value="dark">Dark Theme</option>
+        <option value="light">Light Theme</option>
+      </select>
+
+      <!-- Group: Sovereign Production Finalize (Elevated to Header Toolbar) -->
+      <div class="bottom-group finalize-group toolbar-finalize-group" id="group-finalize">
+        <div class="finalize-split-group" id="finalize-split-group">
+          <!-- 3 Radio Buttons for Quality -->
+          <div class="quality-radio-group" role="radiogroup" aria-label="Finalize Quality Target">
+            <label class="quality-radio-btn" title="Normal: Standard 1x resolution">
+              <input type="radio" name="finalize-quality-radio" value="normal" checked>
+              <span class="radio-indicator"></span>
+              <span class="radio-label">Normal</span>
+            </label>
+            <label class="quality-radio-btn" title="High: 2x super-sampled high resolution">
+              <input type="radio" name="finalize-quality-radio" value="high">
+              <span class="radio-indicator"></span>
+              <span class="radio-label">High</span>
+            </label>
+            <label class="quality-radio-btn" title="Ultra: 4K UHD ultra-crisp production render">
+              <input type="radio" name="finalize-quality-radio" value="ultra">
+              <span class="radio-indicator"></span>
+              <span class="radio-label">Ultra</span>
+            </label>
+          </div>
+          <select id="finalize-quality" class="quality-select" style="display: none;" aria-label="Finalize Quality Target">
+            <option value="normal" selected>Normal</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select>
+
+          <!-- Sovereign Finalize Button -->
+          <button class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
+            <svg class="finalize-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M8 1.5L14 4.5L8 7.5L2 4.5L8 1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M2 8L8 11L14 8" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M2 11.5L8 14.5L14 11.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M12.5 1.5V4.5M11 3H14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>Finalize</span>
+          </button>
+
+          <div class="finalize-estimate-badge" id="finalize-estimate-badge" aria-label="Estimated tiles for current view">
+            <span class="est-action">Finalize:</span>
+            <span class="est-tiles">~320 tiles</span>
+            <span class="est-dot">•</span>
+            <span class="est-size">~7.8 MB</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Geo Info Strip: Place • Coordinates • Zoom -->
+    <div class="sub-header-bar geo-location-hud" id="geo-location-hud">
+      <div class="sub-header-left">
+        <i data-lucide="map-pin" class="location-hud-icon"></i>
+        <span class="location-hud-name" id="location-hud-name">Real Earth</span>
+        <span class="location-hud-sep">•</span>
+        <div class="coords-display">
+          <span class="lat" id="coord-lat">--°</span>
+          <span class="coord-sep">,</span>
+          <span class="lng" id="coord-lng">--°</span>
+        </div>
+        <span class="location-hud-sep">•</span>
+        <span class="zoom" id="coord-zoom">Z: --</span>
+        <span class="location-hud-coords" id="location-hud-coords" style="display:none;"></span>
+      </div>
+      <div class="sub-header-right">
+        <!-- Dynamic Real-World Scale Bar -->
+        <div class="map-scale-bar" id="map-scale-bar" title="Geodesic real-world distance scale">
+          <div class="scale-bar-line-container">
+            <div class="scale-bar-line" id="scale-bar-line"></div>
+          </div>
+          <span class="scale-bar-text" id="scale-bar-text">-- km</span>
+        </div>
+
+        <!-- 3D Pitch / Tilt Controller & 2D/3D Mode Toggle -->
+        <div class="hud-control-pair" id="pitch-control-group">
+          <div class="map-pitch-control" id="map-pitch-control" title="Camera Tilt / Pitch (Click & drag vertically to adjust, double-click to reset)">
+            <span class="pitch-label">PITCH</span>
+            <span class="pitch-value-display" id="pitch-value-display">0°</span>
+          </div>
+          <button type="button" class="hud-reset-btn hud-reset-pitch-btn" id="reset-pitch-btn" title="Enable 3D tilted view" aria-label="Toggle 2D and 3D view" aria-pressed="false">
+            <!-- vector-three (3D XYZ axes): shown when in 2D to activate 3D -->
+            <svg class="hud-reset-icon icon-mode-3d" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M11 13V3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 6.5L11 3.5L14 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 13H20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M17.5 10L20.5 13L17.5 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 13L4.5 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4.5 15.5V19.5H8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <!-- vector-two (2D XY axes): shown when in 3D to return to flat 2D -->
+            <svg class="hud-reset-icon icon-mode-2d" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M6.5 4V17.5H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3.5 7L6.5 4L9.5 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M17 14.5L20 17.5L17 20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- North Compass & Straighten Bearing Reset -->
+        <div class="hud-control-pair" id="bearing-control-group">
+          <div class="map-compass" id="map-compass" title="Compass / 3D Bearing (Drag horizontally to rotate, click to reset North)">
+            <div class="compass-needle"></div>
+            <span class="compass-label">N</span>
+          </div>
+          <button type="button" class="hud-reset-btn hud-reset-bearing-btn" id="reset-bearing-btn" title="Straighten map orientation to North-up (Bearing 0°)" aria-label="Straighten map orientation to North-up" disabled>
+            <svg class="hud-reset-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M20.5 12A8.5 8.5 0 1 1 18 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M18.5 2.5V6.5H14.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 16.5V7.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+              <path d="M9 10.5L12 7.5L15 10.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <button class="center-btn" id="center-btn" title="Center map on current view">
+          <i data-lucide="locate-fixed"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="map-container">
+      <canvas id="map-canvas"></canvas>
+      <div id="map-horizon-vignette" class="map-horizon-vignette" style="display: none; pointer-events: none;"></div>
+      <div class="framing-box" id="framing-box">
+        <div class="framing-box-inner">
+          <div class="framing-badge" id="framing-badge">16:9 • 1920×1080</div>
+        </div>
+      </div>
+
+      <div class="map-attribution" id="map-attribution"></div>
+    </div>
+
+    <div class="search-bar">
+      <div class="search-input-wrapper">
+        <i data-lucide="search" class="search-icon"></i>
+        <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
+        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;">
+          <i data-lucide="x"></i>
+        </button>
+        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button">
+          <i data-lucide="clipboard-paste"></i>
+        </button>
+      </div>
+
+      <!-- Detected Universal Geo Target Chip/Badge -->
+      <div class="search-detected-badge" id="search-detected-badge" style="display:none;">
+        <div class="detected-badge-left">
+          <span class="detected-service-tag" id="detected-service-tag">
+            <i data-lucide="map-pin" class="tag-icon"></i>
+            <span id="detected-service-name">Google Maps</span>
+          </span>
+          <span class="detected-coords-text" id="detected-coords-text">--°, --°</span>
+        </div>
+        <div class="detected-badge-actions">
+          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view">
+            <i data-lucide="navigation"></i>
+            <span>Jump</span>
+          </button>
+          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location">
+            <i data-lucide="plus"></i>
+            <span>Pin</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-results" id="search-results">
+        <div class="search-results-header">
+          <span style="font-size: 11px; color: var(--text-secondary);">Search Results</span>
+          <button class="settings-close" id="search-close-btn" title="Close search results" aria-label="Close search results" style="position: static; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;">
+            <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+          </button>
+        </div>
+        <div id="search-results-list"></div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <!-- Group 1: Project -->
+      <div class="bottom-group" id="group-project">
+        <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+          <i data-lucide="plus"></i>
+        </button>
+        <button class="bottom-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
+          <i data-lucide="layout-grid"></i>
+          <span>Maps</span>
+        </button>
+      </div>
+
+      <div class="bottom-divider"></div>
+
+      <!-- Group 2: Motion & Animation -->
+      <div class="bottom-group" id="group-motion">
+        <button class="bottom-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
+          <i data-lucide="diamond"></i>
+          <span>Add Key</span>
+        </button>
+        <button class="bottom-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
+          <i data-lucide="circle"></i>
+          <span id="keyframe-record-label">Record</span>
+        </button>
+        <div class="easing-studio-group" id="easing-studio-group" style="display:inline-flex;align-items:center;gap:2px;">
+          <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset" style="height:26px;font-size:10px;padding:0 4px;background:var(--bg-elevated,#1b1f27);color:var(--text-primary,#e2e8f0);border:1px solid var(--border-color,rgba(255,255,255,0.12));border-radius:4px;">
+            <option value="CINEMATIC">Cinematic 75%</option>
+            <option value="EASY_EASE">Easy Ease</option>
+            <option value="EASE_IN">Ease In</option>
+            <option value="EASE_OUT">Ease Out</option>
+            <option value="LINEAR">Linear</option>
+          </select>
+          <button class="bottom-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+            <i data-lucide="spline"></i>
+            <span>Ease</span>
+          </button>
+        </div>
+        <button class="bottom-btn" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
+          <i data-lucide="map-pin"></i>
+          <span>Add Pin</span>
+        </button>
+      </div>
+
+      <div class="bottom-divider"></div>
+
+      <!-- Group 3: Data & Layers -->
+      <div class="bottom-group" id="group-data">
+        <button class="bottom-btn" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
+          <i data-lucide="file-json"></i>
+          <span>GeoJSON</span>
+        </button>
+        <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
+        <button class="bottom-btn" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+          <i data-lucide="navigation"></i>
+          <span>Arc</span>
+        </button>
+        <button class="bottom-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
+          <i data-lucide="list-tree"></i>
+          <span>Layers</span>
+        </button>
+        <button class="bottom-btn" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
+          <i data-lucide="trash-2"></i>
+          <span>Clear Keys</span>
+        </button>
+      </div>
+
+      <span class="status-text" id="status-text"></span>
+    </div>
+
+    <aside id="feature-layers-panel" class="feature-layers-panel" aria-hidden="true" aria-label="Composition vector maps">
+      <div class="feature-layers-header">
+        <div class="feature-layers-title-group">
+          <i data-lucide="layers" class="feature-layers-header-icon"></i>
+          <div>
+            <strong>Vector Maps</strong>
+            <span id="feature-layers-count-label">Preview and AE composition</span>
+          </div>
+        </div>
+        <button id="feature-layers-close" class="feature-layer-action" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="feature-layers-toolbar" id="feature-layers-toolbar">
+        <div class="feature-layers-select-wrap">
+          <label class="feature-layers-select-all-label" title="Select or deselect all vector maps">
+            <input type="checkbox" id="feature-layers-select-all" class="feature-layer-checkbox" title="Select all vector maps" aria-label="Select all vector maps">
+            <span>All</span>
+          </label>
+          <span class="feature-layers-selected-count" id="feature-layers-selected-count">0 selected</span>
+        </div>
+        <button type="button" id="feature-layers-merge-btn" class="feature-layers-merge-btn" disabled title="Merge selected maps into a new unified bloc" aria-label="Merge selected maps into a new unified bloc">
+          <i data-lucide="merge"></i>
+          <span>Merge Selected</span>
+        </button>
+      </div>
+      <div id="feature-layers-list" class="feature-layers-list"></div>
+    </aside>
+  </div>
+
+  <div class="download-overlay" id="download-modal" style="display: none;">
+    <div class="download-panel">
+      <div class="download-header">
+        <div class="download-header-left">
+          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 22px; height: auto;">
+          </div>
+          <div>
+            <div class="download-title" id="dl-title">Downloading Tiles</div>
+            <div class="download-subtitle" id="dl-subtitle">High-Resolution Map Finalize</div>
+          </div>
+        </div>
+        <span class="download-phase-badge" id="dl-phase-badge">Stage 1 of 2</span>
+      </div>
+      
+      <div class="download-body">
+        <div class="download-stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">Progress</span>
+            <span class="stat-value" id="dl-percent">0%</span>
+            <span class="stat-sublabel" id="dl-percent-sub">Overall</span>
+          </div>
+
+          <div class="stat-box highlight-box">
+            <span class="stat-label">Remaining Size</span>
+            <span class="stat-value text-cyan" id="dl-remaining-size">-- MB</span>
+            <span class="stat-sublabel" id="dl-total-size">Total: ~-- MB</span>
+          </div>
+
+          <div class="stat-box">
+            <span class="stat-label">Tiles</span>
+            <span class="stat-value"><span id="dl-done" class="text-accent">0</span> / <span id="dl-total">0</span></span>
+            <span class="stat-sublabel" id="dl-remaining-tiles">-- left</span>
+          </div>
+
+          <div class="stat-box">
+            <span class="stat-label">Speed & ETA</span>
+            <span class="stat-value" id="dl-speed">--</span>
+            <span class="stat-sublabel text-eta" id="dl-eta">ETA: --</span>
+          </div>
+        </div>
+
+        <div class="download-spec-strip" id="dl-spec-strip">
+          <span class="spec-chip" id="dl-resolution-chip">
+            <i data-lucide="monitor" class="chip-mini-icon"></i>
+            <span id="dl-resolution-text">1920×1080</span>
+          </span>
+          <span class="spec-chip" id="dl-transferred-chip">
+            <i data-lucide="arrow-down-circle" class="chip-mini-icon"></i>
+            <span id="dl-transferred-text">0.0 MB downloaded</span>
+          </span>
+        </div>
+
+        <div class="progress-container">
+          <div class="progress-bar" id="dl-progress-bar">
+            <div class="progress-glow"></div>
+          </div>
+        </div>
+        <div class="download-info" id="dl-info">Initializing connection...</div>
+        <button class="bottom-btn cancel-btn" id="dl-cancel" type="button" title="Cancel download and assembly" aria-label="Cancel download and assembly" style="display: none; width: 100%; margin-top: 14px;">Cancel Finalize</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <div id="project-maps-modal" class="project-maps-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="project-maps-title">
+    <section class="project-maps-panel">
+      <header class="project-maps-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="height: 18px; width: auto; filter: drop-shadow(0 1px 4px rgba(57, 181, 74, 0.3));">
+          <div><strong id="project-maps-title">Project Maps</strong><span>OpenGeo maps in the current After Effects project</span></div>
+        </div>
+        <div class="project-maps-header-actions">
+          <button id="project-maps-refresh" class="feature-layer-action" type="button" title="Refresh maps"><i data-lucide="refresh-cw"></i></button>
+          <button id="project-maps-close" class="feature-layer-action" type="button" title="Close"><i data-lucide="x"></i></button>
+        </div>
+      </header>
+      <div id="project-maps-list" class="project-maps-list"></div>
+    </section>
+  </div>
+
+  <div class="settings-overlay" id="comp-settings-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel comp-settings-panel">
+      <!-- Modal Header -->
+      <div class="comp-modal-header">
+        <div class="comp-modal-title-group">
+          <div class="comp-modal-icon-badge" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
+            <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+          </div>
+          <div>
+            <h3 class="comp-modal-title">New Composition</h3>
+            <span class="comp-modal-subtitle">After Effects Map Configuration</span>
+          </div>
+        </div>
+        <button class="settings-close comp-modal-close" id="comp-settings-close" title="Close composition settings" aria-label="Close composition settings">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="comp-modal-body">
+        <!-- Map Name Field -->
+        <div class="comp-form-group">
+          <div class="comp-name-label-row">
+            <label class="comp-label" for="comp-name">Map Name</label>
+            <span id="comp-name-mode-label" class="comp-badge">Default name</span>
+          </div>
+          <div class="comp-input-wrapper">
+            <i data-lucide="map-pin" class="comp-input-icon"></i>
+            <input type="text" class="comp-text-input" id="comp-name" maxlength="80" placeholder="OpenGeo Map" title="Enter composition map name">
+            <button id="comp-name-mode" class="comp-mode-toggle-btn" type="button" aria-pressed="false" title="Use After Effects project name" aria-label="Use After Effects project name">
+              <i data-lucide="map"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Preset Selector -->
+        <div class="comp-form-group">
+          <div class="comp-name-label-row">
+            <label class="comp-label" for="comp-preset">Resolution Preset</label>
+            <span class="comp-badge preset-hint">Aspect Ratio Locked</span>
+          </div>
+          <div class="comp-select-wrapper">
+            <select class="comp-select" id="comp-preset" title="Select composition resolution preset">
+              <option value="hd">1920 × 1080 (Full HD Landscape • 16:9)</option>
+              <option value="4k">3840 × 2160 (4K UHD Cinema • 16:9)</option>
+              <option value="vertical">1080 × 1920 (Vertical Reel / Story • 9:16)</option>
+              <option value="square">1080 × 1080 (Square Post • 1:1)</option>
+            </select>
+            <i data-lucide="chevron-down" class="comp-select-arrow"></i>
+          </div>
+        </div>
+
+        <!-- Custom Dimensions Preview -->
+        <div class="comp-dimensions-card">
+          <div class="comp-dim-col">
+            <label class="comp-dim-label" for="comp-width">Width</label>
+            <div class="comp-dim-input-group">
+              <input type="number" class="comp-dim-input" id="comp-width" value="1920" readonly title="Composition pixel width">
+              <span class="comp-unit">px</span>
+            </div>
+          </div>
+          <div class="comp-dim-separator">
+            <i data-lucide="link" class="comp-dim-link-icon"></i>
+          </div>
+          <div class="comp-dim-col">
+            <label class="comp-dim-label" for="comp-height">Height</label>
+            <div class="comp-dim-input-group">
+              <input type="number" class="comp-dim-input" id="comp-height" value="1080" readonly title="Composition pixel height">
+              <span class="comp-unit">px</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- FPS & Duration Grid -->
+        <div class="comp-form-row">
+          <div class="comp-form-col">
+            <label class="comp-label" for="comp-fps">Frame Rate</label>
+            <div class="comp-select-wrapper">
+              <select class="comp-select" id="comp-fps" title="Select composition frame rate">
+                <option value="23.976">23.976 fps</option>
+                <option value="24">24 fps</option>
+                <option value="25">25 fps</option>
+                <option value="29.97">29.97 fps</option>
+                <option value="30" selected>30 fps</option>
+                <option value="50">50 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+              <i data-lucide="chevron-down" class="comp-select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="comp-form-col">
+            <label class="comp-label" for="comp-duration">Duration</label>
+            <div class="comp-dim-input-group">
+              <input type="number" class="comp-dim-input editable" id="comp-duration" value="30" min="1" max="3600" title="Composition duration in seconds">
+              <span class="comp-unit">sec</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="comp-modal-footer">
+        <button class="comp-btn-secondary" id="comp-settings-cancel" title="Cancel composition creation" aria-label="Cancel composition creation">
+          Cancel
+        </button>
+        <button class="comp-btn-primary" id="comp-settings-create" title="Create new After Effects map composition" aria-label="Create new After Effects map composition">
+          <i data-lucide="plus" class="comp-btn-icon"></i>
+          <span>Create Composition</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings-overlay" id="provider-settings-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel" style="width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
+      <div class="settings-header" style="display: flex; align-items: center; justify-content: space-between;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="height: 16px; width: auto;">
+          <span>OpenGeo Settings</span>
+        </div>
+        <button class="settings-close" id="provider-settings-close" title="Close provider settings" aria-label="Close provider settings" style="display: flex; align-items: center; justify-content: center;">
+          <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+        </button>
+      </div>
+      <div class="settings-body">
+        
+        <div class="settings-group" style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
+          <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 4px;">
+            <label class="settings-label" style="margin:0;">Esri World Imagery</label>
+            <span style="font-size: 10px; color: #888;">No API key required</span>
+          </div>
+        </div>
+
+        <div id="provider-key-fields"></div>
+        <p class="provider-key-security-notice">Provider keys are stored in this CEP profile as local preferences, not in an operating-system credential vault. Do not reuse sensitive account passwords.</p>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 4px;">Custom XYZ URL</label>
+          <input type="text" class="search-input" id="provider-custom-url" placeholder="https://server.com/{z}/{x}/{y}.jpg" title="Custom XYZ tile server URL template" style="width: 100%; padding: 4px 8px;">
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 14px; padding-top: 12px; border-top: 1px solid var(--border-color);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+            <label class="settings-label" style="margin: 0; display: flex; align-items: center; gap: 6px;">
+              <i data-lucide="sparkles" style="width: 13px; height: 13px; color: #00e5ff;"></i>
+              <span>Vector Map Quality</span>
+            </label>
+            <span style="font-size: 10px; color: #00e5ff; font-weight: 600;">Studio 10m HD</span>
+          </div>
+          <label class="pin-check-row" style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+            <input type="checkbox" id="setting-studio-outlines-toggle" checked style="margin-top: 2px;">
+            <span class="pin-check-text">
+              <strong style="color: var(--text-primary); font-size: 11px;">Enable Studio 10m Outlines</strong>
+              <small style="color: var(--text-dim); font-size: 10px; display: block; line-height: 1.3;">Shows the Studio 10m Ultra-HD action button in search results with full coastline details (up to 85,000 vertices per country, 100% offline).</small>
+            </span>
+          </label>
+          <label class="pin-check-row" style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px; margin-top: 8px;">
+            <input type="checkbox" id="setting-ultra-osm-outlines-toggle" checked style="margin-top: 2px;">
+            <span class="pin-check-text">
+              <strong style="color: var(--text-primary); font-size: 11px;">Enable Ultra OSM Outlines</strong>
+              <small style="color: var(--text-dim); font-size: 10px; display: block; line-height: 1.3;">Shows the Ultra OSM action button in search results for on-demand meter-level precision boundaries with local caching.</small>
+            </span>
+          </label>
+        </div>
+
+        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <label class="field-label" style="margin-bottom: 6px; display: block;">Local Disk Cache</label>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span id="disk-cache-usage" style="font-size: 11px; color: var(--text-dim);">Calculating cache size...</span>
+            <button type="button" class="bottom-btn" id="clear-tile-cache-btn" title="Delete cached map tiles and boundary files" aria-label="Clear cached map tiles and boundary files" style="padding: 4px 10px; font-size: 11px;">Clear Tile Cache</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
+            <span style="font-size: 10px; color: var(--text-dim);">Tile cache limit (MB):</span>
+            <input type="number" class="field-input" id="disk-cache-limit-mb" min="64" max="8192" step="64" value="512" style="width: 78px; padding: 3px 6px; font-size: 11px;">
+          </div>
+        </div>
+        
+        <div style="display: flex; gap: 8px; margin-top: 15px; justify-content: flex-end;">
+          <button class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
+          <button class="bottom-btn finalize-btn" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="settings-overlay" id="spatial-pin-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel spatial-pin-panel" style="width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 24px rgba(0,0,0,0.6);">
+      <div class="settings-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <i data-lucide="map-pin" style="width: 16px; height: 16px; color: var(--text-accent);"></i>
+          <strong>Add Spatial Pin</strong>
+        </div>
+        <button class="settings-close" id="pin-modal-close" type="button" title="Close spatial pin dialog" aria-label="Close spatial pin dialog" style="display: flex; align-items: center; justify-content: center;">
+          <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+        </button>
+      </div>
+      <div class="settings-body" style="padding: 14px 16px;">
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+            <label class="settings-label" for="pin-name-input" style="margin: 0;">Pin Name / Label</label>
+            <span id="pin-coords-badge" style="font-size: 10px; color: var(--text-dim);">0.0000°, 0.0000°</span>
+          </div>
+          <input type="text" class="search-input" id="pin-name-input" value="Spatial Pin" maxlength="80" placeholder="e.g. Landmark, Capital, Point of Interest" title="Spatial pin layer name" style="width: 100%; padding: 5px 8px;">
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Attach Components</label>
+          <div class="pin-options-grid">
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-graphic" checked>
+              <span class="pin-check-text">
+                <strong>Vector Marker</strong>
+                <small>3D geometric marker with center core dot</small>
+              </span>
+            </label>
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-label" checked>
+              <span class="pin-check-text">
+                <strong>Text Label</strong>
+                <small>3D editable text layer offset above pin</small>
+              </span>
+            </label>
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-selected">
+              <span class="pin-check-text">
+                <strong>Attach Selected AE Layers</strong>
+                <small>Parent active AE layer selection to this geo coordinate</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Zoom Scaling Behavior</label>
+          <div class="pin-radio-grid">
+            <label class="pin-radio-row">
+              <input type="radio" name="pin-scale-mode" value="maintain" checked>
+              <span class="pin-radio-text">
+                <strong>Maintain Screen Size</strong>
+                <small>Always legible & constant on screen at any zoom</small>
+              </span>
+            </label>
+            <label class="pin-radio-row">
+              <input type="radio" name="pin-scale-mode" value="world">
+              <span class="pin-radio-text">
+                <strong>Scale with Map Zoom</strong>
+                <small>Expands and shrinks proportionally with map</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <label class="settings-label" style="margin: 0;">3D Camera Billboarding</label>
+            <small style="display: block; font-size: 10px; color: var(--text-dim); margin-top: 2px;">Face active 3D camera dynamically</small>
+          </div>
+          <label class="pin-toggle-switch">
+            <input type="checkbox" id="pin-opt-orient">
+            <span class="pin-toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+          <div>
+            <label class="settings-label" for="pin-altitude-input" style="margin: 0;">Altitude (Z Elevation)</label>
+            <small style="display: block; font-size: 10px; color: var(--text-dim); margin-top: 2px;">3D height above map surface in AE units</small>
+          </div>
+          <input type="number" class="search-input" id="pin-altitude-input" value="0" min="-5000" max="5000" step="10" style="width: 82px; padding: 4px 6px; text-align: right;">
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Marker Color</label>
+          <div class="pin-color-palette" id="pin-color-palette">
+            <button type="button" class="pin-color-pill active" data-color="#1473e6" style="background: #1473e6;" title="Blue pin marker" aria-label="Blue pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#e74c3c" style="background: #e74c3c;" title="Red pin marker" aria-label="Red pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#2ecc71" style="background: #2ecc71;" title="Emerald green pin marker" aria-label="Emerald green pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#f39c12" style="background: #f39c12;" title="Gold pin marker" aria-label="Gold pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#9b59b6" style="background: #9b59b6;" title="Purple pin marker" aria-label="Purple pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#ffffff" style="background: #ffffff;" title="White pin marker" aria-label="White pin marker"></button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end;">
+          <button class="bottom-btn" id="pin-modal-cancel" type="button" title="Cancel spatial pin creation" aria-label="Cancel spatial pin creation">Cancel</button>
+          <button class="bottom-btn finalize-btn" id="pin-modal-create" type="button" title="Create 3D Spatial Pin in After Effects" aria-label="Create 3D Spatial Pin in After Effects" style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
+            Create Pin
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GeoJSON Interactive Map Import Modal (OpenGeo Native Toolbar + Right Selected Sidebar) -->
+  <div id="geojson-import-modal" class="geojson-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="geojson-modal-title">
+    <div class="geojson-modal-panel geojson-split-panel">
+      <!-- Unified Icon Top Bar matching OpenGeo Toolbar -->
+      <div class="toolbar geojson-single-topbar">
+        <div class="geojson-topbar-group geojson-topbar-file">
+          <button type="button" class="toolbar-btn geojson-open-file-btn" id="geojson-open-file-btn" title="Upload a new GeoJSON / JSON file" aria-label="Upload new GeoJSON file">
+            <i data-lucide="upload"></i>
+            <span class="geojson-upload-label">Upload New</span>
+          </button>
+          <select id="geojson-active-map-select" class="geojson-map-switcher" style="display: none;" title="Switch between added GeoJSON maps in this composition" aria-label="Switch added GeoJSON map"></select>
+          <span id="geojson-edit-mode-badge" class="geojson-edit-badge" style="display: none;" title="Editing existing GeoJSON map in-place">Editing</span>
+          <span class="geojson-brand-dot" title="GeoJSON Import &amp; Map Selector">
+            <i data-lucide="layers"></i>
+          </span>
+          <h3 id="geojson-modal-title" class="geojson-sr-only">GeoJSON Import &amp; Map Selector</h3>
+          <span id="geojson-modal-file-subtitle" class="geojson-file-chip">No file loaded</span>
+          <span class="geojson-top-stats" title="Selected / Total Features &amp; Points">
+            <strong id="geojson-stat-selected">0</strong>/<span id="geojson-stat-features">0</span>
+            <span class="geojson-pts-muted">(<span id="geojson-stat-points">0</span>)</span>
+          </span>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Map Navigation & Selection Icons -->
+        <div class="geojson-topbar-group" role="group" aria-label="Map navigation and selection tools">
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-fit-btn" title="Fit all GeoJSON regions in map view" aria-label="Fit all">
+            <i data-lucide="maximize-2"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-box-btn" title="Box Select tool (or Shift + Drag on map)" aria-label="Box select tool">
+            <i data-lucide="square-dashed-mouse-pointer"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-in" title="Zoom in" aria-label="Zoom in">
+            <i data-lucide="zoom-in"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-out" title="Zoom out" aria-label="Zoom out">
+            <i data-lucide="zoom-out"></i>
+          </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Bulk Selection Icons -->
+        <div class="geojson-topbar-group" role="group" aria-label="Bulk selection controls">
+          <button type="button" class="toolbar-btn" id="geojson-select-all" title="Select all visible regions" aria-label="Select all">
+            <i data-lucide="check-check"></i>
+          </button>
+          <button type="button" class="toolbar-btn" id="geojson-deselect-all" title="Clear all selected regions" aria-label="Clear selection">
+            <i data-lucide="x-circle"></i>
+          </button>
+          <button type="button" class="toolbar-btn" id="geojson-invert-selection" title="Invert selection" aria-label="Invert selection">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Import Mode Icon Toggle -->
+        <div class="geojson-topbar-group geojson-mode-inline" role="group" aria-label="After Effects import mode">
+          <label class="toolbar-btn geojson-mode-pill active" id="geojson-mode-opt-separate" title="Import Mode: Separate Features (each region as its own group)">
+            <input type="radio" name="geojson-import-mode" value="separate" checked>
+            <i data-lucide="layout-grid"></i>
+          </label>
+          <label class="toolbar-btn geojson-mode-pill" id="geojson-mode-opt-bloc" title="Import Mode: Unified Bloc (merge selected regions into one outline)">
+            <input type="radio" name="geojson-import-mode" value="bloc">
+            <i data-lucide="merge"></i>
+          </label>
+          <div class="geojson-bloc-settings geojson-bloc-inline" id="geojson-bloc-settings">
+            <input type="text" class="geojson-bloc-name-input" id="geojson-bloc-name" placeholder="Bloc Name" value="Unified Bloc" title="Unified bloc layer name">
+            <input type="color" id="geojson-bloc-color" value="#10b981" title="Unified bloc fill color">
+          </div>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <!-- Option Icon Toggles -->
+        <div class="geojson-topbar-group geojson-opts-inline">
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-show-excluded-btn" title="Show unselected regions as faint outlines on map">
+            <input type="checkbox" id="geojson-opt-show-excluded" checked>
+            <i data-lucide="eye"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-labels-btn" title="Show selected region names on map &amp; create 3D text labels in AE">
+            <input type="checkbox" id="geojson-opt-labels" checked>
+            <i data-lucide="type"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip" id="geojson-opt-upright-btn" title="Stand 3D text labels completely upright (90°) facing camera from every angle">
+            <input type="checkbox" id="geojson-opt-upright">
+            <i data-lucide="arrow-up-from-line"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip" id="geojson-opt-fit-camera-btn" title="Move composition camera to selected bounds on import (off keeps original scene camera)">
+            <input type="checkbox" id="geojson-opt-fit-camera">
+            <i data-lucide="locate-fixed"></i>
+          </label>
+          <label class="toolbar-btn geojson-opt-chip active" id="geojson-opt-simplify-container" title="Auto-simplify dense paths for smooth AE timeline performance">
+            <input type="checkbox" id="geojson-opt-simplify" checked>
+            <i data-lucide="spline"></i>
+          </label>
+        </div>
+
+        <div class="geojson-modal-header-actions">
+          <button type="button" class="toolbar-btn geojson-peek-btn" id="geojson-peek-btn" title="Browse &amp; search all GeoJSON features catalog" aria-label="Search all features">
+            <i data-lucide="list-tree"></i>
+          </button>
+          <button type="button" class="toolbar-btn geojson-modal-close-btn" id="geojson-modal-close" title="Close" aria-label="Close">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Full-Space Map + Persistent Right Selected Maps Panel + Search Drawer -->
+      <div class="geojson-modal-body geojson-split-body">
+        <!-- Interactive Selection Map Pane -->
+        <div class="geojson-modal-map-pane" id="geojson-modal-map-pane">
+          <canvas id="geojson-modal-map-canvas"></canvas>
+          <div class="geojson-modal-select-box" id="geojson-modal-select-box"></div>
+          <div class="geojson-empty-dropzone" id="geojson-empty-dropzone">
+            <div class="geojson-empty-card">
+              <div class="geojson-empty-icon"><i data-lucide="file-up"></i></div>
+              <h4 id="geojson-empty-title">GeoJSON Map Import Studio</h4>
+              <p id="geojson-empty-desc">Open a <code>.geojson</code> or <code>.json</code> file here (or drop it on the map), then click or box-select only the regions you want to send to After Effects.</p>
+              <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-dropzone-browse-btn" title="Browse and load a GeoJSON file into the preview map" aria-label="Browse GeoJSON file">
+                <i data-lucide="folder-open"></i>
+                <span>Open GeoJSON File...</span>
+              </button>
+            </div>
+          </div>
+          <div class="geojson-map-hover-badge" id="geojson-map-hover-badge">Click regions on map to select • Shift+Drag to box select</div>
+
+          <!-- Floating Right Panel OVER the Map: Manually Selected Maps Ready to Add -->
+          <aside class="geojson-selected-sidebar" id="geojson-selected-sidebar" aria-label="Selected regions list">
+            <div class="geojson-selected-sidebar-header">
+              <span class="geojson-selected-sidebar-title">Selected Maps (<strong id="geojson-selected-sidebar-count">0</strong>)</span>
+              <div class="geojson-selected-sidebar-actions">
+                <button type="button" class="toolbar-btn geojson-selected-collapse-btn" id="geojson-selected-collapse-btn" title="Collapse or expand Selected Maps panel" aria-label="Collapse selected maps" aria-expanded="true">
+                  <i data-lucide="chevron-down"></i>
+                </button>
+                <button type="button" class="toolbar-btn geojson-selected-clear-btn" id="geojson-selected-clear-btn" title="Remove all selected regions" aria-label="Clear selected list">
+                  <i data-lucide="trash-2"></i>
+                </button>
+              </div>
+            </div>
+            <div class="geojson-selected-list" id="geojson-selected-list">
+              <div class="geojson-selected-empty">Click regions on the map to select them.</div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Collapsible Slide-Over All-Features Catalog Drawer -->
+        <div class="geojson-modal-picker-pane" id="geojson-picker-drawer">
+          <div class="geojson-features-section" style="flex:1; min-height:0;">
+            <div id="geojson-choropleth-bar" style="display:none; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; padding:5px 7px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22); font-size:10.5px;">
+              <strong style="color:#6ee7b7;">Choropleth:</strong>
+              <select id="geojson-choropleth-prop" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="">None</option>
+              </select>
+              <select id="geojson-choropleth-ramp" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="emerald">Emerald</option>
+                <option value="heat">Heat</option>
+                <option value="ocean">Ocean</option>
+                <option value="viridis">Viridis</option>
+              </select>
+              <select id="geojson-choropleth-mode" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+                <option value="linear">Linear</option>
+                <option value="quantile">Quantile</option>
+              </select>
+              <span id="geojson-choropleth-legend" style="margin-left:auto; color:var(--text-dim); font-size:9.5px;"></span>
+            </div>
+            <div class="geojson-features-toolbar">
+              <input type="text" class="geojson-filter-input" id="geojson-filter-input" placeholder="Search all components...">
+              <select id="geojson-selection-filter" class="geojson-selection-filter" title="Filter by selection state" aria-label="Filter by selection state">
+                <option value="all">State: All</option>
+                <option value="selected">Taken Only</option>
+                <option value="excluded">Excluded Only</option>
+              </select>
+            </div>
+            <div class="geojson-type-bar">
+              <div class="geojson-type-pills" id="geojson-type-filter" role="group" aria-label="Filter components by geometry type">
+                <button type="button" class="geojson-type-pill active" data-geom="all" title="Show all geometry types" aria-label="Show all geometry types">All</button>
+                <button type="button" class="geojson-type-pill" data-geom="polygon" title="Filter Polygon and MultiPolygon components" aria-label="Filter Polygons">Polygons</button>
+                <button type="button" class="geojson-type-pill" data-geom="line" title="Filter LineString and MultiLineString components" aria-label="Filter Lines">Lines</button>
+                <button type="button" class="geojson-type-pill" data-geom="point" title="Filter Point and MultiPoint components" aria-label="Filter Points">Points</button>
+              </div>
+            </div>
+            <div class="geojson-table-container">
+              <table class="geojson-table">
+                <thead>
+                  <tr>
+                    <th class="geojson-cell-check" title="Include in import">Take</th>
+                    <th class="geojson-cell-color">Clr</th>
+                    <th>Component</th>
+                    <th>Type</th>
+                    <th class="geojson-cell-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="geojson-features-tbody">
+                  <!-- Dynamically populated rows -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slim Native Footer -->
+      <div class="geojson-modal-footer">
+        <div class="geojson-footer-left">
+          <span class="geojson-footer-status" id="geojson-footer-status">Ready</span>
+          <div id="geojson-lod-badge-container"></div>
+        </div>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="geojson-btn-cancel" title="Cancel GeoJSON import" aria-label="Cancel GeoJSON import">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-btn-import" title="Import selected features to After Effects" aria-label="Import selected features to After Effects">
+            <i data-lucide="check"></i>
+            <span id="geojson-import-btn-label">Import Selected (0)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Live Vector Style Inspector (UPG-C1) -->
+  <div class="geojson-modal-overlay" id="vector-style-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
+    <div class="geojson-modal-panel" style="width: min(370px, calc(100vw - 16px));">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge"><i data-lucide="sliders-horizontal"></i></div>
+          <div class="geojson-modal-heading">
+            <h3 id="style-modal-title">Vector Style Inspector</h3>
+            <span id="style-modal-layer-name">Layer Styling</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="style-modal-close" title="Close style inspector" aria-label="Close style inspector">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="geojson-modal-body" style="padding: 14px 16px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-fill-color" style="display:block;font-size:11px;margin-bottom:4px;">Fill Color</label>
+            <input type="color" id="style-fill-color" value="#10b981" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-fill-opacity" style="display:block;font-size:11px;margin-bottom:4px;">Fill Opacity (%)</label>
+            <input type="number" id="style-fill-opacity" min="0" max="100" value="75" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-stroke-color" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Color</label>
+            <input type="color" id="style-stroke-color" value="#ffffff" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-stroke-width" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Width (px)</label>
+            <input type="number" id="style-stroke-width" min="0" max="24" step="0.5" value="3" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-altitude-z" style="display:block;font-size:11px;margin-bottom:4px;">Altitude (Z Offset)</label>
+            <input type="number" id="style-altitude-z" min="-5000" max="5000" step="10" value="0" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding-bottom:4px;">
+            <label class="geojson-checkbox-label"><input type="checkbox" id="style-show-label" checked><span>Show 3D Label</span></label>
+            <label class="geojson-checkbox-label" title="Stand 3D label vertically at 90° facing the camera from every angle"><input type="checkbox" id="style-stand-upright"><span>Stand Upright (90°)</span></label>
+          </div>
+        </div>
+        <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label class="geojson-checkbox-label"><input type="checkbox" id="style-animate-reveal"><span>Animate Trim Reveal</span></label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-size:10px;color:var(--text-dim);">Duration (s):</span>
+            <input type="number" id="style-reveal-duration" min="0.2" max="30" step="0.5" value="2" style="width:58px;padding:3px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+        </div>
+      </div>
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Updates AE Effect Controls &amp; Preview</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="style-modal-cancel" title="Cancel style changes" aria-label="Cancel style changes">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="style-modal-apply" title="Apply style updates to preview and After Effects" aria-label="Apply style updates to preview and After Effects">Apply Style</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Great-Circle Route Arc Builder (UPG-C2) -->
+  <div class="geojson-modal-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
+    <div class="geojson-modal-panel" style="width: min(390px, calc(100vw - 16px));">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge"><i data-lucide="navigation"></i></div>
+          <div class="geojson-modal-heading">
+            <h3 id="route-modal-title">Great-Circle Route Arc</h3>
+            <span>SLERP geodesic flight path with Trim Paths &amp; 3D Arch</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="route-modal-close" title="Close route dialog" aria-label="Close route dialog">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="geojson-modal-body" style="padding: 14px 16px;">
+        <div style="margin-bottom: 10px;">
+          <label class="geojson-field-label" for="route-name-input" style="display:block;font-size:11px;margin-bottom:4px;">Route Name</label>
+          <input type="text" id="route-name-input" value="Flight Route" maxlength="80" style="width:100%;box-sizing:border-box;padding:6px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:8px;">
+          <div>
+            <label class="geojson-field-label" for="route-start-lat" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lat</label>
+            <input type="number" id="route-start-lat" step="0.0001" value="48.8566" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-start-lng" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lng</label>
+            <input type="number" id="route-start-lng" step="0.0001" value="2.3522" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <button type="button" class="geojson-tiny-btn" id="route-use-center-start" title="Fill origin from current map center">Center</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px;">
+          <div>
+            <label class="geojson-field-label" for="route-end-lat" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lat</label>
+            <input type="number" id="route-end-lat" step="0.0001" value="40.7128" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-end-lng" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lng</label>
+            <input type="number" id="route-end-lng" step="0.0001" value="-74.0060" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <button type="button" class="geojson-tiny-btn" id="route-use-center-end" title="Fill destination from current map center">Center</button>
+        </div>
+        <div class="route-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div>
+            <label class="geojson-field-label" for="route-color-input" style="display:block;font-size:10px;margin-bottom:3px;">Color</label>
+            <input type="color" id="route-color-input" value="#f59e0b" style="width:100%;height:26px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-width-input" style="display:block;font-size:10px;margin-bottom:3px;">Width</label>
+            <input type="number" id="route-width-input" min="1" max="24" value="4" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-arch-input" style="display:block;font-size:10px;margin-bottom:3px;">3D Arch Z</label>
+            <input type="number" id="route-arch-input" min="0" max="2000" step="20" value="150" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="route-reveal-input" style="display:block;font-size:10px;margin-bottom:3px;">Reveal (s)</label>
+            <input type="number" id="route-reveal-input" min="0.2" max="30" step="0.5" value="2.5" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+        </div>
+        <label class="geojson-checkbox-label"><input type="checkbox" id="route-tracker-check" checked><span>Attach 3D Path Tracker Null along Trim End %</span></label>
+      </div>
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Shortest geodesic arc across world map</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="route-modal-cancel" title="Cancel route arc creation" aria-label="Cancel route arc creation">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="route-modal-create" title="Draw Great-Circle route arc on map and in After Effects" aria-label="Draw Great-Circle route arc on map and in After Effects">Draw Route Arc</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Merge Vector Maps into Unified Bloc -->
+  <div class="geojson-modal-overlay" id="merge-vector-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="merge-modal-title">
+    <div class="geojson-modal-panel merge-vector-panel">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge">
+            <i data-lucide="merge"></i>
+          </div>
+          <div class="geojson-modal-heading">
+            <h3 id="merge-modal-title">Merge Vector Maps</h3>
+            <span>Non-destructive: creates a brand-new unified bloc in After Effects</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="merge-modal-close-btn" title="Close merge dialog" aria-label="Close merge dialog">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="geojson-modal-body" style="padding: 16px; overflow-y: auto;">
+        <div class="merge-notice-box">
+          <i data-lucide="shield-check"></i>
+          <span><strong>Source Preservation:</strong> Original vector maps remain 100% intact in OpenGeo and After Effects. A new unified vector layer is created without deleting sources.</span>
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 12px;">
+          <label class="geojson-field-label" for="merge-bloc-name-input" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">New Unified Bloc Name</label>
+          <input type="text" id="merge-bloc-name-input" class="geojson-text-input" placeholder="e.g. Arab Maghreb Bloc" title="Name for the newly merged vector layer" aria-label="Name for the newly merged vector layer" style="width: 100%; box-sizing: border-box; padding: 7px 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; font-size: 12px; border-radius: 4px;">
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 12px;">
+          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Selected Source Maps (<span id="merge-selected-count-badge">0</span>)</label>
+          <div class="merge-selected-chips" id="merge-selected-chips"></div>
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 14px;">
+          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Bloc Fill Color</label>
+          <div class="geojson-palette-swatches" id="merge-color-palette" style="display: flex; gap: 8px;"></div>
+        </div>
+
+        <div class="geojson-advanced-options" style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <label class="geojson-checkbox-label" title="Unify all selected maps into a single continuous shape (Path 1) without detached micro-islands">
+            <input type="checkbox" id="merge-single-shape-check" checked title="Create a single unified shape" aria-label="Create a single unified shape">
+            <span>Single Shape: Unified landmass outline (1 path)</span>
+          </label>
+          <label class="geojson-checkbox-label" title="Automatically calculate central label position and create 3D text in AE">
+            <input type="checkbox" id="merge-create-labels-check" checked title="Create 3D text label in After Effects" aria-label="Create 3D text label in After Effects">
+            <span>Create 3D visual text label at center</span>
+          </label>
+          <label class="geojson-checkbox-label" title="Optimize and smooth internal borders">
+            <input type="checkbox" id="merge-auto-simplify-check" checked title="Simplify borders to prevent heavy AE shape paths" aria-label="Simplify borders to prevent heavy AE shape paths">
+            <span>Smooth and eliminate internal sliver borders</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Ready to merge</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="merge-cancel-btn" title="Cancel merge" aria-label="Cancel merge">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="merge-confirm-btn" title="Merge selected maps and draw new layer in After Effects" aria-label="Merge selected maps and draw new layer in After Effects">
+            <i data-lucide="merge"></i>
+            <span id="merge-confirm-btn-text">Merge &amp; Draw in AE</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="opengeo-dialog" class="opengeo-dialog-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="opengeo-dialog-title">
+    <div class="opengeo-dialog-panel">
+      <div class="opengeo-dialog-accent"></div>
+      <div class="opengeo-dialog-header">
+        <div class="opengeo-dialog-symbol" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+        </div>
+        <div class="opengeo-dialog-heading">
+          <strong id="opengeo-dialog-title">Confirm action</strong>
+          <span>OpenGeo</span>
+        </div>
+        <button id="opengeo-dialog-close" class="opengeo-dialog-icon-btn" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="opengeo-dialog-content">
+        <p id="opengeo-dialog-message"></p>
+        <input id="opengeo-dialog-input" class="opengeo-dialog-input" type="text" autocomplete="off">
+      </div>
+      <div class="opengeo-dialog-actions">
+        <button id="opengeo-dialog-cancel" class="opengeo-dialog-btn secondary" type="button" title="Cancel action" aria-label="Cancel action">Cancel</button>
+        <button id="opengeo-dialog-confirm" class="opengeo-dialog-btn primary" type="button" title="Confirm action" aria-label="Confirm action">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lib/lucide.min.js"></script>
+  <script src="lib/CSInterface.js"></script>
+  <script src="lib/turf.min.js"></script>
+  <script src="js/core/NodeRuntime.js?v=1"></script>
+  <script src="js/config.js"></script>
+  <script src="js/events/EventBus.js?v=4"></script>
+  <script src="js/events/EventContracts.js?v=3"></script>
+  <script src="js/MapState.js?v=2"></script>
+  <script src="js/core/StateContracts.js"></script>
+  <script src="js/core/SecurityPolicy.js?v=1"></script>
+  <script src="js/core/NetworkPolicy.js?v=1"></script>
+  <script src="js/core/VersionMigrations.js?v=3"></script>
+  <script src="js/core/PreferencesStore.js?v=2"></script>
+  <script src="js/core/MapSession.js?v=5"></script>
+  <script src="js/core/FeatureRegistry.js?v=3"></script>
+  <script src="js/core/StateHydrator.js?v=2"></script>
+  <script src="js/core/OperationLogger.js?v=1"></script>
+  <script src="js/core/ApplicationLifecycle.js?v=1"></script>
+  <script src="js/core/ApplicationCoordinator.js?v=3"></script>
+  <script src="js/core/PreviewController.js?v=1"></script>
+  <script src="js/core/CompositionController.js?v=6"></script>
+  <script src="js/core/geometry/MercatorMath.js?v=1"></script>
+  <script src="js/core/geometry/FrustumMath.js?v=1"></script>
+  <script src="js/core/geometry/TileMath.js?v=1"></script>
+  <script src="js/core/geometry/PolylineMath.js?v=2"></script>
+  <script src="js/core/geometry/GeoRouteMath.js?v=1"></script>
+  <script src="js/map/MercatorProjection.js?v=3"></script>
+  <script src="js/tiles/TileAddress.js?v=2"></script>
+  <script src="js/tiles/PlacementExpander.js?v=2"></script>
+  <script src="js/tiles/CoverageContract.js?v=1"></script>
+  <script src="js/tiles/CachePolicy.js?v=1"></script>
+  <script src="js/tiles/CoveragePlanner.js?v=2"></script>
+  <script src="js/map/core/ViewportTransform.js?v=2"></script>
+  <script src="js/map/core/ViewportAnchor.js?v=1"></script>
+  <script src="js/map/Viewport.js?v=6"></script>
+  <script src="js/map/TileGrid.js?v=5"></script>
+  <script src="js/map/MapRenderer.js?v=3"></script>
+  <script src="js/overlays/VectorPreviewLayer.js?v=7"></script>
+  <script src="js/overlays/MarkerLayer.js?v=2"></script>
+  <script src="js/core/GeoJSONEngine.js?v=2"></script>
+  <script src="js/core/GeoJSONValidator.js?v=2"></script>
+  <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=2"></script>
+  <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
+  <script src="js/tiles/MemoryCache.js?v=2"></script>
+  <script src="js/tiles/TileTransport.js"></script>
+  <script src="js/tiles/TileDownloader.js?v=4"></script>
+  <script src="js/tiles/TileManager.js?v=2"></script>
+  <script src="js/ui/InputHandler.js?v=5"></script>
+  <script src="js/core/GeographyIdentityResolver.js?v=2"></script>
+  <script src="js/map/UniversalGeoParser.js?v=3"></script>
+  <script src="js/ui/SearchPanel.js?v=10"></script>
+  <script src="js/ui/SettingsPanel.js?v=2"></script>
+  <script src="js/ui/Toast.js?v=4"></script>
+  <script src="js/ui/TooltipManager.js?v=2"></script>
+  <script src="js/ui/OperationPresenter.js?v=3"></script>
+  <script src="js/ui/DialogManager.js?v=3"></script>
+  <script src="js/ui/LayersPanel.js?v=4"></script>
+  <script src="js/core/ThumbnailProcessor.js?v=5"></script>
+  <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
+  <script src="js/ui/ToolbarController.js?v=13"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
+  <script src="js/ui/LocationHudController.js?v=4"></script>
+  <script src="js/core/AEBridge.js?v=3"></script>
+  <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
+  <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>
+  <script src="js/core/GeoDataRepository.js?v=9"></script>
+  <script src="js/core/OsmBoundaryService.js?v=2"></script>
+  <script src="js/core/CartographyPolicy.js?v=1"></script>
+  <script src="js/core/JobManager.js?v=1"></script>
+  <script src="js/core/ProviderManager.js?v=3"></script>
+  <script src="js/ae/MetadataManager.js?v=6"></script>
+  <script src="js/ae/AESyncEngine.js?v=8"></script>
+  <script src="js/ae/SpatialPin.js?v=2"></script>
+  <!-- OpenGeo Engine v2 (IIFE bundle) -->
+  <script src="js/engine/pipeline/EngineSyncBridge.js?v=1"></script>
+  <script src="js/engine/pipeline/TilePipelineSession.js?v=2"></script>
+  <script src="js/engine/OpenGeoEngine.js?v=11"></script>
+  <script src="js/core/OperationSnapshot.js?v=6"></script>
+  <script src="js/engine/DownloadSession.js?v=4"></script>
+  <script src="js/engine/MegaTileArtifactStore.js?v=2"></script>
+  <script src="js/engine/MegaTileStitcher.js?v=8"></script>
+  <script src="js/engine/TilePlanner.js?v=9"></script>
+  <!-- State Machine Governance Layer -->
+  <script src="js/core/fsm/FinalizeStateMachine.js?v=1"></script>
+  <script src="js/core/fsm/SyncStateMachine.js?v=1"></script>
+  <script src="js/core/FinalizeTimelineScanner.js?v=2"></script>
+  <script src="js/core/FinalizeTransactionManager.js?v=1"></script>
+  <script src="js/core/SyncManager.js?v=11"></script>
+  <script src="js/core/FinalizeController.js?v=16"></script>
+  <script src="js/core/VectorMapManager.js?v=15"></script>
+  <script src="js/core/FeatureManager.js?v=5"></script>
+  <script src="js/app.js?v=22"></script>
+</body>
+</html>

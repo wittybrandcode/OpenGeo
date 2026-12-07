@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "1.2.0",
+  "suite": "opengeo-tile-pipeline-red-baseline",
+  "phase": "T8",
+  "expectedPasses": ["FI-01", "FI-02", "FI-03", "FI-04", "FI-05", "FI-06", "FI-07", "FI-08", "FI-09", "FI-10", "FI-11", "FI-12"],
+  "expectedFailures": []
+}

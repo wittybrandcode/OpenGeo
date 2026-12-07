@@ -1,0 +1,157 @@
+/* Theme-native confirm/prompt dialog */
+.opengeo-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog, 2200);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.opengeo-dialog-overlay.visible { display: flex; animation: dialogFadeIn 0.12s ease-out; }
+
+.opengeo-dialog-panel {
+  position: relative;
+  width: min(390px, calc(100vw - 16px));
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-primary);
+  background: var(--bg-panel, #181818);
+  border: 1px solid var(--border-color, #383838);
+  border-radius: 0px;
+  box-shadow: 0 16px 40px rgba(0,0,0,0.6);
+  animation: dialogPanelIn 0.15s ease-out;
+}
+
+.opengeo-dialog-accent { height: 2px; background: linear-gradient(90deg, #10b981, #059669 55%, transparent); }
+
+.opengeo-dialog-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; }
+
+.opengeo-dialog-symbol {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-default, #10b981);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid var(--accent-default, #10b981);
+  border-radius: 0px;
+}
+
+.opengeo-dialog-symbol svg { width: 14px; height: 14px; }
+
+.opengeo-dialog-heading { min-width: 0; flex: 1; }
+
+.opengeo-dialog-heading strong { display: block; font-size: 12px; font-weight: 600; }
+
+.opengeo-dialog-heading span { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+
+.opengeo-dialog-icon-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 0px;
+  cursor: pointer;
+}
+
+.opengeo-dialog-icon-btn:hover { color: var(--text-primary); background: var(--bg-hover, #252525); }
+
+.opengeo-dialog-icon-btn svg { width: 14px; height: 14px; }
+
+.opengeo-dialog-content { padding: 6px 14px 14px; overflow-y: auto; flex: 1; min-height: 0; }
+
+.opengeo-dialog-content p { margin: 0; color: var(--text-secondary); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+
+.opengeo-dialog-input {
+  width: 100%;
+  height: 30px;
+  margin-top: 10px;
+  padding: 0 8px;
+  color: var(--text-primary);
+  background: var(--bg-input, #121212);
+  border: 1px solid var(--border-color, #333333);
+  border-radius: 0px;
+  outline: none;
+}
+
+.opengeo-dialog-input:focus { border-color: var(--accent-default, #10b981); }
+
+.opengeo-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--bg-toolbar, #1a1a1a);
+  border-top: 1px solid var(--border-color, #333333);
+}
+
+.opengeo-dialog-btn {
+  min-width: 72px;
+  height: 28px;
+  padding: 0 12px;
+  color: var(--text-primary);
+  border: 1px solid transparent;
+  border-radius: 0px;
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.opengeo-dialog-btn.secondary {
+  background: var(--bg-hover, #252525);
+  border-color: var(--border-color, #383838);
+  color: var(--text-primary, #cccccc);
+}
+
+.opengeo-dialog-btn.secondary:hover {
+  background: #303030;
+  color: #ffffff;
+}
+
+.opengeo-dialog-btn.primary {
+  color: #0d1117;
+  font-weight: 600;
+  background: var(--accent-default, #10b981);
+  border-color: var(--accent-hover, #34d399);
+}
+
+.opengeo-dialog-btn.primary:hover { background: var(--accent-hover, #34d399); }
+
+.opengeo-dialog-btn.primary.danger {
+  color: #ffffff;
+  background: #c63f48;
+  border-color: #dc525b;
+}
+
+.opengeo-dialog-btn.primary.danger:hover { background: #dc525b; }
+
+.opengeo-dialog-btn.primary.success {
+  color: #0d1117;
+  font-weight: 600;
+  background: var(--accent-default, #10b981);
+  border-color: var(--accent-hover, #34d399);
+}
+
+.opengeo-dialog-btn.primary.success:hover { background: var(--accent-hover, #34d399); }
+
+.opengeo-dialog-symbol.success {
+  color: var(--accent-default, #10b981);
+  background: rgba(16, 185, 129, 0.12);
+  border-color: var(--accent-default, #10b981);
+  border-radius: 0px;
+}
+
+.opengeo-dialog-overlay.success .opengeo-dialog-accent { background: linear-gradient(90deg, #10b981, #059669 55%, transparent); }
+
+@keyframes dialogFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialogPanelIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }

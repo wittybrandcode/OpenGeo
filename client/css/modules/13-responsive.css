@@ -1,0 +1,158 @@
+/* ==========================================================================
+   Responsive Rules for CEP Docking (280px - 760px)
+   ========================================================================== */
+
+@media (max-width: 760px) {
+  /* Collapse bottom bar button text to icons only so all actions fit cleanly */
+  .bottom-btn:not(.finalize-btn) span {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  .bottom-btn:not(.sovereign-finalize-btn) {
+    padding: 2px 5px;
+    gap: 0;
+  }
+  .bottom-group {
+    gap: 2px;
+  }
+  .bottom-divider {
+    margin: 0 1px;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    height: auto;
+    min-height: var(--toolbar-height);
+    flex-wrap: wrap;
+    padding: 3px var(--spacing-xs);
+    row-gap: 3px;
+  }
+  .toolbar .provider-wrapper {
+    flex: 1 1 80px;
+    min-width: 0;
+    max-width: none;
+  }
+  .toolbar .provider-wrapper .toolbar-select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .toolbar .finalize-group {
+    flex: 1 0 100%;
+    margin-left: 0;
+    padding-top: 3px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .toolbar .finalize-split-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .feature-layers-panel {
+    top: 96px;
+    bottom: 62px;
+  }
+}
+
+@media (max-width: 420px) {
+  .bottom-bar {
+    height: auto;
+    min-height: 32px;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px 4px;
+  }
+  .bottom-group {
+    padding: 1px 1px;
+  }
+  .bottom-btn {
+    padding: 2px 4px;
+  }
+  .bottom-bar #keyframe-easing-preset {
+    max-width: 74px;
+    font-size: 9px;
+  }
+  .finalize-split-group .finalize-btn {
+    padding: 0 6px 0 6px;
+  }
+  .quality-radio-btn {
+    padding: 1px 4px;
+    font-size: 9px;
+  }
+  .coords-display {
+    gap: 6px;
+    font-size: 10px;
+  }
+  .coords-display .lat,
+  .coords-display .lng,
+  .coords-display .coord-sep {
+    display: none;
+  }
+  .map-scale-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  /* Ultra-narrow sidebar docking (280px - 340px) */
+  .header-brand-title {
+    display: none;
+  }
+  .finalize-split-group .finalize-btn span {
+    display: inline;
+  }
+  .finalize-split-group .finalize-btn {
+    padding: 0 6px;
+  }
+  .quality-radio-btn .radio-indicator {
+    display: none; /* Text only on ultra-narrow */
+  }
+  .quality-radio-btn {
+    padding: 1px 3px;
+    font-size: 8.5px;
+  }
+  .map-compass,
+  .center-btn {
+    width: 22px;
+    height: 22px;
+  }
+  .geo-location-hud {
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .geo-location-hud .location-hud-coords,
+  .geo-location-hud .location-hud-sep {
+    display: none;
+  }
+  .geo-location-hud .location-hud-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 130px;
+  }
+  .sub-header-right {
+    gap: 3px;
+  }
+  .map-pitch-control {
+    padding: 1px 4px;
+    gap: 2px;
+  }
+  .hud-reset-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+  }
+  .hud-reset-btn .hud-reset-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@media (max-height: 360px) {
+  .feature-layers-panel {
+    top: 40px;
+    bottom: 36px;
+  }
+}

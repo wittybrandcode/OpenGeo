@@ -1,0 +1,318 @@
+/* Map Canvas */
+.map-container {
+  flex: 1;
+  position: relative;
+  z-index: var(--z-canvas, 1);
+  overflow: hidden;
+  background: var(--bg-canvas);
+  min-height: 100px;
+  perspective: 1000px;
+  perspective-origin: center center;
+}
+
+#map-canvas {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  touch-action: none;
+  transform-origin: center center;
+}
+
+#map-canvas:active { cursor: grabbing; }
+
+.map-horizon-vignette {
+  display: none;
+  pointer-events: none;
+}
+
+.map-attribution {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-size: 9px;
+  color: rgba(255,255,255,0.35);
+  pointer-events: none;
+  user-select: none;
+  line-height: 1;
+  z-index: var(--z-framing, 10);
+}
+
+.map-attribution a {
+  color: rgba(255,255,255,0.45);
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.map-attribution a:hover { color: rgba(255,255,255,0.7); text-decoration: underline; }
+
+/* Framing Box Overlay */
+.framing-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: var(--z-framing, 10);
+  overflow: hidden;
+}
+
+.framing-box-inner {
+  position: relative;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4);
+  /* Dimensions explicitly controlled by MapState via JS for pixel-perfect sync */
+}
+
+.framing-box-inner::before,
+.framing-box-inner::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.framing-box-inner::before {
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 10px; height: 1px;
+}
+.framing-box-inner::after {
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 1px; height: 10px;
+}
+
+/* Framing Box Badge */
+.framing-badge {
+  position: absolute;
+  top: -18px;
+  left: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-hover);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 0px;
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1.2;
+}
+
+/* North Compass Indicator */
+.map-compass {
+  position: relative;
+  width: var(--btn-size);
+  height: var(--btn-size);
+  border-radius: 0px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: var(--z-map-hud, 20);
+  transition: transform 0.15s, background 0.15s;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.map-compass:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent-default);
+}
+
+.compass-needle {
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-bottom: 7px solid #ef4444;
+}
+
+.compass-label {
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  line-height: 1;
+  margin-top: 1px;
+}
+
+/* Dynamic Geodesic Scale Bar */
+.map-scale-bar {
+  position: relative;
+  z-index: var(--z-map-hud, 20);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 0px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 1px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--btn-size);
+  pointer-events: auto;
+  user-select: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.scale-bar-line-container {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1px;
+}
+
+.scale-bar-line {
+  height: 3px;
+  max-width: 100%;
+  border-bottom: 1.5px solid #ffffff;
+  border-left: 1.5px solid #ffffff;
+  border-right: 1.5px solid #ffffff;
+  box-sizing: border-box;
+  transition: width 0.1s ease-out;
+}
+
+.scale-bar-text {
+  font-size: 8px;
+  font-weight: 700;
+  color: #ffffff;
+  font-family: var(--font-family-mono, monospace);
+  line-height: 1;
+  letter-spacing: 0.2px;
+}
+
+/* 3D Pitch / Tilt Controller & Indicator */
+.map-pitch-control {
+  position: relative;
+  z-index: var(--z-map-hud, 20);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 0px;
+  padding: 1px 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--btn-size);
+  cursor: ns-resize;
+  user-select: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  font-family: var(--font-family-mono, monospace);
+  font-size: 10px;
+  color: var(--text-secondary);
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.map-pitch-control:hover {
+  border-color: var(--accent-default);
+  color: var(--text-primary);
+}
+
+.map-pitch-control.active {
+  border-color: var(--accent-default);
+  background: rgba(16, 185, 129, 0.1);
+  color: var(--accent-default);
+}
+
+.pitch-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--accent-default);
+}
+
+.pitch-value-display {
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffffff;
+  min-width: 20px;
+  text-align: right;
+}
+
+/* Paired HUD Control + Single-Icon Reset Buttons (Header Icon Scale) */
+.hud-control-pair {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.hud-reset-btn {
+  width: var(--btn-size);
+  height: var(--btn-size);
+  padding: 0;
+  margin-left: -1px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+}
+
+.hud-reset-btn:disabled {
+  opacity: 0.68;
+  cursor: default;
+  pointer-events: none;
+}
+
+.hud-reset-btn:not(:disabled):hover {
+  color: var(--text-primary);
+  border-color: var(--accent-default);
+  background: var(--bg-hover);
+}
+
+.hud-reset-btn.is-active {
+  opacity: 1;
+  color: #ffffff;
+  border-color: var(--accent-default);
+  background: rgba(16, 185, 129, 0.28);
+  z-index: calc(var(--z-map-hud, 20) + 1);
+}
+
+.hud-reset-btn.is-active:hover {
+  color: #ffffff;
+  background: var(--accent-default);
+  border-color: var(--accent-hover, var(--accent-default));
+}
+
+.hud-reset-btn.is-active:active,
+.hud-reset-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.hud-reset-btn .hud-reset-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  display: block;
+  flex-shrink: 0;
+}
+
+/* 2D/3D Toggle Icon Switching (vector-three in 2D -> vector-two in 3D) */
+.hud-reset-pitch-btn .icon-mode-2d {
+  display: none;
+}
+
+.hud-reset-pitch-btn.is-active .icon-mode-3d {
+  display: none;
+}
+
+.hud-reset-pitch-btn.is-active .icon-mode-2d {
+  display: block;
+}
+

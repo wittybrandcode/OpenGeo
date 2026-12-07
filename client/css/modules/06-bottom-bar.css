@@ -1,0 +1,264 @@
+/* Bottom Bar */
+.bottom-bar {
+  height: 32px;
+  background: var(--bg-toolbar);
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  padding: 0 var(--spacing-sm);
+  gap: 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: var(--z-bottom-bar, 50);
+}
+
+.bottom-bar:hover,
+.bottom-bar:focus-within {
+  z-index: calc(var(--z-search-bar, 500) + 10);
+}
+
+.bottom-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 0px;
+  padding: 1px 2px;
+}
+
+.bottom-btn {
+  height: 22px;
+  border: none;
+  background: transparent;
+  border-radius: 0px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-family: var(--font-family);
+  font-size: var(--font-xs);
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.bottom-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.bottom-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.create-map-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  justify-content: center;
+  color: #121212;
+  background: var(--accent-default);
+  border: 1px solid var(--accent-hover);
+  border-radius: 0px;
+}
+.create-map-btn:hover { color: #121212; background: var(--accent-hover); }
+.create-map-btn svg { width: 14px; height: 14px; }
+
+.keyframe-record-btn.active {
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.14);
+}
+
+.keyframe-record-btn.active svg { fill: currentColor; }
+
+.bottom-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border-color);
+  opacity: 0.6;
+}
+
+.status-text {
+  margin-left: auto;
+  font-size: 9px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+/* ==========================================================================
+   Sovereign Finalize Group & Quality Radio Controls
+   ========================================================================== */
+.finalize-group {
+  margin-left: auto;
+  padding: 0;
+  display: flex;
+  align-items: center;
+}
+
+.finalize-split-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  overflow: visible;
+}
+
+/* Sharp geometric quality radio group */
+.quality-radio-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 0px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.quality-radio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 0px;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all 0.14s ease;
+  user-select: none;
+  position: relative;
+  line-height: 1;
+  height: 18px;
+}
+
+.quality-radio-btn input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  margin: 0;
+}
+
+.quality-radio-btn .radio-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: 0px;
+  border: 1px solid var(--border-focus);
+  background: transparent;
+  transition: all 0.14s ease;
+  flex-shrink: 0;
+}
+
+.quality-radio-btn .radio-label {
+  font-size: 10px;
+  letter-spacing: 0.1px;
+}
+
+.quality-radio-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+/* Separate rule blocks so CEP 11 (Chromium 88 < 105) drops only :has() and keeps .active */
+.quality-radio-btn.active {
+  color: #ffffff;
+  font-weight: 600;
+  background: var(--accent-subtle);
+}
+
+.quality-radio-btn:has(input:checked) {
+  color: #ffffff;
+  font-weight: 600;
+  background: var(--accent-subtle);
+}
+
+.quality-radio-btn input:checked + .radio-indicator {
+  border-color: var(--accent-hover);
+  background: var(--accent-default);
+}
+
+/* Sovereign primary Finalize button */
+.sovereign-finalize-btn {
+  height: 24px;
+  background: var(--accent-default) !important;
+  color: #121212 !important;
+  border: 1px solid var(--accent-hover) !important;
+  border-radius: 0px !important;
+  padding: 0 10px 0 8px;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  letter-spacing: 0.3px;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease !important;
+}
+
+.sovereign-finalize-btn:hover {
+  background: var(--accent-hover) !important;
+}
+
+.sovereign-finalize-btn:active {
+  background: var(--accent-active) !important;
+}
+
+.sovereign-finalize-btn .finalize-icon {
+  width: 14px;
+  height: 14px;
+  color: #121212;
+}
+
+.sovereign-finalize-btn span {
+  font-weight: 700;
+}
+
+/* Preflight tile estimate badge for Finalize */
+.finalize-estimate-badge {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  right: 0;
+  left: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-border);
+  border-radius: 0px;
+  padding: 4px 8px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 1000;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.finalize-estimate-badge::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 28px;
+  border: 4px solid transparent;
+  border-top-color: var(--bg-panel);
+}
+
+.finalize-split-group:hover .finalize-estimate-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.finalize-estimate-badge .est-action { color: var(--accent-hover); font-weight: 600; margin-right: 2px; }
+.finalize-estimate-badge .est-tiles { color: var(--text-primary); font-weight: 600; }
+.finalize-estimate-badge .est-quality { color: var(--text-dim); font-size: 9px; }
