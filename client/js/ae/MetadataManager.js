@@ -22,6 +22,103 @@ class MetadataManager {
     };
   }
 
+  _getNodeFs() {
+    try {
+      if (typeof require === 'function') {
+        const fs = require('fs');
+        const path = require('path');
+        if (fs && fs.promises && path) return { fs, path };
+      }
+    } catch (_e) {}
+    return null;
+  }
+
+  _safeDocId(documentId) {
+    return String(documentId || '').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
+  }
+
+  async _resolveMetadataDir() {
+    if (typeof StoragePathService === 'undefined' || typeof StoragePathService.getMetadataDir !== 'function') {
+      return null;
+    }
+    let dir = StoragePathService.getMetadataDir();
+    if (!dir && this.aeBridge && typeof this.aeBridge.invoke === 'function') {
+      try {
+        const proj = await this.aeBridge.invoke('project.getState', {}, { timeoutMs: 3000 });
+        if (proj && proj.isSaved && proj.path && typeof StoragePathService.setActiveProjectPath === 'function') {
+          StoragePathService.setActiveProjectPath(proj.path);
+          dir = StoragePathService.getMetadataDir(proj.path);
+        }
+      } catch (_projErr) {}
+    }
+    return dir || null;
+  }
+
+  async _prepareCommentStateWithSidecar(state) {
+    if (!state || !state.opengeo || !state.opengeo.documentId) return state;
+    const node = this._getNodeFs();
+    if (!node) return state;
+    const metaDir = await this._resolveMetadataDir();
+    if (!metaDir) return state;
+    const safeDoc = this._safeDocId(state.opengeo.documentId);
+    if (!safeDoc) return state;
+    const fileName = `${safeDoc}.opengeo.json`;
+    const targetPath = node.path.resolve(metaDir, fileName);
+    const rootPrefix = node.path.resolve(metaDir).toLowerCase() + node.path.sep;
+    if (targetPath.toLowerCase().indexOf(rootPrefix) !== 0) return state;
+    const tmpPath = `${targetPath}.tmp.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
+    try {
+      await node.fs.promises.mkdir(metaDir, { recursive: true });
+      await node.fs.promises.writeFile(tmpPath, JSON.stringify(state), 'utf8');
+      try {
+        await node.fs.promises.rename(tmpPath, targetPath);
+      } catch (_renErr) {
+        await node.fs.promises.writeFile(targetPath, JSON.stringify(state), 'utf8');
+        await node.fs.promises.unlink(tmpPath).catch(() => {});
+      }
+      // Return a compact comp.comment payload pointing to the portable sidecar file
+      const thinOpengeo = Object.assign({}, state.opengeo, { metadataSidecar: fileName });
+      delete thinOpengeo.features;
+      return { opengeo: thinOpengeo };
+    } catch (_sidecarWriteErr) {
+      node.fs.promises.unlink(tmpPath).catch(() => {});
+      return state;
+    }
+  }
+
+  async _hydrateFromSidecar(data) {
+    if (!data || !data.opengeo || typeof data.opengeo.metadataSidecar !== 'string') return data;
+    const sidecarName = String(data.opengeo.metadataSidecar).trim();
+    if (!/^[A-Za-z0-9._-]+\.opengeo\.json$/.test(sidecarName)) return data;
+    const node = this._getNodeFs();
+    if (!node) return data;
+    const metaDir = await this._resolveMetadataDir();
+    if (!metaDir) return data;
+    const targetPath = node.path.resolve(metaDir, sidecarName);
+    const rootPrefix = node.path.resolve(metaDir).toLowerCase() + node.path.sep;
+    if (targetPath.toLowerCase().indexOf(rootPrefix) !== 0) return data;
+    try {
+      const stat = await node.fs.promises.stat(targetPath);
+      if (!stat.isFile() || stat.size > 10 * 1024 * 1024) return data;
+      const realRoot = (await node.fs.promises.realpath(metaDir)).toLowerCase() + node.path.sep;
+      const realFile = (await node.fs.promises.realpath(targetPath)).toLowerCase();
+      if (realFile.indexOf(realRoot) !== 0) return data;
+      const parsed = JSON.parse(await node.fs.promises.readFile(targetPath, 'utf8'));
+      if (parsed && parsed.opengeo && typeof parsed.opengeo === 'object') {
+        return {
+          opengeo: Object.assign({}, parsed.opengeo, data.opengeo, {
+            features: Array.isArray(data.opengeo.features) && data.opengeo.features.length
+              ? data.opengeo.features
+              : (Array.isArray(parsed.opengeo.features) ? parsed.opengeo.features : [])
+          })
+        };
+      }
+    } catch (_sidecarReadErr) {
+      /* missing sidecar degrades safely to inline comp.comment fields */
+    }
+    return data;
+  }
+
   /**
    * Serialize current map state and save to active AE Composition.
    */
@@ -49,7 +146,8 @@ class MetadataManager {
     };
 
     try {
-      await this.aeBridge.invoke('metadata.set', { compId, data: this.serializeState(state) });
+      const commentState = await this._prepareCommentStateWithSidecar(state);
+      await this.aeBridge.invoke('metadata.set', { compId, data: this.serializeState(commentState) });
       return true;
     } catch (e) {
       console.warn('MetadataManager: Failed to save comp metadata', e);
@@ -61,7 +159,8 @@ class MetadataManager {
     if (!compId || !snapshot) return false;
     const state = this.createSnapshotState(snapshot, isFinalized, activeRevision);
     try {
-      await this.aeBridge.invoke('metadata.set', { compId, data: this.serializeState(state) });
+      const commentState = await this._prepareCommentStateWithSidecar(state);
+      await this.aeBridge.invoke('metadata.set', { compId, data: this.serializeState(commentState) });
       return true;
     } catch (error) {
       console.warn('MetadataManager: Failed to save immutable comp metadata', error);
@@ -109,8 +208,9 @@ class MetadataManager {
     if (!compId) return null;
     
     try {
-      const data = await this.aeBridge.invoke('metadata.get', { compId });
-      if (!data) return null;
+      const raw = await this.aeBridge.invoke('metadata.get', { compId });
+      if (!raw) return null;
+      const data = await this._hydrateFromSidecar(raw);
       if (typeof OpenGeoVersionMigrations !== 'undefined') {
         const migration = OpenGeoVersionMigrations.migrateMetadata(data);
         if (!migration.ok) return null;

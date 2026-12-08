@@ -36,15 +36,59 @@ class AESyncEngine {
     this._detachedAeCamera = null;
 
     this._pollBaseIntervalMs = 500;
+    this._pollCalmIntervalMs = 800;
+    this._pollHiddenIntervalMs = 1500;
     this._pollMaxIntervalMs = 5000;
     this._pollFailureCount = 0;
     this._pollHealth = 'healthy';
     this._lastPollDurationMs = 0;
+    this._isPanelHidden = typeof document !== 'undefined' && document && document.hidden === true;
+    this._isPanelBlurred = false;
+    this._lastActivityAt = Date.now();
+    this._visibilityCleanups = [];
 
     if (typeof globalEventBus !== 'undefined') {
       const events = typeof OpenGeoEvents !== 'undefined' ? OpenGeoEvents : { VIEWPORT_CHANGED: 'viewport:changed' };
       this._unsubscribeViewport = globalEventBus.on(events.VIEWPORT_CHANGED, () => this._onPanelViewportChanged());
     }
+    this._bindVisibilityAdapters();
+  }
+
+  _bindVisibilityAdapters() {
+    if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+      const onVis = () => {
+        this._isPanelHidden = document.hidden === true;
+        if (!this._isPanelHidden) {
+          this._lastActivityAt = Date.now();
+          this._wakePoll();
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+      this._visibilityCleanups.push(() => document.removeEventListener('visibilitychange', onVis));
+    }
+    if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
+      const onFocus = () => {
+        this._isPanelBlurred = false;
+        this._lastActivityAt = Date.now();
+        this._wakePoll();
+      };
+      const onBlur = () => {
+        this._isPanelBlurred = true;
+      };
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('blur', onBlur);
+      this._visibilityCleanups.push(() => window.removeEventListener('focus', onFocus));
+      this._visibilityCleanups.push(() => window.removeEventListener('blur', onBlur));
+    }
+  }
+
+  _wakePoll() {
+    if (!this.isRunning || this._pollInFlight) return;
+    if (this._syncTimer) {
+      clearTimeout(this._syncTimer);
+      this._syncTimer = null;
+    }
+    this._schedulePoll(0);
   }
 
   setActiveComp(compId) {
@@ -166,6 +210,7 @@ class AESyncEngine {
   }
 
   async _onPanelViewportChanged() {
+    this._lastActivityAt = Date.now();
     const compId = this.getActiveCompId();
     if (!this.isRunning || !compId || this.isApplyingAeState) return;
 
@@ -447,8 +492,17 @@ class AESyncEngine {
   }
 
   _getNextPollDelay() {
-    if (this._pollFailureCount === 0) return this._pollBaseIntervalMs;
-    return Math.min(this._pollMaxIntervalMs, this._pollBaseIntervalMs * Math.pow(2, this._pollFailureCount - 1));
+    if (this._pollFailureCount > 0) {
+      return Math.min(this._pollMaxIntervalMs, this._pollBaseIntervalMs * Math.pow(2, this._pollFailureCount - 1));
+    }
+    if (this._isPanelHidden || this._isPanelBlurred) {
+      return this._pollHiddenIntervalMs;
+    }
+    const idleMs = Date.now() - (this._lastActivityAt || 0);
+    if (idleMs > 8000 && !this.isKeyframeRecording) {
+      return this._pollCalmIntervalMs;
+    }
+    return this._pollBaseIntervalMs;
   }
 
   _emitHealth(message, isError, error) {
@@ -496,5 +550,10 @@ class AESyncEngine {
     this.isKeyframeRecording = false;
     if (this._unsubscribeViewport) this._unsubscribeViewport();
     this._unsubscribeViewport = null;
+    if (Array.isArray(this._visibilityCleanups)) {
+      while (this._visibilityCleanups.length) {
+        try { this._visibilityCleanups.pop()(); } catch (_e) {}
+      }
+    }
   }
 }

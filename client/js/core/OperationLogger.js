@@ -34,6 +34,12 @@ class OperationLogger {
 
   _resolveLogDirectory() {
     try {
+      if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getLogsDir === 'function') {
+        const managedLogs = StoragePathService.getLogsDir();
+        if (managedLogs) return managedLogs;
+      }
+    } catch (_spsErr) {}
+    try {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : null;
       if (cs && typeof SystemPath !== 'undefined') {
         const userData = cs.getSystemPath(SystemPath.USER_DATA);

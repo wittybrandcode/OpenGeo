@@ -10,7 +10,12 @@ class FeatureManager {
     this.fs = require('fs');
     this.path = require('path');
     const tempRoot = this.jobManager && this.jobManager.tempDir ? this.path.dirname(this.jobManager.tempDir) : null;
-    this.storageDir = tempRoot ? this.path.join(tempRoot, 'features') : null;
+    this._fallbackStorageDir = tempRoot
+      ? this.path.join(tempRoot, 'features')
+      : (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getFallbackFeaturesDir === 'function'
+          ? StoragePathService.getFallbackFeaturesDir()
+          : null);
+    this.storageDir = this._fallbackStorageDir;
     try {
       if (this.storageDir && !this.fs.existsSync(this.storageDir)) this.fs.mkdirSync(this.storageDir, { recursive: true });
     } catch (error) {
@@ -705,12 +710,42 @@ class FeatureManager {
     return out;
   }
 
-  _getGeoJSONSourcePath(id) {
-    if (!this.storageDir) return null;
+  _getActiveStorageDir() {
+    if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getActiveProjectPath === 'function') {
+      const activeProj = StoragePathService.getActiveProjectPath();
+      if (activeProj && typeof StoragePathService.getFeaturesDir === 'function') {
+        return StoragePathService.getFeaturesDir(activeProj);
+      }
+    }
+    return this.storageDir;
+  }
+
+  _getManagedStorageRoots() {
+    const roots = [];
+    const seen = new Set();
+    const pushRoot = (dir) => {
+      if (!dir || typeof dir !== 'string') return;
+      const resolved = this.path.resolve(dir);
+      const key = resolved.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      roots.push(resolved);
+    };
+    pushRoot(this._getActiveStorageDir());
+    pushRoot(this.storageDir);
+    if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getAllFeatureStorageReadDirs === 'function') {
+      for (const d of StoragePathService.getAllFeatureStorageReadDirs()) pushRoot(d);
+    }
+    return roots;
+  }
+
+  _getGeoJSONSourcePath(id, rootDir = null) {
+    const baseDir = rootDir || this._getActiveStorageDir();
+    if (!baseDir) return null;
     const safeId = String(id).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
     const docId = (this.app && this.app.session && this.app.session.documentId) || 'document';
     const safeDocumentId = String(docId).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
-    return this.path.join(this.storageDir, `${safeDocumentId}--${safeId}.geojson-source.json`);
+    return this.path.join(baseDir, `${safeDocumentId}--${safeId}.geojson-source.json`);
   }
 
   _getGeoJSONSourceCacheKey(id, docIdOverride = null) {
@@ -744,6 +779,7 @@ class FeatureManager {
     const target = this._getGeoJSONSourcePath(cleanId);
     if (!target || !this.fs || !this.fs.promises) return true;
     try {
+      await this.fs.promises.mkdir(this.path.dirname(target), { recursive: true });
       await this.fs.promises.writeFile(target, JSON.stringify(record), 'utf8');
     } catch (err) {
       console.warn('[FeatureManager] Could not persist GeoJSON Studio source:', err.message);
@@ -757,27 +793,29 @@ class FeatureManager {
     const cacheKey = this._getGeoJSONSourceCacheKey(cleanId);
     let cached = this._geoJsonSourceCache ? this._geoJsonSourceCache.get(cacheKey) : null;
 
-    if (!cached && this.storageDir && this.fs && this.fs.promises) {
-      const candidate = this._getGeoJSONSourcePath(cleanId);
-      if (candidate) {
+    if (!cached && this.fs && this.fs.promises) {
+      const roots = this._getManagedStorageRoots();
+      for (let r = 0; r < roots.length && !cached; r++) {
+        const rootDir = roots[r];
+        const candidate = this._getGeoJSONSourcePath(cleanId, rootDir);
+        if (!candidate) continue;
         try {
-          const root = this.path.resolve(this.storageDir).toLowerCase() + this.path.sep;
+          const root = this.path.resolve(rootDir).toLowerCase() + this.path.sep;
           const resolved = this.path.resolve(candidate);
-          if (resolved.toLowerCase().indexOf(root) === 0) {
-            const stats = await this.fs.promises.stat(resolved);
-            if (stats.isFile() && stats.size <= 25 * 1024 * 1024) {
-              const realRootPath = await this.fs.promises.realpath(this.storageDir);
-              const realFilePath = await this.fs.promises.realpath(resolved);
-              if (realFilePath.toLowerCase().indexOf(realRootPath.toLowerCase() + this.path.sep) === 0) {
-                const parsed = JSON.parse(await this.fs.promises.readFile(realFilePath, 'utf8'));
-                if (parsed && parsed.validation && Array.isArray(parsed.validation.features)) {
-                  cached = parsed;
-                  this._setGeoJSONSourceCache(cacheKey, cached);
-                }
+          if (resolved.toLowerCase().indexOf(root) !== 0) continue;
+          const stats = await this.fs.promises.stat(resolved);
+          if (stats.isFile() && stats.size <= 25 * 1024 * 1024) {
+            const realRootPath = await this.fs.promises.realpath(rootDir);
+            const realFilePath = await this.fs.promises.realpath(resolved);
+            if (realFilePath.toLowerCase().indexOf(realRootPath.toLowerCase() + this.path.sep) === 0) {
+              const parsed = JSON.parse(await this.fs.promises.readFile(realFilePath, 'utf8'));
+              if (parsed && parsed.validation && Array.isArray(parsed.validation.features)) {
+                cached = parsed;
+                this._setGeoJSONSourceCache(cacheKey, cached);
               }
             }
           }
-        } catch (_readErr) { /* missing or unreadable legacy source falls back cleanly */ }
+        } catch (_readErr) { /* missing or unreadable source tries next root cleanly */ }
       }
     }
 
@@ -819,21 +857,31 @@ class FeatureManager {
   }
 
   async _persistPayload(id, payload) {
-    if (!this.storageDir) return null;
+    const activeDir = this._getActiveStorageDir();
+    if (!activeDir) return null;
     this._validatePreviewPayload(payload);
-    const target = this._getPayloadPath(id);
+    const target = this._getPayloadPath(id, activeDir);
+    await this.fs.promises.mkdir(this.path.dirname(target), { recursive: true });
     await this.fs.promises.writeFile(target, JSON.stringify(payload), 'utf8');
     return target;
   }
 
   async _readManagedPayload(filePath, expectedId) {
-    if (!this.storageDir || !filePath) throw new Error('Managed preview storage is unavailable.');
-    const root = this.path.resolve(this.storageDir).toLowerCase() + this.path.sep;
+    const roots = this._getManagedStorageRoots();
+    if (!roots.length || !filePath) throw new Error('Managed preview storage is unavailable.');
     const resolved = this.path.resolve(String(filePath));
-    if (resolved.toLowerCase().indexOf(root) !== 0) throw new Error('Preview source path is outside OpenGeo managed storage.');
+    let matchedRoot = null;
+    for (let i = 0; i < roots.length; i++) {
+      const rootPrefix = roots[i].toLowerCase() + this.path.sep;
+      if (resolved.toLowerCase().indexOf(rootPrefix) === 0) {
+        matchedRoot = roots[i];
+        break;
+      }
+    }
+    if (!matchedRoot) throw new Error('Preview source path is outside OpenGeo managed storage.');
     const stats = await this.fs.promises.stat(resolved);
     if (!stats.isFile() || stats.size > 25 * 1024 * 1024) throw new Error('Preview source is invalid or exceeds 25 MB.');
-    const realRootPath = await this.fs.promises.realpath(this.storageDir);
+    const realRootPath = await this.fs.promises.realpath(matchedRoot);
     const realFilePath = await this.fs.promises.realpath(resolved);
     const realRoot = realRootPath.toLowerCase() + this.path.sep;
     if (realFilePath.toLowerCase().indexOf(realRoot) !== 0) throw new Error('Preview source resolves outside OpenGeo managed storage.');
@@ -844,12 +892,62 @@ class FeatureManager {
     return payload;
   }
 
-  _getPayloadPath(id) {
-    if (!this.storageDir) return null;
+  _getPayloadPath(id, rootDir = null) {
+    const baseDir = rootDir || this._getActiveStorageDir();
+    if (!baseDir) return null;
     const safeId = String(id).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
     const docId = (this.app && this.app.session && this.app.session.documentId) || 'document';
     const safeDocumentId = String(docId).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
-    return this.path.join(this.storageDir, `${safeDocumentId}--${safeId}.json`);
+    return this.path.join(baseDir, `${safeDocumentId}--${safeId}.json`);
+  }
+
+  async pruneStorage(options = {}) {
+    const targetDir = options.dir || this._fallbackStorageDir || this.storageDir;
+    if (!targetDir || !this.fs || !this.fs.promises) return { removed: 0, freedBytes: 0 };
+    const maxBytes = Number(options.maxBytes) > 0 ? Number(options.maxBytes) : 250 * 1024 * 1024;
+    const maxAgeMs = (Number(options.maxAgeDays) > 0 ? Number(options.maxAgeDays) : 30) * 24 * 60 * 60 * 1000;
+    const cutoff = Date.now() - maxAgeMs;
+    const activeIds = new Set(
+      (this.registry && typeof this.registry.list === 'function' ? this.registry.list() : [])
+        .map(it => String((it && it.id) || '').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160))
+        .filter(Boolean)
+    );
+    let names;
+    try {
+      names = await this.fs.promises.readdir(targetDir);
+    } catch (_err) {
+      return { removed: 0, freedBytes: 0 };
+    }
+    const entries = [];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i];
+      if (!/\.json$/i.test(name)) continue;
+      let isActive = false;
+      for (const activeId of activeIds) {
+        if (name.indexOf(`--${activeId}.`) !== -1) { isActive = true; break; }
+      }
+      if (isActive) continue;
+      const fullPath = this.path.join(targetDir, name);
+      try {
+        const st = await this.fs.promises.stat(fullPath);
+        if (st.isFile()) entries.push({ fullPath, size: st.size || 0, mtimeMs: st.mtimeMs || 0 });
+      } catch (_stErr) {}
+    }
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    let totalBytes = entries.reduce((sum, e) => sum + e.size, 0);
+    let removed = 0;
+    let freedBytes = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.mtimeMs >= cutoff && totalBytes <= maxBytes) break;
+      try {
+        await this.fs.promises.unlink(entry.fullPath);
+        removed++;
+        freedBytes += entry.size;
+        totalBytes -= entry.size;
+      } catch (_unlinkErr) {}
+    }
+    return { removed, freedBytes };
   }
 
   _buildCountryPayload(item, resolved) {

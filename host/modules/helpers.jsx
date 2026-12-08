@@ -38,15 +38,53 @@ function withUndoGroup(name, operation) {
   }
 }
 
-// Payload files crossing CEP -> ExtendScript must originate from the one
-// OpenGeo job directory. This prevents a forged bridge request from turning
-// the host into an arbitrary local-file JSON reader.
+function opengeoCollectCacheRootCandidates() {
+  var candidates = [];
+  var envLocal = '';
+  var envHome = '';
+  var envXdg = '';
+  try {
+    if (typeof $ !== 'undefined' && typeof $.getenv === 'function') {
+      envLocal = String($.getenv('LOCALAPPDATA') || '');
+      envHome = String($.getenv('HOME') || '');
+      envXdg = String($.getenv('XDG_CACHE_HOME') || '');
+    }
+  } catch (_envErr) {}
+  if (envLocal) {
+    candidates.push(new Folder(envLocal + '/OpenGeo/Cache'));
+  }
+  if (envHome) {
+    candidates.push(new Folder(envHome + '/Library/Caches/OpenGeo'));
+    candidates.push(new Folder(envHome + '/.cache/OpenGeo'));
+  }
+  if (envXdg) {
+    candidates.push(new Folder(envXdg + '/OpenGeo'));
+  }
+  if (typeof Folder !== 'undefined' && Folder.userData) {
+    var ud = String(Folder.userData.fsName || '').replace(/\\/g, '/');
+    if (/\/appdata\/roaming$/i.test(ud)) {
+      candidates.push(new Folder(ud.replace(/\/roaming$/i, '/Local') + '/OpenGeo/Cache'));
+    }
+  }
+  if (typeof Folder !== 'undefined' && Folder.temp) {
+    candidates.push(new Folder(Folder.temp.fsName + '/OpenGeo/Cache'));
+  }
+  return candidates;
+}
+
+// Payload files crossing CEP -> ExtendScript must originate from an OpenGeo
+// managed temporary directory. This prevents a forged bridge request from
+// turning the host into an arbitrary local-file JSON reader.
 function opengeoIsManagedPayloadFile(file) {
   try {
     if (!file || file.alias === true) return false;
     var filePath = String(file.fsName || '').replace(/\\/g, '/').toLowerCase();
     if (!filePath || filePath.indexOf('/../') !== -1 || filePath.indexOf('../') === 0 || /\/\.\.$/.test(filePath)) return false;
     var candidates = [];
+    var cacheRoots = opengeoCollectCacheRootCandidates();
+    for (var c = 0; c < cacheRoots.length; c++) {
+      candidates.push(new Folder(cacheRoots[c].fsName + '/temp'));
+    }
     if (typeof Folder !== 'undefined' && Folder.userData) {
       candidates.push(new Folder(Folder.userData.fsName + '/OpenGeo/temp'));
     }
@@ -72,7 +110,7 @@ function opengeoIsAllowedTileFile(file) {
     if (!filePath || filePath.indexOf('/../') !== -1 || filePath.indexOf('../') === 0 || /\/\.\.$/.test(filePath)) return false;
     if (!/\.(png|jpe?g|webp|tiff?)$/i.test(filePath)) return false;
     if (opengeoIsManagedPayloadFile(file)) return true;
-    var candidates = [];
+    var candidates = opengeoCollectCacheRootCandidates();
     if (typeof Folder !== 'undefined' && Folder.userData) {
       candidates.push(new Folder(Folder.userData.fsName + '/OpenGeo_TileCache'));
       candidates.push(new Folder(Folder.userData.fsName + '/OpenGeo'));
@@ -87,6 +125,8 @@ function opengeoIsAllowedTileFile(file) {
     }
     candidates.push({ fsName: '/tmp/OpenGeo_TileCache' });
     candidates.push({ fsName: '/private/tmp/OpenGeo_TileCache' });
+    candidates.push({ fsName: '/tmp/OpenGeo/Cache' });
+    candidates.push({ fsName: '/private/tmp/OpenGeo/Cache' });
     for (var i = 0; i < candidates.length; i++) {
       var rootPath = String(candidates[i].fsName || '').replace(/\\/g, '/').toLowerCase();
       if (!rootPath) continue;

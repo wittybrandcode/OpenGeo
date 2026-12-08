@@ -111,7 +111,12 @@ class TileManager {
         entry.loading = true;
         const normDist = t.distance / Math.max(1, t.drawSize || 256);
         const priority = normDist < 1.5 ? 0 : (normDist < 3 ? 1 : 2);
-        this.downloader.addTile(cacheKey, urls, priority);
+        this.downloader.addTile(cacheKey, urls, priority, {
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          sourceSignature: this.sourceSignature
+        });
       } else {
         entry.loading = false;
         entry.error = new Error('Tile provider URL unavailable');

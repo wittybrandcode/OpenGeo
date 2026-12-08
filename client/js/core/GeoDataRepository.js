@@ -33,8 +33,11 @@ class GeoDataRepository {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : (typeof window !== 'undefined' && window.CSInterface ? new window.CSInterface() : null);
       if (cs && typeof window !== 'undefined' && window.SystemPath) {
         const extUri = cs.getSystemPath(window.SystemPath.EXTENSION);
-        let extPath = extUri.replace(/^file:\/{2,3}/, '');
+        let extPath = String(extUri || '').replace(/^file:\/\//i, '');
         extPath = decodeURIComponent(extPath);
+        if (/^\/[A-Za-z]:/.test(extPath)) {
+          extPath = extPath.slice(1);
+        }
         return this.path.join(extPath, 'client', 'assets', 'data').replace(/\\/g, '/');
       }
     } catch(e) {

@@ -301,23 +301,32 @@ function opengeoVectorBuildReadCameraBearingBlock(resolveMapPreamble) {
   return (
     '  var b = 0;\n' +
     '  var hasBearing = false;\n' +
-    '  try {\n' +
-    '    var camB = thisComp.activeCamera;\n' +
-    '    if (camB) {\n' +
-    '      var cr = camB.toWorldVec([1, 0, 0]);\n' +
-    '      b = Math.atan2(cr[1], cr[0]) * 57.29577951308232;\n' +
-    '      hasBearing = true;\n' +
-    '    }\n' +
-    '  } catch(eCamB) {}\n' +
+    resolveMapPreamble +
+    '  if (map) {\n' +
+    '    try {\n' +
+    '      var rb = map.effect("Resolved Bearing")(1);\n' +
+    '      var rbVal = (rb && rb.value !== undefined) ? rb.value : rb;\n' +
+    '      if (typeof rbVal === "number" && isFinite(rbVal)) { b = rbVal; hasBearing = true; }\n' +
+    '    } catch(eRb) {}\n' +
+    '  }\n' +
+    '  if (!hasBearing) {\n' +
+    '    try {\n' +
+    '      var camB = thisComp.activeCamera;\n' +
+    '      if (camB) {\n' +
+    '        var cr = camB.toWorldVec([1, 0, 0]);\n' +
+    '        b = Math.atan2(cr[1], cr[0]) * 57.29577951308232;\n' +
+    '        hasBearing = true;\n' +
+    '      }\n' +
+    '    } catch(eCamB) {}\n' +
+    '  }\n' +
     '  if (!hasBearing) {\n' +
     '    try {\n' +
     '      var orb = thisComp.layer("OpenGeo Camera Orbit");\n' +
-    '      if (orb) { b = orb.transform.zRotation.value; hasBearing = true; }\n' +
+    '      if (orb) { var oz = orb.transform.zRotation; b = (oz && oz.value !== undefined) ? oz.value : oz; hasBearing = true; }\n' +
     '    } catch(eOrb) {}\n' +
     '  }\n' +
     '  if (!hasBearing) {\n' +
-    resolveMapPreamble +
-    '    if (map) { try { b = map.effect("Bearing")(1).value; } catch(eB) {} }\n' +
+    '    if (map) { try { var bEff = map.effect("Bearing")(1); b = (bEff && bEff.value !== undefined) ? bEff.value : bEff; } catch(eB) {} }\n' +
     '  }\n'
   );
 }
@@ -326,20 +335,29 @@ function opengeoVectorBuildReadCameraPitchBlock(resolveMapPreamble) {
   return (
     '  var p = 0;\n' +
     '  var hasPitch = false;\n' +
-    '  try {\n' +
-    '    var camP = thisComp.activeCamera;\n' +
-    '    if (camP) {\n' +
-    '      var cf = camP.toWorldVec([0, 0, 1]);\n' +
-    '      var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
-    '      if (cf[2] > 0.0001 || ch > 0.0001) {\n' +
-    '        p = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232;\n' +
-    '        hasPitch = true;\n' +
-    '      }\n' +
-    '    }\n' +
-    '  } catch(eCamP) {}\n' +
-    '  if (!hasPitch) {\n' +
     resolveMapPreamble +
-    '    if (map) { try { p = map.effect("Pitch")(1).value; } catch(eP) {} }\n' +
+    '  if (map) {\n' +
+    '    try {\n' +
+    '      var rp = map.effect("Resolved Pitch")(1);\n' +
+    '      var rpVal = (rp && rp.value !== undefined) ? rp.value : rp;\n' +
+    '      if (typeof rpVal === "number" && isFinite(rpVal)) { p = rpVal; hasPitch = true; }\n' +
+    '    } catch(eRp) {}\n' +
+    '  }\n' +
+    '  if (!hasPitch) {\n' +
+    '    try {\n' +
+    '      var camP = thisComp.activeCamera;\n' +
+    '      if (camP) {\n' +
+    '        var cf = camP.toWorldVec([0, 0, 1]);\n' +
+    '        var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
+    '        if (cf[2] > 0.0001 || ch > 0.0001) {\n' +
+    '          p = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232;\n' +
+    '          hasPitch = true;\n' +
+    '        }\n' +
+    '      }\n' +
+    '    } catch(eCamP) {}\n' +
+    '  }\n' +
+    '  if (!hasPitch) {\n' +
+    '    if (map) { try { var pEff = map.effect("Pitch")(1); p = (pEff && pEff.value !== undefined) ? pEff.value : pEff; } catch(eP) {} }\n' +
     '  }\n'
   );
 }
@@ -347,14 +365,14 @@ function opengeoVectorBuildReadCameraPitchBlock(resolveMapPreamble) {
 function opengeoVectorBuildLabelAnchorExpr(safeShapeName, resolveMapPreamble) {
   return (
     'try {\n' +
-    '  var r = sourceRectAtTime(time, false);\n' +
+    '  var r = sourceRectAtTime(0, false);\n' +
     '  var standUp = 0, autoOrient = 1;\n' +
     (safeShapeName
       ? '  var shp = null;\n' +
         '  try { shp = thisComp.layer("' + safeShapeName + '"); } catch(eShp) {}\n' +
         '  if (shp) {\n' +
-        '    try { standUp = shp.effect("Stand Upright 90")(1) == 1 ? 1 : 0; } catch(eSU) {}\n' +
-        '    try { autoOrient = shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0; } catch(eAO) {}\n' +
+        '    try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSU) {}\n' +
+        '    try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAO) {}\n' +
         '  }\n'
       : '') +
     '  var yFrac = 0.5;\n' +
@@ -379,7 +397,7 @@ function opengeoVectorBuildAntiSinkPositionSuffix(resolveMapPreamble) {
     '  var yFrac = 0.5 + 0.5 * Math.min(1, Math.max(0, p) / 10);\n' +
     '  var remFrac = Math.max(0, 1 - yFrac);\n' +
     '  var rH = 28;\n' +
-    '  try { var sr = sourceRectAtTime(time, false); if (sr && sr.height > 0) rH = sr.height; } catch(eSr) {}\n' +
+    '  try { var sr = sourceRectAtTime(0, false); if (sr && sr.height > 0) rH = sr.height; } catch(eSr) {}\n' +
     '  var scY = 1;\n' +
     '  try { scY = Math.abs(transform.scale[1]) / 100; } catch(eSc) {}\n' +
     '  var radP = Math.max(0, Math.min(89, p)) * 0.017453292519943295;\n' +
@@ -395,8 +413,8 @@ function opengeoVectorBuildLabelOrientationExpr(safeShapeName, resolveMapPreambl
     'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
     'var autoOrient = 1, standUp = 0;\n' +
     'if (shp) {\n' +
-    '  try { autoOrient = shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0; } catch(eAo) {}\n' +
-    '  try { standUp = shp.effect("Stand Upright 90")(1) == 1 ? 1 : 0; } catch(eSu) {}\n' +
+    '  try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAo) {}\n' +
+    '  try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSu) {}\n' +
     '}\n' +
     'if (standUp == 1 || autoOrient == 1) {\n' +
     opengeoVectorBuildReadCameraBearingBlock(resolveMapPreamble) +
@@ -411,8 +429,8 @@ function opengeoVectorBuildLabelRotXExpr(safeShapeName, resolveMapPreamble) {
     'try { shp = thisComp.layer("' + safeShapeName + '"); } catch(e) {}\n' +
     'var autoOrient = 1, standUp = 0;\n' +
     'if (shp) {\n' +
-    '  try { autoOrient = shp.effect("Auto-Orient Label to Camera")(1) == 1 ? 1 : 0; } catch(eAo) {}\n' +
-    '  try { standUp = shp.effect("Stand Upright 90")(1) == 1 ? 1 : 0; } catch(eSu) {}\n' +
+    '  try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAo) {}\n' +
+    '  try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSu) {}\n' +
     '}\n' +
     'if (standUp == 1) {\n' +
     '  90;\n' +
@@ -510,10 +528,18 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       resolveCtrlShapeBlock +
       'var s = 0;\n' +
       'if (map) {\n' +
+      '  var hasScale = false;\n' +
       '  try {\n' +
-      '    var zVal = Math.max(0, Math.min(' + maxZConst + ', map.effect("Zoom")(1).valueAtTime(time)));\n' +
-      '    s = (Math.pow(2, zVal) * 256) / 262144;\n' +
-      '  } catch(zErr) {}\n' +
+      '    var rSc = map.effect("Resolved World Scale")(1);\n' +
+      '    var rScVal = (rSc && rSc.value !== undefined) ? rSc.value : rSc;\n' +
+      '    if (typeof rScVal === "number" && isFinite(rScVal) && rScVal > 0) { s = rScVal; hasScale = true; }\n' +
+      '  } catch(rScErr) {}\n' +
+      '  if (!hasScale) {\n' +
+      '    try {\n' +
+      '      var zVal = Math.max(0, Math.min(' + maxZConst + ', map.effect("Zoom")(1).valueAtTime(time)));\n' +
+      '      s = (Math.pow(2, zVal) * 256) / 262144;\n' +
+      '    } catch(zErr) {}\n' +
+      '  }\n' +
       '}\n' +
       positionExprBody +
       opengeoVectorBuildAntiSinkPositionSuffix('');

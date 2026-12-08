@@ -3,7 +3,7 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const clientDir = path.join(root, 'client');
-const allowedClientNodeModules = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process']);
+const allowedClientNodeModules = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process', 'zlib']);
 
 function walk(directory, predicate) {
   const output = [];

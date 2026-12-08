@@ -25,7 +25,7 @@ class TileDownloader {
     return null;
   }
 
-  addTile(key, urls, priority) {
+  addTile(key, urls, priority, meta = null) {
     if (this._pending.has(key)) return;
 
     const urlList = Array.isArray(urls) ? urls : [{ source: 'default', url: urls }];
@@ -37,6 +37,7 @@ class TileDownloader {
       urls: urlList,
       urlIndex: 0,
       priority: prio,
+      meta: meta && typeof meta === 'object' ? meta : null,
       retries: this.maxRetries,
       active: false,
       cancelled: false,
@@ -138,6 +139,22 @@ class TileDownloader {
   async _fetchWithFallback(task) {
     let lastError = null;
 
+    // 1. Check shared async disk cache first so tiles fetched in earlier sessions
+    // or by Finalize render instantly with zero duplicate HTTP traffic.
+    if (task.meta && !task.cancelled) {
+      const diskBitmap = await this._readFromSharedDiskCache(task.meta);
+      if (diskBitmap && !task.cancelled) {
+        this._completedCount++;
+        this._errors.delete(task.key);
+        this._settledErrors.delete(task.key);
+        task.state = 'loaded';
+        if (typeof globalEventBus !== 'undefined') {
+          globalEventBus.emit('tiles:loaded', { key: task.key, bitmap: diskBitmap });
+        }
+        return;
+      }
+    }
+
     for (let attempt = 0; attempt <= task.retries && !task.cancelled; attempt++) {
       const urlEntry = task.urls[task.urlIndex % task.urls.length];
       task.urlIndex++;
@@ -193,24 +210,112 @@ class TileDownloader {
     }
   }
 
+  _getSharedDiskCacheNode() {
+    if (typeof require !== 'function' || typeof CachePolicy === 'undefined' || typeof StoragePathService === 'undefined') {
+      return null;
+    }
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      if (!fs || !fs.promises) return null;
+      return { fs, path };
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  _decodeBlobToImage(blob) {
+    return new Promise((resolve, reject) => {
+      if (typeof URL === 'undefined' || typeof Image === 'undefined') {
+        reject(new Error('Image decoding unavailable'));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Image decode error'));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  async _readFromSharedDiskCache(meta) {
+    if (!meta || !Number.isFinite(meta.x) || !Number.isFinite(meta.y) || !Number.isFinite(meta.z)) return null;
+    const node = this._getSharedDiskCacheNode();
+    if (!node || typeof Blob === 'undefined' || typeof Image === 'undefined') return null;
+    const dirs = StoragePathService.getAllTileCacheReadDirs();
+    const ns = meta.sourceSignature || 'default';
+    for (let d = 0; d < dirs.length; d++) {
+      for (const ext of ['.jpg', '.png']) {
+        const fileName = CachePolicy.diskFilename(ns, meta, ext);
+        const fullPath = node.path.join(dirs[d], fileName);
+        try {
+          const stat = await node.fs.promises.stat(fullPath);
+          if (!stat.isFile() || stat.size < 500) continue;
+          const buf = await node.fs.promises.readFile(fullPath);
+          if (!buf || buf.length < 500) continue;
+          const isJpg = buf[0] === 0xFF && buf[1] === 0xD8;
+          const isPng = buf[0] === 0x89 && buf[1] === 0x50;
+          if (!isJpg && !isPng) continue;
+          const mime = isJpg ? 'image/jpeg' : 'image/png';
+          const blob = new Blob([buf], { type: mime });
+          const img = await this._decodeBlobToImage(blob);
+          const now = new Date();
+          node.fs.promises.utimes(fullPath, now, now).catch(() => {});
+          return img;
+        } catch (_miss) { /* cache miss or unreadable tile */ }
+      }
+    }
+    return null;
+  }
+
+  async _persistBlobToSharedDiskCache(blob, meta) {
+    if (!blob || !meta || typeof blob.arrayBuffer !== 'function') return false;
+    const node = this._getSharedDiskCacheNode();
+    if (!node) return false;
+    try {
+      const ab = await blob.arrayBuffer();
+      if (!ab || ab.byteLength < 500) return false;
+      const bytes = new Uint8Array(ab);
+      const isJpg = bytes[0] === 0xFF && bytes[1] === 0xD8;
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
+      if (!isJpg && !isPng) return false;
+      const ext = isJpg ? '.jpg' : '.png';
+      const cacheDir = StoragePathService.getTileCacheDir();
+      if (!cacheDir) return false;
+      await node.fs.promises.mkdir(cacheDir, { recursive: true });
+      const fileName = CachePolicy.diskFilename(meta.sourceSignature || 'default', meta, ext);
+      const targetPath = node.path.join(cacheDir, fileName);
+      const tmpPath = `${targetPath}.tmp.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
+      await node.fs.promises.writeFile(tmpPath, Buffer.from(ab));
+      try {
+        await node.fs.promises.rename(tmpPath, targetPath);
+      } catch (_renameErr) {
+        await node.fs.promises.writeFile(targetPath, Buffer.from(ab));
+        await node.fs.promises.unlink(tmpPath).catch(() => {});
+      }
+      return true;
+    } catch (_writeErr) {
+      return false;
+    }
+  }
+
   _fetch(url, task) {
     return new Promise((resolve, reject) => {
       if (!url) { reject(new Error('No URL provided')); return; }
       const transport = TileTransport.request(url, { responseType: 'blob', timeoutMs: this.timeout, minBytes: 128, maxBytes: 16 * 1024 * 1024 });
       task.controller = { abort: transport.abort };
       transport.promise.then((blob) => {
-          const objectUrl = URL.createObjectURL(blob);
-          const img = new Image();
-          img.onload = () => {
-            URL.revokeObjectURL(objectUrl);
-            resolve(img);
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            reject(new Error('Image decode error'));
-          };
-          img.src = objectUrl;
-      }).catch(reject);
+        if (task && task.meta) {
+          this._persistBlobToSharedDiskCache(blob, task.meta).catch(() => {});
+        }
+        return this._decodeBlobToImage(blob);
+      }).then(resolve, reject);
     });
   }
 

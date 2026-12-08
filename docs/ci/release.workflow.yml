@@ -1,0 +1,49 @@
+name: OpenGeo Release Verification
+
+on:
+  push:
+    branches: [main, 'feat/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install devDependencies cleanly
+        run: npm ci
+
+      - name: Run full release verification pipeline
+        run: npm run verify:release
+
+      - name: Upload verified release artifacts
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: opengeo-verified-release
+          retention-days: 14
+          path: |
+            release/stage
+            release/sbom.cdx.json
+            release/artifact-manifest.json
+            release/compatibility-report.json
+

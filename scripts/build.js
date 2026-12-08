@@ -1,11 +1,32 @@
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const runtimeDataContract = require('./runtime-data-contract');
 
 const ROOT = path.resolve(__dirname, '..');
 const STAGE_DIR = path.join(ROOT, 'release', 'stage');
 const SOURCE_DATA_DIR = path.join(ROOT, 'client', 'assets', 'data');
 const runtimeDataManifest = runtimeDataContract.loadManifest(SOURCE_DATA_DIR);
+
+const compressionStats = {
+  files: 0,
+  rawBytes: 0,
+  gzBytes: 0
+};
+
+/**
+ * Produces a cross-platform deterministic gzip stream by zeroing the MTIME
+ * header bytes (4-7) and setting OS header byte (9) to 0xFF (unknown).
+ */
+function gzipDeterministic(buffer) {
+  const compressed = zlib.gzipSync(buffer, { level: 9 });
+  compressed[4] = 0;
+  compressed[5] = 0;
+  compressed[6] = 0;
+  compressed[7] = 0;
+  compressed[9] = 0xff;
+  return compressed;
+}
 
 // Directories and files to copy
 const INCLUDES = [
@@ -48,6 +69,7 @@ function copyRecursiveSync(src, dest) {
   const stats = fs.statSync(src);
   const isDirectory = stats.isDirectory();
 
+  let shouldGzipVectorData = false;
   if (!isDirectory) {
     const resolvedSource = path.resolve(src);
     const dataRoot = path.resolve(SOURCE_DATA_DIR) + path.sep;
@@ -56,6 +78,9 @@ function copyRecursiveSync(src, dest) {
       if (!runtimeDataContract.isAllowedRuntimeFile(relativeDataPath, runtimeDataManifest)) {
         console.log(`  ↷ Skipped build-only data: ${relativeDataPath}`);
         return;
+      }
+      if (relativeDataPath.endsWith('.json') && relativeDataPath !== 'RUNTIME_DATA_MANIFEST.json') {
+        shouldGzipVectorData = true;
       }
     }
   }
@@ -67,6 +92,13 @@ function copyRecursiveSync(src, dest) {
     fs.readdirSync(src).forEach(childItemName => {
       copyRecursiveSync(path.join(src, childItemName), path.join(dest, childItemName));
     });
+  } else if (shouldGzipVectorData) {
+    const rawBuffer = fs.readFileSync(src);
+    const gzBuffer = gzipDeterministic(rawBuffer);
+    fs.writeFileSync(dest + '.gz', gzBuffer);
+    compressionStats.files += 1;
+    compressionStats.rawBytes += rawBuffer.length;
+    compressionStats.gzBytes += gzBuffer.length;
   } else {
     fs.copyFileSync(src, dest);
     console.log(`  ✅ Copied: ${path.relative(ROOT, src)}`);
@@ -97,6 +129,13 @@ function build() {
       process.exit(1);
     }
   });
+
+  if (compressionStats.files > 0) {
+    const rawMb = (compressionStats.rawBytes / (1024 * 1024)).toFixed(2);
+    const gzMb = (compressionStats.gzBytes / (1024 * 1024)).toFixed(2);
+    const pct = ((1 - compressionStats.gzBytes / compressionStats.rawBytes) * 100).toFixed(1);
+    console.log(`[OpenGeo] Compressed ${compressionStats.files} vector JSON files: ${rawMb} MB → ${gzMb} MB (-${pct}%)`);
+  }
 
   console.log('====================================');
   console.log(`[OpenGeo] Build complete → ${STAGE_DIR}`);

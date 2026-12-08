@@ -31,6 +31,8 @@ const suites = [
   { name: 'Live Country Highlight & Vector Preview Suite', script: 'scripts/tests/vector/live-country-highlight.test.js' },
   { name: 'Continents Outlines & Effect Controls Suite', script: 'scripts/tests/vector/continents-and-transforms.test.js' },
   { name: 'GeoJSON Elevation & Bloc Merge Suite', script: 'scripts/tests/vector/geojson-elevation.test.js' },
+  { name: 'AE Sync Camera Math Regression Suite', script: 'scripts/ae-sync-camera-regression.js' },
+  { name: 'Tile Pipeline Baseline Architecture Suite', script: 'scripts/tests/tile-pipeline/verify-red-baseline.js' },
   { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' }
 ];
 

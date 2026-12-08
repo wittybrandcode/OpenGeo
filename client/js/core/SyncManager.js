@@ -219,12 +219,35 @@ class SyncManager {
     }
   }
 
+  async _resolvePreviewMegaTilesRoot() {
+    const path = require('path');
+    let projectPath = (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getActiveProjectPath === 'function')
+      ? StoragePathService.getActiveProjectPath()
+      : null;
+    if (!projectPath && this.app && this.app.aeBridge && typeof this.app.aeBridge.invoke === 'function') {
+      try {
+        const projState = await this.app.aeBridge.invoke('project.getState', {}, { timeoutMs: 4000 });
+        if (projState && projState.isSaved && projState.path) {
+          projectPath = projState.path;
+          if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.setActiveProjectPath === 'function') {
+            StoragePathService.setActiveProjectPath(projectPath);
+          }
+        }
+      } catch (_projErr) { /* unsaved or host unavailable; fall back cleanly */ }
+    }
+    if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getPreviewMegaTilesDir === 'function') {
+      return path.resolve(StoragePathService.getPreviewMegaTilesDir(projectPath));
+    }
+    return path.resolve(OpenGeo.Engine.getDefaultCacheDir(), 'PreviewMegaTiles');
+  }
+
   async _packPreviewTiles(tiles, snapshot, compId, scope, isCurrent) {
     if (!tiles || tiles.length < 1) return tiles || [];
     const fs = require('fs');
     const path = require('path');
     const crypto = require('crypto');
-    const root = path.resolve(OpenGeo.Engine.getDefaultCacheDir(), 'PreviewMegaTiles');
+    const root = await this._resolvePreviewMegaTilesRoot();
+    if (!isCurrent()) throw new Error('Preview packing was superseded.');
     const safeDocument = String(snapshot.documentId || 'legacy').replace(/[^a-zA-Z0-9_-]/g, '_');
     const safeScope = String(scope || 'viewport').replace(/[^a-zA-Z0-9_-]/g, '_');
     const outputDir = path.resolve(root, safeDocument, safeScope);
@@ -286,7 +309,7 @@ class SyncManager {
   async _cleanupPreviewMegaTiles(tiles, snapshot, scope) {
     const fs = require('fs');
     const path = require('path');
-    const root = path.resolve(OpenGeo.Engine.getDefaultCacheDir(), 'PreviewMegaTiles');
+    const root = await this._resolvePreviewMegaTilesRoot();
     const safeDocument = String(snapshot.documentId || 'legacy').replace(/[^a-zA-Z0-9_-]/g, '_');
     const safeScope = String(scope || 'viewport').replace(/[^a-zA-Z0-9_-]/g, '_');
     const outputDir = path.resolve(root, safeDocument, safeScope);

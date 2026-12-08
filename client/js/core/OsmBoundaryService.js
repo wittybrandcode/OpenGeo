@@ -287,15 +287,8 @@ class OsmBoundaryService {
       const cachedRaw = this._rawGeometryCache.get(iso3);
       const res = this._buildResultFromRaw(iso3, countryName, cachedRaw.meta, cachedRaw.allRings, targetZoom);
       this._setBoundedCache(this._memoryCache, cacheKey, res, this.MAX_MEMORY_CACHE_ENTRIES);
-      this._writeDiskCache(cacheKey, res);
+      await this._writeDiskCache(cacheKey, res);
       return res;
-    }
-
-    // Check persistent bounded disk cache if Node fs is available
-    const diskCached = this._readDiskCache(cacheKey);
-    if (diskCached) {
-      this._setBoundedCache(this._memoryCache, cacheKey, diskCached, this.MAX_MEMORY_CACHE_ENTRIES);
-      return diskCached;
     }
 
     const signal = options && options.signal ? options.signal : null;
@@ -303,13 +296,23 @@ class OsmBoundaryService {
       return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
     }
 
-    // Deduplicate concurrent network fetches for identical (iso3, zoomBucket)
+    // Deduplicate concurrent disk/network fetches for identical (iso3, zoomBucket)
     // with per-caller AbortSignal isolation via reference-counted AbortController.
     let flight = this._pendingRequests.get(cacheKey);
     if (!flight) {
       const sharedController = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const sharedSignal = sharedController ? sharedController.signal : null;
       const requestPromise = (async () => {
+    // Check persistent bounded async disk cache inside the deduplicated flight
+    const diskCached = await this._readDiskCache(cacheKey);
+    if (sharedSignal && sharedSignal.aborted) {
+      return { ok: false, aborted: true, message: 'Boundary request aborted.', fallbackRequired: false };
+    }
+    if (diskCached) {
+      this._setBoundedCache(this._memoryCache, cacheKey, diskCached, this.MAX_MEMORY_CACHE_ENTRIES);
+      return diskCached;
+    }
+
     // Query GeoBoundaries gbOpen High-Resolution OSM-Derived Boundaries
     const apiUrl = `https://www.geoboundaries.org/api/current/gbOpen/${encodeURIComponent(iso3)}/ADM0/`;
     
@@ -434,7 +437,7 @@ class OsmBoundaryService {
       this._setBoundedCache(this._memoryCache, cacheKey, result, this.MAX_MEMORY_CACHE_ENTRIES);
 
       // Store in bounded managed disk cache
-      this._writeDiskCache(cacheKey, result);
+      await this._writeDiskCache(cacheKey, result);
 
       return result;
 
@@ -613,74 +616,89 @@ class OsmBoundaryService {
     if (!node) return null;
     let dir = this._diskCacheDir;
     if (!dir) {
-      const env = typeof process !== 'undefined' && process && process.env ? process.env : {};
-      const baseDir = env.APPDATA || env.LOCALAPPDATA || env.XDG_CONFIG_HOME || (typeof node.os.homedir === 'function' ? node.os.homedir() : node.os.tmpdir()) || node.os.tmpdir();
-      dir = node.path.join(baseDir, 'OpenGeo', 'osm-cache');
+      if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getOsmCacheDir === 'function') {
+        dir = StoragePathService.getOsmCacheDir();
+      }
+      if (!dir) {
+        const env = typeof process !== 'undefined' && process && process.env ? process.env : {};
+        const baseDir = env.LOCALAPPDATA || env.XDG_CACHE_HOME || env.APPDATA || (typeof node.os.homedir === 'function' ? node.os.homedir() : node.os.tmpdir()) || node.os.tmpdir();
+        dir = node.path.join(baseDir, 'OpenGeo', 'osm-cache');
+      }
       this._diskCacheDir = dir;
     }
-    try {
-      if (!node.fs.existsSync(dir)) {
-        node.fs.mkdirSync(dir, { recursive: true });
-      }
-      return dir;
-    } catch (_dirErr) {
-      return null;
-    }
+    return dir;
   }
 
-  _readDiskCache(cacheKey) {
-    const node = this._getNodeModules();
-    const dir = this._getDiskCacheDir(node);
-    if (!node || !dir) return null;
-    const filePath = node.path.join(dir, `${this._sanitizeCacheKey(cacheKey)}.json`);
-    try {
-      if (!node.fs.existsSync(filePath)) return null;
-      const raw = node.fs.readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.ok && Array.isArray(parsed.features)) {
-        try {
-          const now = new Date();
-          node.fs.utimesSync(filePath, now, now);
-        } catch (_utimeErr) {}
-        return parsed;
+  _getDiskCacheReadDirs(node) {
+    const primary = this._getDiskCacheDir(node);
+    const dirs = primary ? [primary] : [];
+    if (!this._diskCacheDir && typeof StoragePathService !== 'undefined' && typeof StoragePathService.getAllOsmCacheReadDirs === 'function') {
+      for (const candidate of StoragePathService.getAllOsmCacheReadDirs()) {
+        if (candidate && !dirs.includes(candidate)) dirs.push(candidate);
       }
-    } catch (_readErr) {}
+    }
+    return dirs;
+  }
+
+  async _readDiskCache(cacheKey) {
+    const node = this._getNodeModules();
+    if (!node || !node.fs || !node.fs.promises) return null;
+    const dirs = this._getDiskCacheReadDirs(node);
+    const fileName = `${this._sanitizeCacheKey(cacheKey)}.json`;
+    for (let i = 0; i < dirs.length; i++) {
+      const filePath = node.path.join(dirs[i], fileName);
+      try {
+        const raw = await node.fs.promises.readFile(filePath, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ok && Array.isArray(parsed.features)) {
+          try {
+            const now = new Date();
+            await node.fs.promises.utimes(filePath, now, now);
+          } catch (_utimeErr) {}
+          return parsed;
+        }
+      } catch (_readErr) {}
+    }
     return null;
   }
 
-  _writeDiskCache(cacheKey, result) {
+  async _writeDiskCache(cacheKey, result) {
     const node = this._getNodeModules();
     const dir = this._getDiskCacheDir(node);
-    if (!node || !dir) return;
+    if (!node || !dir || !node.fs || !node.fs.promises) return;
     try {
       const serialized = JSON.stringify(result);
       if (Buffer.byteLength(serialized, 'utf8') >= 2 * 1024 * 1024) return;
+      await node.fs.promises.mkdir(dir, { recursive: true });
       const filePath = node.path.join(dir, `${this._sanitizeCacheKey(cacheKey)}.json`);
-      node.fs.writeFileSync(filePath, serialized, 'utf8');
-      this._enforceDiskCacheBudget(node, dir);
+      await node.fs.promises.writeFile(filePath, serialized, 'utf8');
+      await this._enforceDiskCacheBudget(node, dir);
     } catch (_writeErr) {}
   }
 
-  _enforceDiskCacheBudget(node, dir) {
+  async _enforceDiskCacheBudget(node, dir) {
     try {
-      const entries = node.fs.readdirSync(dir)
-        .filter((name) => name.endsWith('.json'))
-        .map((name) => {
-          const fullPath = node.path.join(dir, name);
-          const stat = node.fs.statSync(fullPath);
-          return {
+      const names = await node.fs.promises.readdir(dir);
+      const jsonNames = names.filter((name) => name.endsWith('.json'));
+      const entries = [];
+      for (let i = 0; i < jsonNames.length; i++) {
+        const fullPath = node.path.join(dir, jsonNames[i]);
+        try {
+          const stat = await node.fs.promises.stat(fullPath);
+          entries.push({
             fullPath,
             size: stat.size || 0,
             mtimeMs: typeof stat.mtimeMs === 'number' ? stat.mtimeMs : (stat.mtime ? stat.mtime.getTime() : 0)
-          };
-        })
-        .sort((a, b) => a.mtimeMs - b.mtimeMs);
+          });
+        } catch (_stErr) {}
+      }
+      entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
 
       let totalBytes = entries.reduce((sum, item) => sum + item.size, 0);
       while (entries.length > this.MAX_DISK_CACHE_FILES || totalBytes > this.MAX_DISK_CACHE_BYTES) {
         const oldest = entries.shift();
         if (!oldest) break;
-        try { node.fs.unlinkSync(oldest.fullPath); } catch (_unlinkErr) {}
+        try { await node.fs.promises.unlink(oldest.fullPath); } catch (_unlinkErr) {}
         totalBytes -= oldest.size;
       }
     } catch (_budgetErr) {}
@@ -691,6 +709,7 @@ class OsmBoundaryService {
     const dir = this._getDiskCacheDir(node);
     if (!node || !dir) return;
     try {
+      if (!node.fs.existsSync(dir)) return;
       const entries = node.fs.readdirSync(dir);
       for (let i = 0; i < entries.length; i++) {
         if (entries[i].endsWith('.json')) {

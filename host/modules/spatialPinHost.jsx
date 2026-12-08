@@ -160,14 +160,19 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '      zLift = (18 * pinScaleFactor) + 4;\n' +
         '    } else if (aoPin == 1) {\n' +
         '      var pDeg = 0;\n' +
-        '      try {\n' +
-        '        var camP = thisComp.activeCamera;\n' +
-        '        if (camP) {\n' +
-        '          var cf = camP.toWorldVec([0, 0, 1]);\n' +
-        '          var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
-        '          if (cf[2] > 0.0001 || ch > 0.0001) pDeg = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232;\n' +
-        '        }\n' +
-        '      } catch(eCamP) { try { pDeg = ctrl.effect("Pitch")(1).value; } catch(eMp) {} }\n' +
+        '      var hasPinPitch = false;\n' +
+        '      try { var rpPin = ctrl.effect("Resolved Pitch")(1).value; if (typeof rpPin === "number" && isFinite(rpPin)) { pDeg = rpPin; hasPinPitch = true; } } catch(eRpP) {}\n' +
+        '      if (!hasPinPitch) {\n' +
+        '        try {\n' +
+        '          var camP = thisComp.activeCamera;\n' +
+        '          if (camP) {\n' +
+        '            var cf = camP.toWorldVec([0, 0, 1]);\n' +
+        '            var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
+        '            if (cf[2] > 0.0001 || ch > 0.0001) { pDeg = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232; hasPinPitch = true; }\n' +
+        '          }\n' +
+        '        } catch(eCamP) {}\n' +
+        '      }\n' +
+        '      if (!hasPinPitch) { try { pDeg = ctrl.effect("Pitch")(1).value; } catch(eMp) {} }\n' +
         '      var radP = Math.max(0, Math.min(89, pDeg)) * 0.017453292519943295;\n' +
         '      zLift = (18 * pinScaleFactor * Math.sin(radP)) + 4;\n' +
         '    }\n' +
@@ -230,20 +235,21 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         'if (standUp == 1 || autoOrient == 1) {\n' +
         '  var b = 0;\n' +
         '  var hasBearing = false;\n' +
-        '  try {\n' +
-        '    var camB = thisComp.activeCamera;\n' +
-        '    if (camB) { var cr = camB.toWorldVec([1, 0, 0]); b = Math.atan2(cr[1], cr[0]) * 57.29577951308232; hasBearing = true; }\n' +
-        '  } catch(eCamB) {}\n' +
+        resolveCtrlPreamble +
+        '  if (ctrl) { try { var rbPin = ctrl.effect("Resolved Bearing")(1).value; if (typeof rbPin === "number" && isFinite(rbPin)) { b = rbPin; hasBearing = true; } } catch(eRbP) {} }\n' +
+        '  if (!hasBearing) {\n' +
+        '    try {\n' +
+        '      var camB = thisComp.activeCamera;\n' +
+        '      if (camB) { var cr = camB.toWorldVec([1, 0, 0]); b = Math.atan2(cr[1], cr[0]) * 57.29577951308232; hasBearing = true; }\n' +
+        '    } catch(eCamB) {}\n' +
+        '  }\n' +
         '  if (!hasBearing) {\n' +
         '    try {\n' +
         '      var orb = thisComp.layer("OpenGeo Camera Orbit");\n' +
         '      if (orb) { b = orb.transform.zRotation.value; hasBearing = true; }\n' +
         '    } catch(eOrb) {}\n' +
         '  }\n' +
-        '  if (!hasBearing) {\n' +
-        resolveCtrlPreamble +
-        '    if (ctrl) { try { b = ctrl.effect("Bearing")(1).value; } catch(eB) {} }\n' +
-        '  }\n' +
+        '  if (!hasBearing && ctrl) { try { b = ctrl.effect("Bearing")(1).value; } catch(eB) {} }\n' +
         '  [0, 0, ((b % 360) + 360) % 360];\n' +
         '} else { value; }';
 
@@ -256,18 +262,19 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '} else if (autoOrient == 1) {\n' +
         '  var p = 0;\n' +
         '  var hasPitch = false;\n' +
-        '  try {\n' +
-        '    var camP = thisComp.activeCamera;\n' +
-        '    if (camP) {\n' +
-        '      var cf = camP.toWorldVec([0, 0, 1]);\n' +
-        '      var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
-        '      if (cf[2] > 0.0001 || ch > 0.0001) { p = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232; hasPitch = true; }\n' +
-        '    }\n' +
-        '  } catch(eCamP) {}\n' +
-        '  if (!hasPitch) {\n' +
         resolveCtrlPreamble +
-        '    if (ctrl) { try { p = ctrl.effect("Pitch")(1).value; } catch(eP) {} }\n' +
+        '  if (ctrl) { try { var rpX = ctrl.effect("Resolved Pitch")(1).value; if (typeof rpX === "number" && isFinite(rpX)) { p = rpX; hasPitch = true; } } catch(eRpX) {} }\n' +
+        '  if (!hasPitch) {\n' +
+        '    try {\n' +
+        '      var camP = thisComp.activeCamera;\n' +
+        '      if (camP) {\n' +
+        '        var cf = camP.toWorldVec([0, 0, 1]);\n' +
+        '        var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
+        '        if (cf[2] > 0.0001 || ch > 0.0001) { p = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232; hasPitch = true; }\n' +
+        '      }\n' +
+        '    } catch(eCamP) {}\n' +
         '  }\n' +
+        '  if (!hasPitch && ctrl) { try { p = ctrl.effect("Pitch")(1).value; } catch(eP) {} }\n' +
         '  Math.max(0, Math.min(89, p));\n' +
         '} else { value; }';
 

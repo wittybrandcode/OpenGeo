@@ -265,8 +265,3 @@
 .comp-name-label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .comp-name-label-row .settings-label { margin: 0; }
 .comp-name-label-row span { color: var(--text-secondary); font-size: 9px; }
-.comp-name-control { display: flex; align-items: stretch; gap: 5px; }
-.comp-name-control .search-input { min-width: 0; flex: 1; padding: 4px 8px; }
-.comp-name-mode-btn { width: 30px; flex: 0 0 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); background: var(--bg-toolbar); border: 1px solid var(--border-color); border-radius: 0px; cursor: pointer; }
-.comp-name-mode-btn:hover, .comp-name-mode-btn.active { color: var(--accent-hover); border-color: var(--accent-default); background: var(--accent-subtle); }
-.comp-name-mode-btn svg { width: 14px; height: 14px; }

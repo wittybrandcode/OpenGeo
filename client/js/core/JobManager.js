@@ -10,6 +10,12 @@ class JobManager {
 
   _getTempDir() {
     try {
+      if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getTempDir === 'function') {
+        const managedTemp = StoragePathService.getTempDir();
+        if (managedTemp) return managedTemp;
+      }
+    } catch (_spsErr) {}
+    try {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : new window.CSInterface();
       const extUri = cs.getSystemPath(window.SystemPath.USER_DATA);
       let extPath = decodeURIComponent(String(extUri || ''));
@@ -94,21 +100,26 @@ class JobManager {
     this.activeJobs.delete(jobId);
   }
 
-  _cleanupAbandonedFiles() {
+  async _cleanupAbandonedFiles() {
     try {
+      if (!this.fs || !this.fs.promises) return;
       const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-      const entries = this.fs.readdirSync(this.tempDir);
+      const entries = await this.fs.promises.readdir(this.tempDir);
       for (let index = 0; index < entries.length; index++) {
         const name = entries[index];
         if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,10}$/.test(name)) continue;
         const filePath = this.path.join(this.tempDir, name);
-        const stats = this.fs.statSync(filePath);
-        if (stats.isFile() && stats.mtimeMs < cutoff) {
-          try { this.fs.unlinkSync(filePath); } catch (cleanupError) { /* ignore locked abandoned file */ }
-        }
+        try {
+          const stats = await this.fs.promises.stat(filePath);
+          if (stats.isFile() && stats.mtimeMs < cutoff) {
+            await this.fs.promises.unlink(filePath);
+          }
+        } catch (_cleanupError) { /* ignore locked or vanished abandoned file */ }
       }
     } catch (error) {
-      console.warn('[JobManager] Abandoned temp-file cleanup was skipped:', error.message);
+      if (!error || error.code !== 'ENOENT') {
+        console.warn('[JobManager] Abandoned temp-file cleanup was skipped:', error.message);
+      }
     }
   }
 }

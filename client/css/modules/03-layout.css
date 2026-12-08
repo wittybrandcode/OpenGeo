@@ -265,52 +265,6 @@
   white-space: nowrap;
 }
 
-.coords-display .coord-val {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.coords-display .zoom-val {
-  color: var(--accent-default);
-  font-weight: 700;
-}
-
-.zoom-display {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--border-color);
-  border-radius: 0px;
-  padding: 1px 3px;
-}
-
-.zoom-display .zoom-btn {
-  width: 14px;
-  height: 14px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  border-radius: 0px;
-  transition: color 0.1s, background 0.1s;
-}
-
-.zoom-display .zoom-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-
-.zoom-display .zoom-btn svg {
-  width: 10px;
-  height: 10px;
-}
-
-.coords-display .coord-btn,
 .center-btn {
   width: var(--btn-size);
   height: var(--btn-size);

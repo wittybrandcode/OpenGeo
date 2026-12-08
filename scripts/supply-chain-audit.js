@@ -1,10 +1,92 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const root = path.resolve(__dirname, '..');
 const lockPath = path.join(root, 'package-lock.json');
 const packagePath = path.join(root, 'package.json');
 const defaultOutputPath = path.join(root, 'release', 'sbom.cdx.json');
+
+const VENDORED_RUNTIME_MANIFEST = [
+  {
+    name: 'lucide',
+    version: '1.31.0',
+    license: 'ISC',
+    relPath: 'client/lib/lucide.min.js',
+    bomRef: 'pkg:generic/lucide@1.31.0?file=client/lib/lucide.min.js'
+  },
+  {
+    name: '@turf/turf',
+    version: 'vendored-bundle',
+    license: 'MIT',
+    relPath: 'client/lib/turf.min.js',
+    bomRef: 'pkg:generic/turf@vendored-bundle?file=client/lib/turf.min.js'
+  },
+  {
+    name: 'opengeo-csinterface-adapter',
+    version: '1.0.0',
+    license: 'MIT',
+    relPath: 'client/lib/CSInterface.js',
+    bomRef: 'pkg:generic/opengeo-csinterface-adapter@1.0.0?file=client/lib/CSInterface.js'
+  }
+];
+
+function normalizeSpdxLicense(id) {
+  const raw = String(id || '').trim();
+  if (raw === 'BDS-3-Clause') return 'BSD-3-Clause';
+  return raw;
+}
+
+function sha256File(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function auditVendoredLibraries(repoRoot = root) {
+  const failures = [];
+  const libDir = path.join(repoRoot, 'client', 'lib');
+  const expectedRelPaths = new Set(VENDORED_RUNTIME_MANIFEST.map(item => item.relPath));
+
+  if (!fs.existsSync(libDir)) {
+    throw new Error(`Vendored library directory missing: ${libDir}`);
+  }
+  for (const entry of fs.readdirSync(libDir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const rel = `client/lib/${entry.name}`;
+    if (!expectedRelPaths.has(rel)) {
+      failures.push(`Unregistered vendored library in client/lib: ${rel}`);
+    }
+  }
+
+  const components = VENDORED_RUNTIME_MANIFEST.map(item => {
+    const absPath = path.join(repoRoot, item.relPath);
+    if (!fs.existsSync(absPath)) {
+      failures.push(`Declared vendored library is missing: ${item.relPath}`);
+      return null;
+    }
+    const stat = fs.statSync(absPath);
+    return {
+      type: 'library',
+      'bom-ref': item.bomRef,
+      name: item.name,
+      version: item.version,
+      scope: 'required',
+      licenses: [{ license: { id: normalizeSpdxLicense(item.license) } }],
+      hashes: [{ alg: 'SHA-256', content: sha256File(absPath) }],
+      properties: [
+        { name: 'opengeo:dependency-scope', value: 'vendored-runtime' },
+        { name: 'opengeo:path', value: item.relPath },
+        { name: 'opengeo:bytes', value: String(stat.size) }
+      ]
+    };
+  }).filter(Boolean);
+
+  if (failures.length) {
+    const error = new Error(`Vendored library audit failed:\n- ${failures.join('\n- ')}`);
+    error.failures = failures;
+    throw error;
+  }
+  return components;
+}
 
 function packageNameFromLockPath(lockEntryPath) {
   return String(lockEntryPath || '').replace(/^node_modules\//, '');
@@ -49,23 +131,24 @@ function auditLockfile(lockfile, packageJson) {
   return { components, runtimeDependencies, declaredDev };
 }
 
-function buildSbom(lockfile, packageJson, auditResult) {
+function buildSbom(lockfile, packageJson, auditResult, vendoredComponents = []) {
   const refs = new Map();
   for (const component of auditResult.components) refs.set(component.name, purl(component.name, component.entry.version));
-  const components = auditResult.components.map(component => ({
+  const npmComponents = auditResult.components.map(component => ({
     type: 'library',
     'bom-ref': refs.get(component.name),
     name: component.name,
     version: component.entry.version,
     scope: 'excluded',
     purl: refs.get(component.name),
-    licenses: [{ license: { id: component.entry.license } }],
+    licenses: [{ license: { id: normalizeSpdxLicense(component.entry.license) } }],
     properties: [
       { name: 'opengeo:dependency-scope', value: 'build-only' },
       { name: 'npm:integrity', value: component.entry.integrity },
       { name: 'npm:resolved', value: component.entry.resolved }
     ]
   }));
+  const components = npmComponents.concat(Array.isArray(vendoredComponents) ? vendoredComponents : []);
   const dependencies = auditResult.components.map(component => ({
     ref: refs.get(component.name),
     dependsOn: Object.keys(component.entry.dependencies || {}).map(name => refs.get(name)).filter(Boolean).sort()
@@ -83,6 +166,7 @@ function buildSbom(lockfile, packageJson, auditResult) {
       },
       properties: [
         { name: 'opengeo:runtime-npm-dependencies', value: '0' },
+        { name: 'opengeo:vendored-runtime-libraries', value: String((vendoredComponents || []).length) },
         { name: 'opengeo:stage-includes-node-modules', value: 'false' }
       ]
     },
@@ -95,20 +179,28 @@ function generateSbom(outputPath = defaultOutputPath) {
   const lockfile = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
   const packageJson = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
   const auditResult = auditLockfile(lockfile, packageJson);
-  const sbom = buildSbom(lockfile, packageJson, auditResult);
+  const vendoredComponents = auditVendoredLibraries(root);
+  const sbom = buildSbom(lockfile, packageJson, auditResult, vendoredComponents);
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, JSON.stringify(sbom, null, 2) + '\n', 'utf8');
-  return { outputPath, componentCount: sbom.components.length, runtimeDependencyCount: auditResult.runtimeDependencies.length, sbom };
+  return {
+    outputPath,
+    componentCount: sbom.components.length,
+    buildOnlyCount: auditResult.components.length,
+    vendoredCount: vendoredComponents.length,
+    runtimeDependencyCount: auditResult.runtimeDependencies.length,
+    sbom
+  };
 }
 
 if (require.main === module) {
   try {
     const result = generateSbom();
-    console.log(`[OpenGeo] Supply-chain audit passed: ${result.componentCount} build-only components, ${result.runtimeDependencyCount} runtime npm dependencies; SBOM written to ${path.relative(root, result.outputPath)}.`);
+    console.log(`[OpenGeo] Supply-chain audit passed: ${result.buildOnlyCount} build-only components, ${result.vendoredCount} vendored runtime libraries, ${result.runtimeDependencyCount} runtime npm dependencies; SBOM written to ${path.relative(root, result.outputPath)}.`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);
   }
 }
 
-module.exports = { auditLockfile, buildSbom, generateSbom, purl };
+module.exports = { auditLockfile, auditVendoredLibraries, buildSbom, generateSbom, normalizeSpdxLicense, purl };

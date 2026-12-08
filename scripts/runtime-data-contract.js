@@ -9,6 +9,14 @@ function normalize(filePath) {
   return String(filePath || '').replace(/\\/g, '/');
 }
 
+function canonicalDataPath(filePath) {
+  const normalized = normalize(filePath);
+  if (normalized.endsWith('.json.gz') && normalized !== 'RUNTIME_DATA_MANIFEST.json.gz') {
+    return normalized.slice(0, -3);
+  }
+  return normalized;
+}
+
 function loadManifest(dataDir = defaultDataDir) {
   const manifestPath = path.join(dataDir, 'RUNTIME_DATA_MANIFEST.json');
   if (!fs.existsSync(manifestPath)) throw new Error(`Runtime data manifest is missing: ${manifestPath}`);
@@ -20,13 +28,14 @@ function loadManifest(dataDir = defaultDataDir) {
 }
 
 function matchesGroup(relativePath, group) {
-  if (group.path) return relativePath === group.path;
-  if (group.regex) return new RegExp(group.regex).test(relativePath);
+  const canonical = canonicalDataPath(relativePath);
+  if (group.path) return canonical === group.path;
+  if (group.regex) return new RegExp(group.regex).test(canonical);
   return false;
 }
 
 function classify(relativePath, manifest) {
-  const normalized = normalize(relativePath);
+  const normalized = canonicalDataPath(relativePath);
   return manifest.groups.filter(group => matchesGroup(normalized, group));
 }
 

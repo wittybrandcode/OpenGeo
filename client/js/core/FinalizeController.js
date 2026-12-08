@@ -309,6 +309,9 @@ class FinalizeController {
     const state = await this.app.aeBridge.invoke('project.getState');
     if (!state || !state.isSaved) throw new Error('Please save your AE project first to finalize local assets.');
     projectPath = state.path;
+    if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.setActiveProjectPath === 'function') {
+      StoragePathService.setActiveProjectPath(projectPath);
+    }
 
     return { projectPath, activeCompId };
   }

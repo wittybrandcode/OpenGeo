@@ -71,53 +71,6 @@
   display: block;
 }
 
-.settings-input {
-  width: 100%;
-  height: var(--btn-size);
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: 0px;
-  padding: 0 var(--spacing-sm);
-  font-family: var(--font-family);
-  font-size: var(--font-sm);
-  color: var(--text-primary);
-  outline: none;
-}
-
-.settings-input:focus { border-color: var(--accent-default); }
-
-.settings-btn {
-  height: var(--btn-size);
-  background: var(--accent-default);
-  color: #0d1117;
-  font-weight: 600;
-  border: 1px solid var(--accent-hover);
-  border-radius: 0px;
-  padding: 0 var(--spacing-md);
-  font-size: var(--font-sm);
-  cursor: pointer;
-  margin-top: var(--spacing-sm);
-}
-
-.settings-btn:hover { background: var(--accent-hover); color: #ffffff; }
-
-.settings-radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.settings-radio {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  font-size: var(--font-sm);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.settings-radio input[type="radio"] { accent-color: var(--accent-default); }
-
 .provider-key-security-notice {
   margin: 2px 0 12px;
   color: var(--text-secondary);
@@ -189,11 +142,6 @@
   justify-content: center;
   color: var(--accent-default, #10b981);
   flex-shrink: 0;
-}
-
-.comp-header-icon {
-  width: 15px;
-  height: 15px;
 }
 
 .comp-modal-title {

@@ -29,7 +29,7 @@
     {
       "id": "node-builtins",
       "required": true,
-      "evidence": "runtime client modules use fs, path, os and crypto"
+      "evidence": "runtime client modules use fs, path, os, crypto and zlib"
     },
     {
       "id": "resize-observer",

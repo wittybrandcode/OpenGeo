@@ -48,6 +48,57 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
     bearingCtrl.property(1).setValue(camera.bearing || 0);
   }
 
+  // Centralized per-frame camera telemetry sliders computed ONCE on the map
+  // controller so dozens of child Vector Shapes, Labels, and Spatial Pins read
+  // pitch/bearing/scale in O(1) instead of running toWorldVec/atan2 per layer.
+  try {
+    var resPitchCtrl = effects.property('Resolved Pitch') || effects.addProperty('ADBE Slider Control');
+    if (resPitchCtrl) {
+      resPitchCtrl.name = 'Resolved Pitch';
+      resPitchCtrl.property(1).expression =
+        'var p = 0;\n' +
+        'var hasPitch = false;\n' +
+        'try {\n' +
+        '  var camP = thisComp.activeCamera;\n' +
+        '  if (camP) {\n' +
+        '    var cf = camP.toWorldVec([0, 0, 1]);\n' +
+        '    var ch = Math.sqrt(cf[0] * cf[0] + cf[1] * cf[1]);\n' +
+        '    if (cf[2] > 0.0001 || ch > 0.0001) { p = Math.atan2(ch, Math.max(0.0001, cf[2])) * 57.29577951308232; hasPitch = true; }\n' +
+        '  }\n' +
+        '} catch(eCamP) {}\n' +
+        'if (!hasPitch) { try { p = effect("Pitch")(1).value; } catch(eP) {} }\n' +
+        'Math.max(0, Math.min(89, p));';
+    }
+    var resBearingCtrl = effects.property('Resolved Bearing') || effects.addProperty('ADBE Slider Control');
+    if (resBearingCtrl) {
+      resBearingCtrl.name = 'Resolved Bearing';
+      resBearingCtrl.property(1).expression =
+        'var b = 0;\n' +
+        'var hasBearing = false;\n' +
+        'try {\n' +
+        '  var camB = thisComp.activeCamera;\n' +
+        '  if (camB) { var cr = camB.toWorldVec([1, 0, 0]); b = Math.atan2(cr[1], cr[0]) * 57.29577951308232; hasBearing = true; }\n' +
+        '} catch(eCamB) {}\n' +
+        'if (!hasBearing) {\n' +
+        '  try { var orb = thisComp.layer("OpenGeo Camera Orbit"); if (orb) { b = orb.transform.zRotation.value; hasBearing = true; } } catch(eOrb) {}\n' +
+        '}\n' +
+        'if (!hasBearing) { try { b = effect("Bearing")(1).value; } catch(eB) {} }\n' +
+        '((b % 360) + 360) % 360;';
+    }
+    var resScaleCtrl = effects.property('Resolved World Scale') || effects.addProperty('ADBE Slider Control');
+    if (resScaleCtrl) {
+      resScaleCtrl.name = 'Resolved World Scale';
+      var maxZCtrl = (typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23;
+      resScaleCtrl.property(1).expression =
+        'try {\n' +
+        '  var z = Math.max(0, Math.min(' + maxZCtrl + ', effect("Zoom")(1).value));\n' +
+        '  (Math.pow(2, z) * 256) / 262144;\n' +
+        '} catch(eSc) { 0; }';
+    }
+  } catch (derivedCtrlErr) {
+    /* centralized derived controls fallback */
+  }
+
   // Ensure real 3D Camera + Orbit Null rig in the containing composition
   var cameraCreated = false;
   if (containingComp.layers && typeof containingComp.layers.addCamera === 'function') {

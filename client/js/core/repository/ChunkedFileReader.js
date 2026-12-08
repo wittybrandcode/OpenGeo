@@ -6,8 +6,21 @@
  */
 
 class ChunkedFileReader {
+  static _getZlib() {
+    try {
+      return typeof require !== 'undefined' ? require('zlib') : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  static _isGzipBuffer(buf) {
+    return Boolean(buf && buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b);
+  }
+
   /**
    * Resolves the root assets/data directory within CEP or local Node environment.
+   * Preserves leading '/' on macOS/POSIX while stripping it before Windows drive letters.
    * @param {object} pathModule Node.js 'path' module
    * @returns {string|null}
    */
@@ -17,8 +30,11 @@ class ChunkedFileReader {
       const cs = typeof CSInterface !== 'undefined' ? new CSInterface() : (typeof window !== 'undefined' && window.CSInterface ? new window.CSInterface() : null);
       if (cs && typeof window !== 'undefined' && window.SystemPath) {
         const extUri = cs.getSystemPath(window.SystemPath.EXTENSION);
-        let extPath = extUri.replace(/^file:\/{2,3}/, '');
+        let extPath = String(extUri || '').replace(/^file:\/\//i, '');
         extPath = decodeURIComponent(extPath);
+        if (/^\/[A-Za-z]:/.test(extPath)) {
+          extPath = extPath.slice(1);
+        }
         return pathModule.join(extPath, 'client', 'assets', 'data').replace(/\\/g, '/');
       }
     } catch (e) {
@@ -49,62 +65,118 @@ class ChunkedFileReader {
   }
 
   /**
-   * Reads a file synchronously with JSON parsing.
+   * Reads a JSON (or transparently gzipped .json.gz) file synchronously.
    * @param {string} fullPath
    * @param {object} fsModule
    * @returns {{data: object, bytes: number}|null}
    */
   static readJsonSync(fullPath, fsModule) {
-    if (!fsModule || !fsModule.existsSync(fullPath)) return null;
+    if (!fsModule || !fullPath) return null;
+    let targetPath = fullPath;
+    let isGzip = fullPath.endsWith('.gz');
+    if (!fsModule.existsSync(targetPath)) {
+      if (!isGzip && fsModule.existsSync(fullPath + '.gz')) {
+        targetPath = fullPath + '.gz';
+        isGzip = true;
+      } else {
+        return null;
+      }
+    }
     try {
-      const dataStr = fsModule.readFileSync(fullPath, 'utf8');
+      const rawBuf = fsModule.readFileSync(targetPath);
+      let dataStr;
+      if (isGzip || ChunkedFileReader._isGzipBuffer(rawBuf)) {
+        const zlib = ChunkedFileReader._getZlib();
+        if (!zlib) return null;
+        dataStr = zlib.gunzipSync(rawBuf).toString('utf8');
+      } else {
+        dataStr = Buffer.isBuffer(rawBuf) ? rawBuf.toString('utf8') : String(rawBuf);
+      }
       return {
         data: JSON.parse(dataStr),
-        bytes: dataStr.length
+        bytes: Buffer.isBuffer(rawBuf) ? rawBuf.length : dataStr.length
       };
     } catch (e) {
-      console.error(`[ChunkedFileReader] Failed to read/parse ${fullPath}:`, e);
+      console.error(`[ChunkedFileReader] Failed to read/parse ${targetPath}:`, e);
       return null;
     }
   }
 
   /**
-   * Reads a file asynchronously with byte limits and JSON parsing.
+   * Reads a JSON (or transparently gzipped .json.gz) file asynchronously with byte limits.
    * @param {string} fullPath
    * @param {object} fsModule
    * @param {number} [maxBytes=4194304]
    * @returns {Promise<{data: object, bytes: number}|null>}
    */
   static readJsonAsync(fullPath, fsModule, maxBytes = 4194304) {
-    if (!fsModule) return Promise.resolve(null);
-    return new Promise(resolve => {
-      fsModule.stat(fullPath, (statError, stats) => {
-        if (statError || !stats || !stats.isFile() || stats.size > maxBytes) {
-          if (stats && stats.size > maxBytes) {
-            console.warn(`[ChunkedFileReader] File exceeds ${maxBytes} bytes: ${fullPath}`);
+    if (!fsModule || !fullPath) return Promise.resolve(null);
+    const maxInflatedBytes = Math.max(maxBytes * 8, 24 * 1024 * 1024);
+
+    const readCandidate = (targetPath, isGzip, allowGzFallback) => new Promise(resolve => {
+      fsModule.stat(targetPath, (statError, stats) => {
+        if (statError || !stats || !stats.isFile()) {
+          if (allowGzFallback && !isGzip) {
+            readCandidate(targetPath + '.gz', true, false).then(resolve);
+            return;
           }
           resolve(null);
           return;
         }
+        if (stats.size > maxBytes) {
+          console.warn(`[ChunkedFileReader] File exceeds ${maxBytes} bytes: ${targetPath}`);
+          resolve(null);
+          return;
+        }
 
-        fsModule.readFile(fullPath, 'utf8', (readError, dataStr) => {
+        fsModule.readFile(targetPath, (readError, rawBuf) => {
           if (readError) {
-            console.error(`[ChunkedFileReader] Failed to read ${fullPath}:`, readError);
+            console.error(`[ChunkedFileReader] Failed to read ${targetPath}:`, readError);
             resolve(null);
             return;
           }
-          try {
-            resolve({
-              data: JSON.parse(dataStr),
-              bytes: stats.size
-            });
-          } catch (parseError) {
-            console.error(`[ChunkedFileReader] Failed to parse ${fullPath}:`, parseError);
-            resolve(null);
+          const needsGunzip = isGzip || ChunkedFileReader._isGzipBuffer(rawBuf);
+          const parseText = text => {
+            try {
+              resolve({
+                data: JSON.parse(text),
+                bytes: stats.size
+              });
+            } catch (parseError) {
+              console.error(`[ChunkedFileReader] Failed to parse ${targetPath}:`, parseError);
+              resolve(null);
+            }
+          };
+
+          if (!needsGunzip) {
+            parseText(Buffer.isBuffer(rawBuf) ? rawBuf.toString('utf8') : String(rawBuf));
+            return;
           }
+
+          const zlib = ChunkedFileReader._getZlib();
+          if (!zlib) {
+            console.error(`[ChunkedFileReader] zlib unavailable to decompress ${targetPath}`);
+            resolve(null);
+            return;
+          }
+          zlib.gunzip(rawBuf, (gzErr, inflated) => {
+            if (gzErr || !inflated) {
+              console.error(`[ChunkedFileReader] Failed to decompress ${targetPath}:`, gzErr);
+              resolve(null);
+              return;
+            }
+            if (inflated.length > maxInflatedBytes) {
+              console.warn(`[ChunkedFileReader] Decompressed payload exceeds ${maxInflatedBytes} bytes: ${targetPath}`);
+              resolve(null);
+              return;
+            }
+            parseText(inflated.toString('utf8'));
+          });
         });
       });
     });
+
+    return readCandidate(fullPath, fullPath.endsWith('.gz'), !fullPath.endsWith('.gz'));
   }
 }
 

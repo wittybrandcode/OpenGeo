@@ -151,7 +151,7 @@ function auditCompatibility(options = {}) {
   if (inventory.hostUnescapedNonAscii && inventory.hostUnescapedNonAscii.length) {
     failures.push(`BOM-less non-ASCII literals in ExtendScript host file(s): ${inventory.hostUnescapedNonAscii.join(', ')}.`);
   }
-  const allowedNodeBuiltins = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process']);
+  const allowedNodeBuiltins = new Set(['buffer', 'crypto', 'fs', 'os', 'path', 'process', 'zlib']);
   const unexpectedBuiltins = inventory.nodeBuiltins.filter(moduleName => !allowedNodeBuiltins.has(moduleName));
   if (unexpectedBuiltins.length) failures.push(`Unexpected client Node modules: ${unexpectedBuiltins.join(', ')}.`);
   if (!policy.sources.length || policy.sources.some(source => !/^https:\/\/github\.com\/Adobe-CEP\//.test(source.url))) {

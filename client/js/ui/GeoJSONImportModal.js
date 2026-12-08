@@ -1043,7 +1043,7 @@
       const item = this._findFeatureByRawIndex(rawIndex);
       this._highlightFeatureOnMap(rawIndex);
       if (item) {
-        const text = `${item.name} (${item.geometryType}) — ${item.selected ? 'Selected ✓ (click to remove)' : 'Unselected (click to select)'}`;
+        const text = `${item.name} (${item.geometryType}) — ${item.selected ? 'Selected (click to remove)' : 'Unselected (click to select)'}`;
         if (this._elements.footerStatus) this._elements.footerStatus.textContent = text;
         if (this._elements.mapHoverBadge) this._elements.mapHoverBadge.textContent = text;
       }
@@ -1074,10 +1074,10 @@
       this._syncMapPreview();
       this._highlightFeatureOnMap(rawIndex);
       if (this._elements.footerStatus) {
-        this._elements.footerStatus.textContent = `${item.name} — ${item.selected ? 'Selected ✓' : 'Removed'}`;
+        this._elements.footerStatus.textContent = `${item.name} — ${item.selected ? 'Selected' : 'Removed'}`;
       }
       if (this._elements.mapHoverBadge) {
-        this._elements.mapHoverBadge.textContent = `${item.name} (${item.geometryType}) — ${item.selected ? 'Selected ✓' : 'Unselected'}`;
+        this._elements.mapHoverBadge.textContent = `${item.name} (${item.geometryType}) — ${item.selected ? 'Selected' : 'Unselected'}`;
       }
       return item.selected;
     }
@@ -1583,7 +1583,7 @@
         removeBtn.setAttribute('aria-label', `Remove ${item.name}`);
         const svg = this._createTrashSvg();
         if (svg) removeBtn.appendChild(svg);
-        else removeBtn.textContent = '✕';
+        else removeBtn.textContent = 'Remove';
 
         row.appendChild(colorInput);
         row.appendChild(info);
@@ -1769,28 +1769,28 @@
       eyeBtn.className = `geojson-row-btn geojson-eye-btn ${item.previewVisible !== false ? 'eye-active' : 'eye-off'}`;
       eyeBtn.title = item.previewVisible !== false ? 'Hide component on map preview' : 'Show component on map preview';
       eyeBtn.setAttribute('aria-label', eyeBtn.title);
-      eyeBtn.textContent = item.previewVisible !== false ? '👁' : '◌';
+      eyeBtn.appendChild(this._createRowIconSvg(item.previewVisible !== false ? 'eye' : 'eye-off'));
 
       const locateBtn = document.createElement('button');
       locateBtn.type = 'button';
       locateBtn.className = 'geojson-row-btn geojson-locate-btn';
       locateBtn.title = 'Zoom map to this component';
       locateBtn.setAttribute('aria-label', 'Zoom map to this component');
-      locateBtn.textContent = '◎';
+      locateBtn.appendChild(this._createRowIconSvg('crosshair'));
 
       const isolateBtn = document.createElement('button');
       isolateBtn.type = 'button';
       isolateBtn.className = 'geojson-row-btn geojson-isolate-btn';
-      isolateBtn.title = 'Take ONLY this component';
-      isolateBtn.setAttribute('aria-label', 'Take only this component');
-      isolateBtn.textContent = '◉';
+      isolateBtn.title = 'Select ONLY this component';
+      isolateBtn.setAttribute('aria-label', 'Select only this component');
+      isolateBtn.appendChild(this._createRowIconSvg('target'));
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'geojson-del-btn';
       delBtn.title = 'Remove this component from import list';
       delBtn.setAttribute('aria-label', 'Remove this component');
-      delBtn.textContent = '✕';
+      delBtn.appendChild(this._createRowIconSvg('x'));
 
       tdActions.appendChild(eyeBtn);
       tdActions.appendChild(locateBtn);
@@ -1805,6 +1805,59 @@
       return tr;
     }
 
+    _createRowIconSvg(kind) {
+      if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
+        const fallback = document.createElement('span');
+        fallback.className = `geojson-icon-fallback geojson-icon-${kind}`;
+        return fallback;
+      }
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '12');
+      svg.setAttribute('height', '12');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      const add = (tag, attrs) => {
+        const el = document.createElementNS(svgNS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        svg.appendChild(el);
+      };
+      if (kind === 'eye') {
+        add('path', { d: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z' });
+        add('circle', { cx: '12', cy: '12', r: '3' });
+      } else if (kind === 'eye-off') {
+        add('path', { d: 'M9.88 9.88a3 3 0 1 0 4.24 4.24' });
+        add('path', { d: 'M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68' });
+        add('path', { d: 'M6.61 6.61A13.52 13.52 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61' });
+        add('line', { x1: '2', y1: '2', x2: '22', y2: '22' });
+      } else if (kind === 'crosshair') {
+        add('circle', { cx: '12', cy: '12', r: '8' });
+        add('line', { x1: '22', y1: '12', x2: '18', y2: '12' });
+        add('line', { x1: '6', y1: '12', x2: '2', y2: '12' });
+        add('line', { x1: '12', y1: '6', x2: '12', y2: '2' });
+        add('line', { x1: '12', y1: '22', x2: '12', y2: '18' });
+      } else if (kind === 'target') {
+        add('circle', { cx: '12', cy: '12', r: '9' });
+        add('circle', { cx: '12', cy: '12', r: '4' });
+        add('circle', { cx: '12', cy: '12', r: '1' });
+      } else if (kind === 'alert') {
+        add('path', { d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z' });
+        add('line', { x1: '12', y1: '9', x2: '12', y2: '13' });
+        add('line', { x1: '12', y1: '17', x2: '12.01', y2: '17' });
+      } else if (kind === 'check') {
+        add('polyline', { points: '20 6 9 17 4 12' });
+      } else {
+        add('line', { x1: '18', y1: '6', x2: '6', y2: '18' });
+        add('line', { x1: '6', y1: '6', x2: '18', y2: '18' });
+      }
+      return svg;
+    }
+
     _togglePreviewVisibility(rawIndex, tr, btn) {
       const item = this._findFeatureByRawIndex(rawIndex);
       if (!item) return;
@@ -1812,7 +1865,8 @@
       tr.classList.toggle('geojson-preview-hidden', !item.previewVisible);
       btn.classList.toggle('eye-active', item.previewVisible);
       btn.classList.toggle('eye-off', !item.previewVisible);
-      btn.textContent = item.previewVisible ? '👁' : '◌';
+      while (btn.firstChild) btn.removeChild(btn.firstChild);
+      btn.appendChild(this._createRowIconSvg(item.previewVisible ? 'eye' : 'eye-off'));
       btn.title = item.previewVisible ? 'Hide component on map preview' : 'Show component on map preview';
       btn.setAttribute('aria-label', btn.title);
       this._syncMapPreview();
@@ -1947,13 +2001,15 @@
         if (selectedPts > 4000) {
           badge.className = 'geojson-lod-badge warning';
           badge.title = 'Over 4,000 points. Auto-simplification is recommended to prevent AE slowdown.';
-          badge.textContent = `⚠️ High Point Count: ${selectedPts.toLocaleString()} (Auto-LOD Recommended)`;
+          badge.appendChild(this._createRowIconSvg('alert'));
+          badge.appendChild(document.createTextNode(` High Point Count: ${selectedPts.toLocaleString()} (Auto-LOD Recommended)`));
           if (this._elements.optSimplify && !this._userTouchedSimplify) {
             this._elements.optSimplify.checked = true;
           }
         } else {
           badge.className = 'geojson-lod-badge safe';
-          badge.textContent = `✓ Safe Complexity: ${selectedPts.toLocaleString()} pts`;
+          badge.appendChild(this._createRowIconSvg('check'));
+          badge.appendChild(document.createTextNode(` Safe Complexity: ${selectedPts.toLocaleString()} pts`));
         }
         this._elements.lodContainer.appendChild(badge);
       }
