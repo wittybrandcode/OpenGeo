@@ -89,6 +89,12 @@ $._opengeo.vector = $._opengeo.vector || {};
         if (sOpacity) sOpacity.expression = 'try { effect("Show Stroke")(1).value == 1 ? effect("Stroke Opacity")(1).value : 0; } catch(e) { value; }';
         var sWidth = stroke.property("ADBE Vector Stroke Width") || stroke.property("Stroke Width") || stroke.property(5) || stroke.property(2);
         if (sWidth) sWidth.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? effect("Stroke Width")(1).value / Math.abs(s) : 0; } catch(e) { value; }';
+        if (isClosed === false) {
+          try {
+            var sCap = stroke.property("ADBE Vector Stroke Line Cap");
+            if (sCap) sCap.setValue(2);
+          } catch (capErr) {}
+        }
       }
     }
 

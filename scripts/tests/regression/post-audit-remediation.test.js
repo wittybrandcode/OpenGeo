@@ -1693,6 +1693,209 @@ async function test(name, fn) {
       'CI workflow must verify release on both Windows and macOS');
   });
 
+  // 33. Route Arc Studio — Interactive Map Picker, Start/End Discs & Labels, True 3D Arch & Choreography
+  await test('Route Arc Studio: GeoRouteMath 3D arch/bend/nodes, RouteArcModal swap/pick, FeatureOverlayLayer discs, AE host rig', async () => {
+    const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const MercatorMath = require(path.join(root, 'client/js/core/geometry/MercatorMath.js'));
+    const MercatorProjection = loadBrowserClass('client/js/map/MercatorProjection.js', 'MercatorProjection', { MercatorMath });
+
+    // 1. GeoRouteMath Haversine distance, 3D Arch, 2D Curved Bend, Start/End nodes & smart label offsets
+    const distKm = GeoRouteMath.haversineDistanceKm(48.8566, 2.3522, 40.7128, -74.006);
+    assert.ok(distKm > 5800 && distKm < 5875, `Paris->NYC distance should be ~5837km, got ${distKm}`);
+
+    const archPayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, startName: 'Algiers',
+      endLat: 48.8566, endLng: 2.3522, endName: 'Paris',
+      arcMode: 'arch3d', zArchElevation: 220, archTilt: 80, groundShadow: true,
+      lineStyle: 'dashed', easing: 'easeInOut', trailMode: 'comet',
+      startDiscStyle: 'dot-ring', endDiscStyle: 'pulse',
+      startDiscColor: '#10b981', endDiscColor: '#f59e0b',
+      trackPathNull: true, animateReveal: true, animateEndpoints: true
+    });
+    assert.strictEqual(archPayload.arcMode, 'arch3d');
+    assert.strictEqual(archPayload.groundShadow, true);
+    assert.strictEqual(archPayload.lineStyle, 'dashed');
+    assert.strictEqual(archPayload.trailMode, 'comet');
+    assert.ok(archPayload.chord && archPayload.chord.length > 0 && Array.isArray(archPayload.chord.midpoint));
+    assert.strictEqual(archPayload.routeNodes.start.name, 'Algiers');
+    assert.strictEqual(archPayload.routeNodes.end.name, 'Paris');
+    assert.strictEqual(archPayload.routeNodes.start.discStyle, 'dot-ring');
+    assert.strictEqual(archPayload.routeNodes.end.discStyle, 'pulse');
+    assert.ok(Array.isArray(archPayload.routeNodes.start.labelOffset) && archPayload.routeNodes.start.labelOffset.length === 2);
+    assert.strictEqual(archPayload.routeState.startName, 'Algiers');
+    assert.strictEqual(archPayload.routeState.endName, 'Paris');
+    assert.strictEqual(archPayload.labels.every(l => l.handledByRouteRig === true), true);
+
+    // 2D Curved bend actually bows away from geodesic chord midpoint
+    const geoPayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, endLat: 35.6971, endLng: -0.6308, arcMode: 'geodesic'
+    });
+    const curvedPayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, endLat: 35.6971, endLng: -0.6308, arcMode: 'curved2d', curveBend: 50
+    });
+    const geoMid = geoPayload.layers[0].features[0].rings[0][32];
+    const curvedMid = curvedPayload.layers[0].features[0].rings[0][32];
+    assert.ok(Math.hypot(curvedMid[0] - geoMid[0], curvedMid[1] - geoMid[1]) > 10,
+      '2D Curved mode with curveBend=50 must displace midpoint noticeably from geodesic chord');
+
+    // 2. RouteArcModal state defaults, endpoint assignment, and A <-> B swap
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', { GeoRouteMath });
+    const modal = new RouteArcModal({ mapState: { latitude: 36.75, longitude: 3.05, zoom: 5, compZoom: 5 } });
+    assert.strictEqual(modal.state.arcMode, 'arch3d', 'Default arcMode must be True 3D Arch');
+    assert.strictEqual(modal.state.groundShadow, true, 'Default groundShadow must be enabled');
+    modal._assignEndpoint('start', 36.7538, 3.0588, { labelName: 'Algiers' });
+    modal._assignEndpoint('end', 48.8566, 2.3522, { labelName: 'Paris' });
+    assert.strictEqual(modal.state.name, 'Algiers → Paris');
+    modal._swapEndpoints();
+    assert.strictEqual(modal.state.startName, 'Paris');
+    assert.strictEqual(modal.state.endName, 'Algiers');
+    assert.strictEqual(modal.state.startLat, 48.8566);
+    modal.dispose();
+
+    // 3. FeatureOverlayLayer renders Start & End route discs and labels onto canvas
+    const FeatureOverlayLayer = loadBrowserClass('client/js/overlays/FeatureOverlayLayer.js', 'FeatureOverlayLayer', { MercatorProjection });
+    const drawnArcs = [];
+    const drawnTexts = [];
+    const mockCtx = {
+      save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+      stroke() {}, fill() {}, setLineDash() {},
+      arc(x, y, r) { drawnArcs.push({ x, y, r }); },
+      strokeText(t) { drawnTexts.push(t); },
+      fillText() {}
+    };
+    const fol = new FeatureOverlayLayer(
+      { width: 800, height: 600, zoom: 4, tileSize: 256, centerLat: 42, centerLng: 3 },
+      { list: () => [{ id: archPayload.featureId, name: archPayload.displayName, type: 'route', visible: true, previewPayload: archPayload }] }
+    );
+    fol.render(mockCtx);
+    assert.ok(drawnArcs.length >= 3, `Expected Start disc + End disc + Pulse ring arcs (>=3), got ${drawnArcs.length}`);
+    assert.strictEqual(drawnTexts.includes('Algiers') && drawnTexts.includes('Paris'), true, 'FeatureOverlayLayer must draw Start and End route labels');
+
+    // 4. Host JSX Route Rig & HTML/CSS integration
+    const vhSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    for (const sym of [
+      'function opengeoRouteSetupRig(',
+      'function opengeoRouteConvertTo3DArch(',
+      'function opengeoRouteCreateGroundShadow(',
+      'function opengeoRouteCreateEndpointNode(',
+      'function opengeoRouteApplyStrokeDecorations(',
+      'function opengeoRouteApplyRevealKeyframes(',
+      "opengeoVectorAddSlider(pFx, 'Arch Tilt'",
+      'DISC',
+      'LABEL',
+      'SHADOW'
+    ]) {
+      assert.strictEqual(vhSrc.includes(sym), true, `vectorHost.jsx missing Route Rig symbol: ${sym}`);
+    }
+    const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    assert.strictEqual(htmlSrc.includes('id="route-modal-map-canvas"') && htmlSrc.includes('js/ui/RouteArcModal.js'), true);
+    const styleCss = fs.readFileSync(path.join(root, 'client/css/style.css'), 'utf8');
+    assert.strictEqual(styleCss.includes('modules/15-route-modal.css'), true);
+
+    // 5. Behavioral AE 3D Arch geometry & Anchor Point verification (catches 262144-vs-8192 & expression bugs)
+    const aeSandbox = {
+      $: {},
+      Math,
+      Number,
+      String,
+      Array,
+      isFinite,
+      Shape: function Shape() { this.vertices = []; this.inTangents = []; this.outTangents = []; this.closed = false; },
+      MAX_ZOOM: 23,
+      opengeoVectorEscapeExpressionString: s => String(s || ''),
+      opengeoVectorBuildSafeMapPreamble: () => 'var map = null;\n',
+      opengeoBuildCameraFollowExpression: () => '',
+      opengeoVectorAddSlider: (fx, n, v) => { fx.sliders[n] = v; },
+      opengeoTransformProp: (layer, _m, displayName) => layer.props[displayName]
+    };
+    vm.createContext(aeSandbox);
+    vm.runInContext(vhSrc, aeSandbox);
+
+    let capturedArchShape = null;
+    const mockShapeValProp = { expression: '', setValue: (shp) => { capturedArchShape = shp; } };
+    const mockPathProp = { property: () => mockShapeValProp };
+    const mockGrpContents = { property: () => mockPathProp };
+    const mockGrp = { property: () => mockGrpContents };
+    const mockContents = { property: () => mockGrp };
+    const makeFxMock = () => {
+      const fx = { sliders: {}, addProperty: () => {
+        const ctrl = { name: '', property: () => ({ setValue: (val) => { fx.sliders[ctrl.name] = val; } }) };
+        return ctrl;
+      } };
+      return fx;
+    };
+    const mockFx = makeFxMock();
+    const makeProp = (initialExpr) => ({
+      expression: initialExpr || '',
+      value: null,
+      setValue(v) { this.value = v; }
+    });
+    const mockPrimaryShape = {
+      name: 'Route - Algiers to Paris',
+      props: {
+        'Anchor Point': makeProp('old_8192_anchor_expression'),
+        'Position': makeProp(''),
+        'Orientation': makeProp(''),
+        'X Rotation': makeProp('')
+      },
+      property: (name) => {
+        if (name === 'ADBE Effect Parade') return mockFx;
+        return mockContents;
+      }
+    };
+
+    const ok3d = aeSandbox.opengeoRouteConvertTo3DArch(mockPrimaryShape, 'OpenGeo Map', archPayload);
+    assert.strictEqual(ok3d, true, 'opengeoRouteConvertTo3DArch must succeed for arch3d payload');
+    assert.strictEqual(mockPrimaryShape.props['Anchor Point'].expression, '',
+      'opengeoRouteConvertTo3DArch MUST clear inherited Anchor Point expression before setting [0,0,0]');
+    assert.deepStrictEqual(Array.from(mockPrimaryShape.props['Anchor Point'].value), [0, 0, 0]);
+    assert.ok(capturedArchShape && capturedArchShape.vertices.length === 65, '3D Arch shape must have 65 vertices');
+    const expectedHalfL8192 = (archPayload.chord.length / 32) * 0.5;
+    assert.ok(Math.abs(capturedArchShape.vertices[0][0] - (-expectedHalfL8192)) < 0.01,
+      '3D Arch vertex[0].x must be in 8192-space (-chordLength/64) to match Scale = 3.125 * 2^z');
+    assert.ok(capturedArchShape.vertices[32][1] < -50,
+      '3D Arch peak vertex[32].y must rise sharply negative in local Y so X Rotation lifts it into -Z');
+    assert.strictEqual(mockFx.sliders['Curvature %'], 100, '3D Arch must expose Curvature % Effect Control slider');
+    assert.strictEqual(mockShapeValProp.expression.includes('createPath(') && mockShapeValProp.expression.includes('effect("Curvature %")'), true,
+      '3D Arch Path 1 must include live Curvature % createPath expression');
+
+    // 6. Straight Line mode + 2D Curve planar Curvature % AE binding + synced Shadow
+    const linePayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, endLat: 48.8566, endLng: 2.3522,
+      arcMode: 'line', curveBend: 90, groundShadow: true
+    });
+    assert.strictEqual(linePayload.arcMode, 'line');
+    assert.strictEqual(linePayload.curveBend, 0, 'Straight Line mode must force curveBend to 0');
+    const curved2dPayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, endLat: 48.8566, endLng: 2.3522,
+      arcMode: 'curved2d', curveBend: 45, groundShadow: true
+    });
+    const makePathHost = () => {
+      const valProp = { expression: '' };
+      const fx = makeFxMock();
+      return {
+        layer: {
+          name: 'Route - 2D Curve',
+          property: (name) => name === 'ADBE Effect Parade' ? fx : { property: () => ({ property: () => ({ property: () => ({ property: () => valProp }) }) }) }
+        },
+        valProp,
+        fx
+      };
+    };
+    const p2d = makePathHost();
+    const s2d = makePathHost();
+    const ok2d = aeSandbox.opengeoRouteInstallPlanarCurvature(p2d.layer, s2d.layer, curved2dPayload);
+    assert.strictEqual(ok2d, true, 'opengeoRouteInstallPlanarCurvature must attach live curvature expression');
+    assert.strictEqual(p2d.fx.sliders['Curvature %'], 45, '2D Curve must initialize Curvature % slider to 45');
+    assert.strictEqual(p2d.valProp.expression.includes('createPath(') && s2d.valProp.expression.includes('effect("Curvature %")'), true,
+      '2D Curve and Ground Shadow must both use synced Curvature % createPath expressions');
+
+    // HTML includes Line, 2D Curve, 3D Arch, Geodesic pills and Curvature sliders
+    for (const uiId of ['data-arc-mode="line"', 'data-arc-mode="curved2d"', 'data-arc-mode="arch3d"', 'route-arch-curve-input', 'route-bend-input']) {
+      assert.strictEqual(htmlSrc.includes(uiId), true, `index.html Route Arc Studio missing ${uiId}`);
+    }
+  });
+
   console.log('====================================');
   console.log(`Post-Audit Regression Tests: ${passed} passed, ${failed} failed`);
   console.log('====================================');

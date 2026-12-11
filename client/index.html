@@ -1007,74 +1007,301 @@
     </div>
   </div>
 
-  <!-- Modal: Great-Circle Route Arc Builder (UPG-C2) -->
+  <!-- Modal: Route Arc Studio (Interactive Map Picker + Start/End Discs + 3D/2D Arch) -->
   <div class="geojson-modal-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
-    <div class="geojson-modal-panel" style="width: min(390px, calc(100vw - 16px));">
-      <div class="geojson-modal-accent"></div>
-      <div class="geojson-modal-header">
-        <div class="geojson-modal-title-group">
-          <div class="geojson-modal-icon-badge"><i data-lucide="navigation"></i></div>
-          <div class="geojson-modal-heading">
-            <h3 id="route-modal-title">Great-Circle Route Arc</h3>
-            <span>SLERP geodesic flight path with Trim Paths &amp; 3D Arch</span>
-          </div>
+    <div class="geojson-modal-panel route-studio-panel">
+      <div class="route-studio-topbar">
+        <div class="route-studio-title-group">
+          <div class="route-studio-badge"><i data-lucide="navigation"></i></div>
+          <h3 class="route-studio-title" id="route-modal-title">Route Arc Studio</h3>
+          <span class="route-studio-metrics" id="route-metrics-badge">5,837 km</span>
+          <select id="route-active-select" class="route-studio-switcher" style="display: none;" title="Switch existing route to edit" aria-label="Switch existing route to edit"></select>
         </div>
-        <button type="button" class="geojson-modal-close-btn" id="route-modal-close" title="Close route dialog" aria-label="Close route dialog">
-          <i data-lucide="x"></i>
-        </button>
+        <div class="route-studio-topbar-actions">
+          <button type="button" class="geojson-tiny-btn" id="route-new-btn" style="display: none;" title="Create a new route">+ New</button>
+          <button type="button" class="geojson-modal-close-btn" id="route-modal-close" title="Close Route Arc Studio" aria-label="Close Route Arc Studio">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
       </div>
-      <div class="geojson-modal-body" style="padding: 14px 16px;">
-        <div style="margin-bottom: 10px;">
-          <label class="geojson-field-label" for="route-name-input" style="display:block;font-size:11px;margin-bottom:4px;">Route Name</label>
-          <input type="text" id="route-name-input" value="Flight Route" maxlength="80" style="width:100%;box-sizing:border-box;padding:6px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:8px;">
-          <div>
-            <label class="geojson-field-label" for="route-start-lat" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lat</label>
-            <input type="number" id="route-start-lat" step="0.0001" value="48.8566" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+
+      <div class="route-studio-workspace">
+        <!-- Left: Interactive Map Picker (Matches GeoJSON Studio) -->
+        <div class="route-map-pane" id="route-modal-map-pane">
+          <canvas class="route-map-canvas" id="route-modal-map-canvas"></canvas>
+
+          <div class="route-map-toolbar">
+            <div class="route-map-toolbar-group" role="group" aria-label="Map pick mode">
+              <button type="button" class="route-pick-btn active-start" id="route-mode-pick-start" title="Click map to place Start Point (A)">
+                <span class="route-pick-dot start"></span>
+                <span>Pick Start (A)</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="route-mode-pick-end" title="Click map to place End Point (B)">
+                <span class="route-pick-dot end"></span>
+                <span>Pick End (B)</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="route-mode-pan" title="Pan map without moving endpoints">
+                <i data-lucide="hand"></i>
+              </button>
+              <button type="button" class="route-pick-btn" id="route-swap-btn" title="Swap Start (A) and End (B)">
+                <i data-lucide="arrow-left-right"></i>
+              </button>
+              <button type="button" class="route-pick-btn" id="route-map-fit-btn" title="Fit map to Start and End">
+                <i data-lucide="maximize-2"></i>
+              </button>
+            </div>
+
+            <div class="route-map-search-wrap">
+              <i data-lucide="search"></i>
+              <input type="text" id="route-map-search-input" class="route-map-search-input" placeholder="Search city, country or paste URL..." autocomplete="off">
+              <div class="route-map-search-results" id="route-map-search-results"></div>
+            </div>
           </div>
-          <div>
-            <label class="geojson-field-label" for="route-start-lng" style="display:block;font-size:10px;margin-bottom:3px;">Origin Lng</label>
-            <input type="number" id="route-start-lng" step="0.0001" value="2.3522" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
-          </div>
-          <button type="button" class="geojson-tiny-btn" id="route-use-center-start" title="Fill origin from current map center">Center</button>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;margin-bottom:10px;">
-          <div>
-            <label class="geojson-field-label" for="route-end-lat" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lat</label>
-            <input type="number" id="route-end-lat" step="0.0001" value="40.7128" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
-          </div>
-          <div>
-            <label class="geojson-field-label" for="route-end-lng" style="display:block;font-size:10px;margin-bottom:3px;">Destination Lng</label>
-            <input type="number" id="route-end-lng" step="0.0001" value="-74.0060" style="width:100%;padding:5px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
-          </div>
-          <button type="button" class="geojson-tiny-btn" id="route-use-center-end" title="Fill destination from current map center">Center</button>
-        </div>
-        <div class="route-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
-          <div>
-            <label class="geojson-field-label" for="route-color-input" style="display:block;font-size:10px;margin-bottom:3px;">Color</label>
-            <input type="color" id="route-color-input" value="#f59e0b" style="width:100%;height:26px;">
-          </div>
-          <div>
-            <label class="geojson-field-label" for="route-width-input" style="display:block;font-size:10px;margin-bottom:3px;">Width</label>
-            <input type="number" id="route-width-input" min="1" max="24" value="4" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
-          </div>
-          <div>
-            <label class="geojson-field-label" for="route-arch-input" style="display:block;font-size:10px;margin-bottom:3px;">3D Arch Z</label>
-            <input type="number" id="route-arch-input" min="0" max="2000" step="20" value="150" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
-          </div>
-          <div>
-            <label class="geojson-field-label" for="route-reveal-input" style="display:block;font-size:10px;margin-bottom:3px;">Reveal (s)</label>
-            <input type="number" id="route-reveal-input" min="0.2" max="30" step="0.5" value="2.5" style="width:100%;padding:4px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+
+          <div class="route-map-bottom-bar">
+            <div class="route-map-hint-badge" id="route-map-hint-badge">Click map to set Start (A) • Drag discs A / B anytime • Scroll to zoom</div>
+            <div class="route-map-zoom-stack">
+              <button type="button" class="route-map-zoom-btn" id="route-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+              <button type="button" class="route-map-zoom-btn" id="route-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
+            </div>
           </div>
         </div>
-        <label class="geojson-checkbox-label"><input type="checkbox" id="route-tracker-check" checked><span>Attach 3D Path Tracker Null along Trim End %</span></label>
+
+        <!-- Right: Broadcast Route Inspector Sidebar -->
+        <div class="route-inspector-sidebar">
+          <!-- Route Identity -->
+          <div class="route-section">
+            <div class="route-field">
+              <label for="route-name-input">Route Name</label>
+              <input type="text" id="route-name-input" class="route-input" value="Paris → New York" maxlength="80" placeholder="e.g. Algiers → Paris">
+            </div>
+          </div>
+
+          <!-- Endpoints A & B (Disc + Label + Coords) -->
+          <div class="route-section">
+            <div class="route-section-head">
+              <span class="route-section-title"><i data-lucide="map-pin"></i>Endpoints (Disc &amp; Label)</span>
+            </div>
+
+            <!-- Start Point A -->
+            <div class="route-node-card start-card">
+              <div class="route-node-header">
+                <span class="route-node-tag"><span class="route-pick-dot start"></span>Start Point (A)</span>
+                <div class="route-node-actions">
+                  <button type="button" class="geojson-tiny-btn" id="route-use-center-start" title="Use main map center">Center</button>
+                </div>
+              </div>
+              <div class="route-field-row cols-color">
+                <div class="route-field">
+                  <label for="route-start-color">Disc</label>
+                  <input type="color" id="route-start-color" class="route-color-input" value="#10b981">
+                </div>
+                <div class="route-field" style="grid-column: span 2;">
+                  <label for="route-start-name">Start Label</label>
+                  <input type="text" id="route-start-name" class="route-input" value="Paris" maxlength="60" placeholder="Origin name">
+                </div>
+              </div>
+              <div class="route-field-row">
+                <div class="route-field">
+                  <label for="route-start-lat">Latitude</label>
+                  <input type="number" id="route-start-lat" class="route-input" step="0.0001" value="48.8566">
+                </div>
+                <div class="route-field">
+                  <label for="route-start-lng">Longitude</label>
+                  <input type="number" id="route-start-lng" class="route-input" step="0.0001" value="2.3522">
+                </div>
+              </div>
+              <div class="route-field-row cols-3">
+                <div class="route-field">
+                  <label for="route-start-disc-style">Disc Style</label>
+                  <select id="route-start-disc-style" class="route-select">
+                    <option value="dot-ring" selected>Dot + Ring</option>
+                    <option value="pulse">Pulse Radar</option>
+                    <option value="target">Target</option>
+                    <option value="ring">Hollow Ring</option>
+                  </select>
+                </div>
+                <div class="route-field">
+                  <label for="route-start-disc-size">Size</label>
+                  <input type="number" id="route-start-disc-size" class="route-input" min="6" max="64" value="18">
+                </div>
+                <div class="route-field">
+                  <label for="route-start-label-pos">Label Pos</label>
+                  <select id="route-start-label-pos" class="route-select">
+                    <option value="auto" selected>Auto</option>
+                    <option value="top">Top</option>
+                    <option value="bottom">Bottom</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>
+                </div>
+              </div>
+              <div class="route-toggle-grid">
+                <label class="route-check"><input type="checkbox" id="route-start-show-disc" checked><span>Show Disc</span></label>
+                <label class="route-check"><input type="checkbox" id="route-start-show-label" checked><span>Show Label</span></label>
+              </div>
+            </div>
+
+            <!-- End Point B -->
+            <div class="route-node-card end-card">
+              <div class="route-node-header">
+                <span class="route-node-tag"><span class="route-pick-dot end"></span>End Point (B)</span>
+                <div class="route-node-actions">
+                  <button type="button" class="geojson-tiny-btn" id="route-use-center-end" title="Use main map center">Center</button>
+                </div>
+              </div>
+              <div class="route-field-row cols-color">
+                <div class="route-field">
+                  <label for="route-end-color">Disc</label>
+                  <input type="color" id="route-end-color" class="route-color-input" value="#f59e0b">
+                </div>
+                <div class="route-field" style="grid-column: span 2;">
+                  <label for="route-end-name">End Label</label>
+                  <input type="text" id="route-end-name" class="route-input" value="New York" maxlength="60" placeholder="Destination name">
+                </div>
+              </div>
+              <div class="route-field-row">
+                <div class="route-field">
+                  <label for="route-end-lat">Latitude</label>
+                  <input type="number" id="route-end-lat" class="route-input" step="0.0001" value="40.7128">
+                </div>
+                <div class="route-field">
+                  <label for="route-end-lng">Longitude</label>
+                  <input type="number" id="route-end-lng" class="route-input" step="0.0001" value="-74.0060">
+                </div>
+              </div>
+              <div class="route-field-row cols-3">
+                <div class="route-field">
+                  <label for="route-end-disc-style">Disc Style</label>
+                  <select id="route-end-disc-style" class="route-select">
+                    <option value="dot-ring">Dot + Ring</option>
+                    <option value="pulse" selected>Pulse Radar</option>
+                    <option value="target">Target</option>
+                    <option value="ring">Hollow Ring</option>
+                  </select>
+                </div>
+                <div class="route-field">
+                  <label for="route-end-disc-size">Size</label>
+                  <input type="number" id="route-end-disc-size" class="route-input" min="6" max="64" value="18">
+                </div>
+                <div class="route-field">
+                  <label for="route-end-label-pos">Label Pos</label>
+                  <select id="route-end-label-pos" class="route-select">
+                    <option value="auto" selected>Auto</option>
+                    <option value="top">Top</option>
+                    <option value="bottom">Bottom</option>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>
+                </div>
+              </div>
+              <div class="route-toggle-grid">
+                <label class="route-check"><input type="checkbox" id="route-end-show-disc" checked><span>Show Disc</span></label>
+                <label class="route-check"><input type="checkbox" id="route-end-show-label" checked><span>Show Label</span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Arc Geometry & 3D Arch -->
+          <div class="route-section">
+            <div class="route-section-head">
+              <span class="route-section-title"><i data-lucide="spline"></i>Path Type &amp; Curvature</span>
+            </div>
+            <div class="route-mode-pills" id="route-arc-mode-pills" role="group" aria-label="Arc geometry mode">
+              <button type="button" class="route-mode-pill" data-arc-mode="line" title="Straight line connecting Start (A) and End (B)">Line</button>
+              <button type="button" class="route-mode-pill" data-arc-mode="curved2d" title="2D planar curved arc with adjustable curvature">2D Curve</button>
+              <button type="button" class="route-mode-pill active" data-arc-mode="arch3d" title="True 3D vertical arch soaring in Z-space above the map">3D Arch</button>
+              <button type="button" class="route-mode-pill" data-arc-mode="geodesic" title="Shortest Great-Circle SLERP geodesic route on Earth">Geodesic</button>
+            </div>
+            <div class="route-field" id="route-arch-curve-row" style="margin-bottom: 6px;">
+              <label for="route-arch-curve-input">3D Arch Curvature (%)</label>
+              <div class="route-range-row">
+                <input type="range" id="route-arch-curve-input" min="0" max="250" step="5" value="100">
+                <span class="route-range-val" id="route-arch-curve-val">100%</span>
+              </div>
+            </div>
+            <div class="route-field-row" id="route-3d-controls-row">
+              <div class="route-field">
+                <label for="route-arch-input">3D Arch Height (Z)</label>
+                <input type="number" id="route-arch-input" class="route-input" min="0" max="2000" step="10" value="180">
+              </div>
+              <div class="route-field">
+                <label for="route-arch-tilt">3D Arch Tilt (°)</label>
+                <input type="number" id="route-arch-tilt" class="route-input" min="15" max="90" step="5" value="68">
+              </div>
+            </div>
+            <div class="route-field" id="route-bend-controls-row" style="display: none; margin-bottom: 6px;">
+              <label for="route-bend-input">Curvature / Bend (%)</label>
+              <div class="route-range-row">
+                <input type="range" id="route-bend-input" min="-100" max="100" step="5" value="40">
+                <span class="route-range-val" id="route-bend-val">+40%</span>
+              </div>
+            </div>
+            <div class="route-toggle-grid">
+              <label class="route-check"><input type="checkbox" id="route-shadow-check" checked><span>Ground Shadow</span></label>
+              <label class="route-check"><input type="checkbox" id="route-upright-check"><span>Stand Labels 90°</span></label>
+            </div>
+          </div>
+
+          <!-- Stroke & Motion Choreography -->
+          <div class="route-section">
+            <div class="route-section-head">
+              <span class="route-section-title"><i data-lucide="sparkles"></i>Stroke &amp; Animation</span>
+            </div>
+            <div class="route-field-row cols-color">
+              <div class="route-field">
+                <label for="route-color-input">Color</label>
+                <input type="color" id="route-color-input" class="route-color-input" value="#f59e0b">
+              </div>
+              <div class="route-field">
+                <label for="route-width-input">Width</label>
+                <input type="number" id="route-width-input" class="route-input" min="1" max="24" value="4">
+              </div>
+              <div class="route-field">
+                <label for="route-line-style">Style</label>
+                <select id="route-line-style" class="route-select">
+                  <option value="solid" selected>Solid</option>
+                  <option value="dashed">Dashed</option>
+                  <option value="dotted">Dotted</option>
+                </select>
+              </div>
+            </div>
+            <div class="route-field-row cols-3">
+              <div class="route-field">
+                <label for="route-reveal-input">Reveal (s)</label>
+                <input type="number" id="route-reveal-input" class="route-input" min="0.2" max="30" step="0.5" value="2.5">
+              </div>
+              <div class="route-field">
+                <label for="route-easing-select">Easing</label>
+                <select id="route-easing-select" class="route-select">
+                  <option value="easeInOut" selected>Easy Ease</option>
+                  <option value="easeOut">Ease Out</option>
+                  <option value="linear">Linear</option>
+                </select>
+              </div>
+              <div class="route-field">
+                <label for="route-trail-select">Motion</label>
+                <select id="route-trail-select" class="route-select">
+                  <option value="draw" selected>Draw On</option>
+                  <option value="comet">Comet Trail</option>
+                </select>
+              </div>
+            </div>
+            <div class="route-toggle-grid">
+              <label class="route-check"><input type="checkbox" id="route-animate-check" checked><span>Animate Reveal</span></label>
+              <label class="route-check"><input type="checkbox" id="route-animate-endpoints-check" checked><span>Arrival Pop-In</span></label>
+              <label class="route-check"><input type="checkbox" id="route-taper-check"><span>Tapered Stroke</span></label>
+              <label class="route-check"><input type="checkbox" id="route-tracker-check" checked><span>3D Tracker Null</span></label>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="geojson-modal-footer">
-        <span class="geojson-footer-status">Shortest geodesic arc across world map</span>
+
+      <div class="route-studio-footer">
+        <span class="route-footer-summary" id="route-footer-summary">True 3D Arch • Start &amp; End Discs + Labels</span>
         <div class="geojson-footer-actions">
           <button type="button" class="geojson-btn geojson-btn-secondary" id="route-modal-cancel" title="Cancel route arc creation" aria-label="Cancel route arc creation">Cancel</button>
-          <button type="button" class="geojson-btn geojson-btn-primary" id="route-modal-create" title="Draw Great-Circle route arc on map and in After Effects" aria-label="Draw Great-Circle route arc on map and in After Effects">Draw Route Arc</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="route-modal-create" title="Draw Route Arc on map and in After Effects" aria-label="Draw Route Arc on map and in After Effects">Draw Route Arc</button>
         </div>
       </div>
     </div>
@@ -1236,6 +1463,7 @@
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
   <script src="js/ui/ToolbarController.js?v=13"></script>
   <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
+  <script src="js/ui/RouteArcModal.js?v=1"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>

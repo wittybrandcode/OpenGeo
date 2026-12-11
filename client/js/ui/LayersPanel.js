@@ -255,7 +255,7 @@ class LayersPanel {
     const focus = this._button('crosshair', 'Focus in preview');
     focus.addEventListener('click', () => this.app.featureManager.focusFeature(item.id));
 
-    // Open in GeoJSON Studio for geojson items (edit regions / update in-place)
+    // Open in GeoJSON Studio or Route Arc Studio (edit in-place)
     let editGeoJSON = null;
     if (item.type === 'geojson') {
       editGeoJSON = this._button('map', 'Open in GeoJSON Studio to edit regions');
@@ -263,6 +263,14 @@ class LayersPanel {
       editGeoJSON.addEventListener('click', () => {
         if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openGeoJSONStudioForFeature === 'function') {
           this.app.toolbarController.openGeoJSONStudioForFeature(item.id);
+        }
+      });
+    } else if (item.type === 'route') {
+      editGeoJSON = this._button('navigation', 'Open in Route Arc Studio to edit endpoints & arch');
+      editGeoJSON.classList.add('feature-layer-studio');
+      editGeoJSON.addEventListener('click', () => {
+        if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openRouteArcStudioForFeature === 'function') {
+          this.app.toolbarController.openRouteArcStudioForFeature(item.id);
         }
       });
     }

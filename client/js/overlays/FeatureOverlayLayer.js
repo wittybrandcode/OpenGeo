@@ -96,13 +96,91 @@ class FeatureOverlayLayer {
           ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(featStrokeOpacity === undefined ? 100 : featStrokeOpacity) / 100));
           ctx.strokeStyle = isSelected ? '#38bdf8' : featStroke;
           ctx.lineWidth = Math.max(1.25, Math.min(6, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
+          if (!closed && typeof ctx.setLineDash === 'function') {
+            ctx.lineCap = 'round';
+            if (payload.lineStyle === 'dashed') ctx.setLineDash([10, 7]);
+            else if (payload.lineStyle === 'dotted') ctx.setLineDash([2, 7]);
+          }
           ctx.stroke();
         }
         ctx.restore();
       }
     }
-    if (payload.showLabel !== false && Array.isArray(payload.labels) && payload.labels.length > 0) {
+    if (payload.routeNodes) {
+      this._renderRouteNodes(ctx, payload, vw, vh);
+    }
+    if (payload.showLabel !== false && Array.isArray(payload.labels) && payload.labels.length > 0 && !payload.routeNodes) {
       this._renderLabels(ctx, payload, vw, vh);
+    }
+  }
+
+  _renderRouteNodes(ctx, payload, vw, vh) {
+    if (!payload || !payload.routeNodes || typeof MercatorProjection === 'undefined') return;
+    const baseWorld = 262144;
+    const halfWorld = baseWorld / 2;
+    const displayWorld = MercatorProjection.getWorldSize(this.viewport.zoom, this.viewport.tileSize);
+    const scale = displayWorld / baseWorld;
+    const center = MercatorProjection.latLngToWorldPoint(this.viewport.centerLat, this.viewport.centerLng, 10, 256);
+    const nodes = [payload.routeNodes.start, payload.routeNodes.end];
+
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (!node || !Array.isArray(node.point) || node.point.length < 2) continue;
+      if (!Number.isFinite(node.point[0]) || !Number.isFinite(node.point[1])) continue;
+      const canonicalX = ((node.point[0] % baseWorld) + baseWorld) % baseWorld;
+      let dx = canonicalX - center.x;
+      if (dx > halfWorld) dx -= baseWorld;
+      else if (dx < -halfWorld) dx += baseWorld;
+      const sx = this.viewport.width / 2 + dx * scale;
+      const sy = this.viewport.height / 2 + (node.point[1] - center.y) * scale;
+      const color = node.discColorHex || this._cssColor(node.discColor, '#10b981', 1);
+
+      if (node.showDisc !== false) {
+        const r = Math.max(4, Math.min(16, (Number(node.discSize) || 18) * 0.42));
+        ctx.save();
+        if (node.discStyle === 'pulse' || node.discStyle === 'target') {
+          ctx.beginPath();
+          ctx.arc(sx, sy, r * 1.8, 0, Math.PI * 2);
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = node.discStyle === 'pulse' ? 0.45 : 0.75;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        if (node.discStyle === 'ring') {
+          ctx.fillStyle = 'rgba(10, 16, 25, 0.78)';
+          ctx.fill();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.75;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (payload.showLabel !== false && node.showLabel !== false && node.name && typeof ctx.fillText === 'function') {
+        const off = Array.isArray(node.labelOffset) && node.labelOffset.length >= 2 ? node.labelOffset : [0, -24];
+        const lx = sx + (Number(off[0]) || 0);
+        const ly = sy + (Number(off[1]) || 0);
+        ctx.save();
+        ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillStyle = node.labelColorHex || '#ffffff';
+        ctx.strokeText(node.name, lx, ly);
+        ctx.fillText(node.name, lx, ly);
+        ctx.restore();
+      }
     }
   }
 

@@ -473,80 +473,20 @@ class ToolbarController {
     }
   }
 
+  openRouteArcStudioForFeature(featureId) {
+    if (this.app && this.app.routeArcModal && typeof this.app.routeArcModal.openForEdit === 'function') {
+      this.app.routeArcModal.openForEdit(featureId);
+    }
+  }
+
   _bindRouteArcModal() {
-    const modal = document.getElementById('route-arc-modal');
     const openBtn = document.getElementById('route-arc-btn');
-    if (!modal || !openBtn) return;
-    const closeBtn = document.getElementById('route-modal-close');
-    const cancelBtn = document.getElementById('route-modal-cancel');
-    const createBtn = document.getElementById('route-modal-create');
-    const startCenterBtn = document.getElementById('route-use-center-start');
-    const endCenterBtn = document.getElementById('route-use-center-end');
-
-    const hide = () => {
-      modal.style.display = 'none';
-      modal.classList.remove('visible');
-    };
-    const show = () => {
-      modal.style.display = 'flex';
-      modal.classList.add('visible');
-      if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: modal }), 0);
-    };
-
-    this._listen(openBtn, 'click', show);
-    if (closeBtn) this._listen(closeBtn, 'click', hide);
-    if (cancelBtn) this._listen(cancelBtn, 'click', hide);
-    if (startCenterBtn) {
-      this._listen(startCenterBtn, 'click', () => {
-        const latEl = document.getElementById('route-start-lat');
-        const lngEl = document.getElementById('route-start-lng');
-        if (latEl && this.app.mapState) latEl.value = this.app.mapState.latitude.toFixed(4);
-        if (lngEl && this.app.mapState) lngEl.value = this.app.mapState.longitude.toFixed(4);
-      });
-    }
-    if (endCenterBtn) {
-      this._listen(endCenterBtn, 'click', () => {
-        const latEl = document.getElementById('route-end-lat');
-        const lngEl = document.getElementById('route-end-lng');
-        if (latEl && this.app.mapState) latEl.value = this.app.mapState.latitude.toFixed(4);
-        if (lngEl && this.app.mapState) lngEl.value = this.app.mapState.longitude.toFixed(4);
-      });
-    }
-    if (createBtn) {
-      this._listen(createBtn, 'click', async () => {
-        const app = this.app;
-        if (typeof GeoRouteMath === 'undefined' || typeof GeoRouteMath.buildRoutePayload !== 'function') {
-          globalEventBus.emit('toast:show', { message: 'GeoRouteMath engine unavailable.', type: 'error' });
-          return;
-        }
-        try {
-          const payload = GeoRouteMath.buildRoutePayload({
-            name: (document.getElementById('route-name-input') || {}).value,
-            startLat: (document.getElementById('route-start-lat') || {}).value,
-            startLng: (document.getElementById('route-start-lng') || {}).value,
-            endLat: (document.getElementById('route-end-lat') || {}).value,
-            endLng: (document.getElementById('route-end-lng') || {}).value,
-            color: (document.getElementById('route-color-input') || {}).value,
-            strokeWidth: (document.getElementById('route-width-input') || {}).value,
-            zArchElevation: (document.getElementById('route-arch-input') || {}).value,
-            revealDuration: (document.getElementById('route-reveal-input') || {}).value,
-            trackPathNull: !!(document.getElementById('route-tracker-check') && document.getElementById('route-tracker-check').checked),
-            animateReveal: true,
-            referenceZoom: app.mapState ? app.mapState.compZoom : 4
-          });
-          hide();
-          if (app.activeCompId && app.featureManager) {
-            await app.featureManager.drawPayloadInAE(payload, 'route');
-            globalEventBus.emit('toast:show', { message: `Route arc "${payload.displayName}" created in AE!`, type: 'success' });
-          } else if (app.featureManager) {
-            await app.featureManager.registerPreview(payload, 'route');
-            globalEventBus.emit('toast:show', { message: `Route arc "${payload.displayName}" added to preview.`, type: 'info' });
-          }
-        } catch (routeErr) {
-          globalEventBus.emit('toast:show', { message: 'Route failed: ' + routeErr.message, type: 'error' });
-        }
-      });
-    }
+    if (!openBtn) return;
+    this._listen(openBtn, 'click', () => {
+      if (this.app && this.app.routeArcModal && typeof this.app.routeArcModal.open === 'function') {
+        this.app.routeArcModal.open();
+      }
+    });
   }
 
   _normalizeMapName(value) {
