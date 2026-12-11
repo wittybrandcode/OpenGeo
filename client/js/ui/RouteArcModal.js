@@ -46,6 +46,8 @@
       this._searchDebounceTimer = null;
 
       this._editingFeatureId = null;
+      this._loadedEditSnapshot = null;
+      this._managerOpen = true;
       this._pickMode = 'pick-start'; // 'pick-start' | 'pick-end' | 'pan'
       this._hasPickedStart = false;
       this._hasPickedEnd = false;
@@ -162,6 +164,13 @@
         title: byId('route-modal-title'),
         metricsBadge: byId('route-metrics-badge'),
         activeSelect: byId('route-active-select'),
+        managerToggleBtn: byId('route-manager-toggle-btn'),
+        managerCountLabel: byId('route-manager-count-label'),
+        scanCompBtn: byId('route-scan-comp-btn'),
+        managerDrawer: byId('route-manager-drawer'),
+        managerList: byId('route-manager-list'),
+        managerNewBtn: byId('route-manager-new-btn'),
+        staggerBtn: byId('route-stagger-btn'),
         newBtn: byId('route-new-btn'),
         closeBtn: byId('route-modal-close'),
         cancelBtn: byId('route-modal-cancel'),
@@ -247,16 +256,67 @@
       this._listen(el.zoomInBtn, 'click', () => this._zoomBy(0.9));
       this._listen(el.zoomOutBtn, 'click', () => this._zoomBy(-0.9));
 
-      if (el.newBtn) {
-        this._listen(el.newBtn, 'click', () => {
-          this._editingFeatureId = null;
-          this._userEditedRouteName = false;
-          this._hasPickedStart = false;
-          this._hasPickedEnd = false;
-          this._seedNewRouteFromMainViewport();
-          this._syncDomFromState();
-          this._setPickMode('pick-start');
-          this._fitEndpoints();
+      const startNewRoute = () => {
+        this._editingFeatureId = null;
+        this._loadedEditSnapshot = null;
+        this._userEditedRouteName = false;
+        this._hasPickedStart = false;
+        this._hasPickedEnd = false;
+        this._seedNewRouteFromMainViewport();
+        this._syncSwitcherUI();
+        this._syncDomFromState();
+        this._renderManagerList();
+        this._setPickMode('pick-start');
+        this._fitEndpoints();
+      };
+      if (el.newBtn) this._listen(el.newBtn, 'click', startNewRoute);
+      if (el.managerNewBtn) this._listen(el.managerNewBtn, 'click', startNewRoute);
+
+      if (el.managerToggleBtn && el.managerDrawer) {
+        this._listen(el.managerToggleBtn, 'click', () => {
+          this._managerOpen = !this._managerOpen;
+          el.managerDrawer.classList.toggle('collapsed', !this._managerOpen);
+          el.managerToggleBtn.classList.toggle('active', this._managerOpen);
+          setTimeout(() => this._resizeModalCanvas(), 0);
+        });
+      }
+
+      if (el.scanCompBtn) {
+        this._listen(el.scanCompBtn, 'click', async () => {
+          const fm = this.app && this.app.featureManager;
+          if (fm && typeof fm.reconcileHost === 'function') {
+            await fm.reconcileHost();
+          }
+          this._syncSwitcherUI();
+          this._renderManagerList();
+          if (typeof globalEventBus !== 'undefined') {
+            const count = this._getExistingRouteFeatures().length;
+            globalEventBus.emit('toast:show', {
+              message: `Scanned composition: ${count} route${count === 1 ? '' : 's'} found.`,
+              type: 'info'
+            });
+          }
+        });
+      }
+
+      if (el.staggerBtn) {
+        this._listen(el.staggerBtn, 'click', async () => {
+          const fm = this.app && this.app.featureManager;
+          const aeRoutes = this._getExistingRouteFeatures().filter(r => r.hostPresent);
+          if (!fm || typeof fm.staggerRoutes !== 'function' || aeRoutes.length < 2) return;
+          try {
+            await fm.staggerRoutes(aeRoutes.map(r => r.id), 0.4);
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('toast:show', {
+                message: `Staggered ${aeRoutes.length} routes sequentially in After Effects.`,
+                type: 'success'
+              });
+            }
+          } catch (err) {
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('toast:show', { message: 'Stagger failed: ' + err.message, type: 'error' });
+            }
+          }
         });
       }
 
@@ -509,10 +569,12 @@
       if (!el.overlay) return;
 
       this._editingFeatureId = null;
+      this._loadedEditSnapshot = null;
       this._userEditedRouteName = false;
       this._hasPickedStart = false;
       this._hasPickedEnd = false;
 
+      const existingRoutes = this._getExistingRouteFeatures();
       if (options.featureId) {
         const existing = this._findRouteFeature(options.featureId);
         if (existing) {
@@ -520,12 +582,20 @@
         } else {
           this._seedNewRouteFromMainViewport();
         }
+      } else if (!options.createNew && existingRoutes.length > 0) {
+        this._loadRouteFeatureForEdit(existingRoutes[0], { skipOpenShow: true });
       } else {
         this._seedNewRouteFromMainViewport();
       }
 
+      // Ensure Comp Routes manager drawer is visible by default so existing routes are immediately accessible
+      this._managerOpen = true;
+      if (el.managerDrawer) el.managerDrawer.classList.remove('collapsed');
+      if (el.managerToggleBtn) el.managerToggleBtn.classList.add('active');
+
       this._syncSwitcherUI();
       this._syncDomFromState();
+      this._renderManagerList();
       this._setPickMode(this._editingFeatureId ? 'pan' : 'pick-start');
 
       el.overlay.style.display = 'flex';
@@ -542,6 +612,15 @@
         });
       }
 
+      if (this.app && this.app.featureRegistry && typeof this.app.featureRegistry.onChange === 'function' && !this._registryUnsub) {
+        this._registryUnsub = this.app.featureRegistry.onChange(() => {
+          if (this.isOpen) {
+            this._syncSwitcherUI();
+            this._renderManagerList();
+          }
+        });
+      }
+
       if (typeof ResizeObserver !== 'undefined' && el.mapPane && !this._resizeObserver) {
         this._resizeObserver = new ResizeObserver(() => {
           if (this.isOpen) this._resizeModalCanvas();
@@ -551,6 +630,24 @@
 
       this._resizeModalCanvas();
       this._fitEndpoints();
+
+      // Auto-discover any existing routes in the active AE composition
+      const fm = this.app && this.app.featureManager;
+      if (fm && typeof fm.reconcileHost === 'function' && this.app && this.app.activeCompId) {
+        fm.reconcileHost().then(() => {
+          if (!this.isOpen) return;
+          const discovered = this._getExistingRouteFeatures();
+          if (options.featureId && !this._editingFeatureId) {
+            const match = this._findRouteFeature(options.featureId);
+            if (match) this._loadRouteFeatureForEdit(match);
+          } else if (!options.createNew && !this._editingFeatureId && discovered.length > 0) {
+            this._loadRouteFeatureForEdit(discovered[0]);
+          } else {
+            this._syncSwitcherUI();
+            this._renderManagerList();
+          }
+        }).catch(() => {});
+      }
     }
 
     openForEdit(featureId) {
@@ -563,14 +660,244 @@
       this.state = Object.assign(this._defaultState(), saved || {
         name: item.name || 'Flight Route'
       });
+      this._loadedEditSnapshot = Object.assign({}, this.state);
       this._userEditedRouteName = true;
       this._hasPickedStart = true;
       this._hasPickedEnd = true;
       if (!opts.skipOpenShow) {
         this._syncSwitcherUI();
         this._syncDomFromState();
+        this._renderManagerList();
         this._fitEndpoints();
       }
+    }
+
+    _canLivePatchExistingRoute(existingItem) {
+      if (!existingItem || !existingItem.hostPresent || !this._loadedEditSnapshot) return false;
+      const a = this._loadedEditSnapshot;
+      const b = this.state;
+      const sameNum = (x, y) => Math.abs((Number(x) || 0) - (Number(y) || 0)) < 1e-5;
+      return (
+        sameNum(a.startLat, b.startLat) &&
+        sameNum(a.startLng, b.startLng) &&
+        sameNum(a.endLat, b.endLat) &&
+        sameNum(a.endLng, b.endLng) &&
+        String(a.startName || '') === String(b.startName || '') &&
+        String(a.endName || '') === String(b.endName || '') &&
+        String(a.name || '') === String(b.name || '') &&
+        String(a.arcMode || '') === String(b.arcMode || '') &&
+        String(a.lineStyle || '') === String(b.lineStyle || '') &&
+        Boolean(a.groundShadow) === Boolean(b.groundShadow) &&
+        Boolean(a.taperEnabled) === Boolean(b.taperEnabled) &&
+        Boolean(a.trackPathNull) === Boolean(b.trackPathNull) &&
+        Boolean(a.animateReveal) === Boolean(b.animateReveal) &&
+        String(a.startDiscStyle || '') === String(b.startDiscStyle || '') &&
+        String(a.endDiscStyle || '') === String(b.endDiscStyle || '')
+      );
+    }
+
+    _createActionIconSvg(kind) {
+      if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
+        const s = document.createElement('span');
+        s.textContent = kind;
+        return s;
+      }
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      const addPath = d => {
+        const p = document.createElementNS(ns, 'path');
+        p.setAttribute('d', d);
+        svg.appendChild(p);
+      };
+      if (kind === 'eye') {
+        addPath('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z');
+        const c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '3');
+        svg.appendChild(c);
+      } else if (kind === 'eye-off') {
+        addPath('M9.88 9.88a3 3 0 1 0 4.24 4.24');
+        addPath('M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68');
+        addPath('M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61');
+        addPath('m2 2 20 20');
+      } else if (kind === 'copy') {
+        addPath('M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2');
+        addPath('M8 2h8v4H8z');
+      } else if (kind === 'crosshair') {
+        const c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '7');
+        svg.appendChild(c);
+        addPath('M12 2v3M12 19v3M2 12h3M19 12h3');
+      } else if (kind === 'trash') {
+        addPath('M3 6h18');
+        addPath('M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6');
+        addPath('M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2');
+      }
+      return svg;
+    }
+
+    _renderManagerList() {
+      const el = this._elements;
+      const routes = this._getExistingRouteFeatures();
+      if (el.managerCountLabel) {
+        el.managerCountLabel.textContent = `Routes (${routes.length})`;
+      }
+      if (el.staggerBtn) {
+        const aeCount = routes.filter(r => r.hostPresent).length;
+        el.staggerBtn.style.display = aeCount >= 2 ? 'inline-block' : 'none';
+      }
+      const listEl = el.managerList;
+      if (!listEl) return;
+      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+
+      if (!routes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'route-manager-empty';
+        empty.textContent = 'No routes in this composition yet. Pick Start (A) and End (B) on the map or click Scan Comp.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const fm = this.app && this.app.featureManager;
+      routes.forEach(item => {
+        const p = item.previewPayload || {};
+        const rs = p.routeState || {};
+        const meta = (item.ae && item.ae.routeMeta) || {};
+        const startCol = rs.startDiscColor || '#10b981';
+        const endCol = rs.endDiscColor || rs.color || '#f59e0b';
+        const arcCol = rs.color || '#f59e0b';
+        const modeText = rs.arcMode === 'arch3d'
+          ? '3D Arch'
+          : (rs.arcMode === 'curved2d' ? '2D Curve' : (rs.arcMode === 'line' ? 'Line' : 'Geodesic'));
+        const distText = Number.isFinite(Number(p.distanceKm))
+          ? `${Math.round(p.distanceKm).toLocaleString()} km`
+          : '';
+        const layersCount = (item.ae && item.ae.layerCount) ? `${item.ae.layerCount} layers` : (item.hostPresent ? 'In AE' : 'Preview');
+
+        const card = document.createElement('div');
+        card.className = 'route-card' + (item.id === this._editingFeatureId ? ' active' : '');
+        card.setAttribute('data-route-id', item.id);
+
+        const top = document.createElement('div');
+        top.className = 'route-card-top';
+        const title = document.createElement('span');
+        title.className = 'route-card-title';
+        title.textContent = item.name || rs.name || item.id;
+        const badge = document.createElement('span');
+        badge.className = 'route-card-badge';
+        badge.textContent = modeText;
+        top.appendChild(title);
+        top.appendChild(badge);
+
+        const visual = document.createElement('div');
+        visual.className = 'route-card-visual';
+        const dA = document.createElement('span');
+        dA.className = 'route-card-dot';
+        dA.style.backgroundColor = startCol;
+        const nA = document.createElement('span');
+        nA.className = 'route-card-endpoint';
+        nA.textContent = rs.startName || 'A';
+        const line = document.createElement('span');
+        line.className = 'route-card-line';
+        line.style.backgroundColor = arcCol;
+        const nB = document.createElement('span');
+        nB.className = 'route-card-endpoint';
+        nB.textContent = rs.endName || 'B';
+        const dB = document.createElement('span');
+        dB.className = 'route-card-dot';
+        dB.style.backgroundColor = endCol;
+        visual.appendChild(dA);
+        visual.appendChild(nA);
+        visual.appendChild(line);
+        visual.appendChild(nB);
+        visual.appendChild(dB);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'route-card-meta';
+        const leftMeta = document.createElement('span');
+        leftMeta.textContent = [distText, layersCount].filter(Boolean).join(' • ');
+        const rightMeta = document.createElement('span');
+        rightMeta.textContent = item.hostPresent ? (meta.routeState ? 'AE Synced' : 'In AE') : 'Preview';
+        metaRow.appendChild(leftMeta);
+        metaRow.appendChild(rightMeta);
+
+        const actions = document.createElement('div');
+        actions.className = 'route-card-actions';
+
+        const makeBtn = (icon, label, titleTxt, isDanger, onClick) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'route-card-btn' + (isDanger ? ' danger' : '');
+          b.title = titleTxt;
+          b.setAttribute('aria-label', titleTxt);
+          b.appendChild(this._createActionIconSvg(icon));
+          if (label) {
+            const sp = document.createElement('span');
+            sp.textContent = label;
+            b.appendChild(sp);
+          }
+          b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onClick();
+          });
+          return b;
+        };
+
+        actions.appendChild(makeBtn(item.visible ? 'eye' : 'eye-off', '', item.visible ? 'Hide route' : 'Show route', false, async () => {
+          if (fm && typeof fm.setVisibility === 'function') {
+            await fm.setVisibility(item.id, !item.visible);
+            this._renderManagerList();
+          }
+        }));
+        if (item.hostPresent) {
+          actions.appendChild(makeBtn('crosshair', '', 'Select route layers in After Effects', false, async () => {
+            if (fm && typeof fm.selectRouteInAE === 'function') {
+              await fm.selectRouteInAE(item.id);
+            }
+          }));
+        }
+        actions.appendChild(makeBtn('copy', '', 'Duplicate route', false, async () => {
+          if (fm && typeof fm.duplicateRoute === 'function') {
+            const dup = await fm.duplicateRoute(item.id);
+            this._syncSwitcherUI();
+            this._renderManagerList();
+            if (dup && dup.featureId) {
+              const created = this._findRouteFeature(dup.featureId);
+              if (created) this._loadRouteFeatureForEdit(created);
+            }
+          }
+        }));
+        actions.appendChild(makeBtn('trash', '', 'Delete route from AE and OpenGeo', true, async () => {
+          if (!fm || typeof fm.deleteFeature !== 'function') return;
+          const ok = (this.app && this.app.dialog && typeof this.app.dialog.confirm === 'function')
+            ? await this.app.dialog.confirm({
+                title: 'Delete Route Arc',
+                message: `Delete “${item.name}” from After Effects and OpenGeo?`,
+                confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true
+              })
+            : true;
+          if (!ok) return;
+          await fm.deleteFeature(item.id);
+          if (this._editingFeatureId === item.id) {
+            this._editingFeatureId = null;
+            this._loadedEditSnapshot = null;
+          }
+          this._syncSwitcherUI();
+          this._renderManagerList();
+        }));
+
+        card.addEventListener('click', () => this._loadRouteFeatureForEdit(item));
+        card.appendChild(top);
+        card.appendChild(visual);
+        card.appendChild(metaRow);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
     }
 
     close() {
@@ -1335,8 +1662,18 @@
           referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
         }));
         const isEdit = Boolean(this._editingFeatureId);
+        const existingItem = isEdit ? this._findRouteFeature(this._editingFeatureId) : null;
+        const useLivePatch = isEdit && this._canLivePatchExistingRoute(existingItem) && app && app.featureManager && typeof app.featureManager.patchRouteLive === 'function';
         this.close();
-        if (app && app.activeCompId && app.featureManager) {
+        if (useLivePatch) {
+          await app.featureManager.patchRouteLive(this._editingFeatureId, Object.assign({}, this.state, {
+            referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
+          }));
+          globalEventBus.emit('toast:show', {
+            message: `Route arc "${payload.displayName}" live-patched in AE (keyframes preserved)!`,
+            type: 'success'
+          });
+        } else if (app && app.activeCompId && app.featureManager) {
           await app.featureManager.drawPayloadInAE(payload, 'route');
           globalEventBus.emit('toast:show', {
             message: `Route arc "${payload.displayName}" ${isEdit ? 'updated' : 'created'} in AE!`,
@@ -1361,6 +1698,10 @@
       if (this._tileBusUnsub) {
         try { this._tileBusUnsub(); } catch (_e) {}
         this._tileBusUnsub = null;
+      }
+      if (this._registryUnsub) {
+        try { this._registryUnsub(); } catch (_e) {}
+        this._registryUnsub = null;
       }
       if (this._resizeObserver) {
         try { this._resizeObserver.disconnect(); } catch (_e) {}

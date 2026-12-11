@@ -159,6 +159,11 @@ function opengeoVectorCreateController(outerComp, mapLayerName, payload, feature
     var marker = new MarkerValue(String(payload.displayName || payload.layerName || featureId));
     marker.chapter = String(payload.sourceId || payload.sourceName || '');
     marker.cuePointName = featureId;
+    if (payload.routeState && typeof payload.routeState === 'object') {
+      try {
+        marker.comment = 'opengeo:routeState:' + JSON.stringify(payload.routeState);
+      } catch (rsErr) {}
+    }
     opengeoProp(controller, 'ADBE Marker', 'Marker').setValueAtTime(0, marker);
   } catch (markerError) {
     /* marker creation fallback */
@@ -1114,6 +1119,59 @@ function opengeoNormalizeVectorFeatureControls(compId) {
   });
 }
 
+function opengeoRouteRgbToHex(rgb, fallbackHex) {
+  if (!(rgb instanceof Array) || rgb.length < 3) return fallbackHex || '#f59e0b';
+  var hex = '#';
+  for (var i = 0; i < 3; i++) {
+    var n = Math.max(0, Math.min(255, Math.round((Number(rgb[i]) || 0) * 255)));
+    var h = n.toString(16);
+    hex += (h.length < 2 ? '0' : '') + h;
+  }
+  return hex;
+}
+
+function opengeoRouteMercatorToLatLng(wx, wy) {
+  var mapSize = 262144;
+  var wrappedX = ((wx % mapSize) + mapSize) % mapSize;
+  var lng = (wrappedX / mapSize) * 360 - 180;
+  var n = Math.PI - (2 * Math.PI * wy) / mapSize;
+  var lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  return {
+    lat: Math.max(-85.05, Math.min(85.05, Math.round(lat * 10000) / 10000)),
+    lng: Math.round(lng * 10000) / 10000
+  };
+}
+
+function opengeoRouteExtractDiscMeta(layer, role) {
+  var info = { lat: null, lng: null, name: null, discSize: 18, discColorHex: null };
+  try {
+    var suffixRe = role === 'start_disc' ? /\s*-\s*START DISC$/i : /\s*-\s*END DISC$/i;
+    var cleanName = String(layer.name || '').replace(/^OG\s*[\u2022\-]\s*/, '').replace(suffixRe, '');
+    if (cleanName) info.name = cleanName;
+  } catch (nmErr) {}
+  try {
+    var posProp = opengeoTransformProp(layer, 'ADBE Position', 'Position');
+    var expr = posProp && posProp.expression ? String(posProp.expression) : '';
+    var mx = /var\s+dx\s*=\s*(-?[0-9]+(?:\.[0-9]+)?)\s*-\s*camX/.exec(expr);
+    var my = /\(\s*(-?[0-9]+(?:\.[0-9]+)?)\s*-\s*camY\s*\)/.exec(expr);
+    if (mx && my) {
+      var ll = opengeoRouteMercatorToLatLng(Number(mx[1]), Number(my[1]));
+      info.lat = ll.lat;
+      info.lng = ll.lng;
+    }
+  } catch (posErr) {}
+  try {
+    var fx = layer.property('ADBE Effect Parade');
+    if (fx) {
+      var sz = fx.property('Disc Size');
+      if (sz && sz.property(1)) info.discSize = Number(sz.property(1).value) || 18;
+      var col = fx.property('Disc Color');
+      if (col && col.property(1)) info.discColorHex = opengeoRouteRgbToHex(col.property(1).value, role === 'start_disc' ? '#10b981' : '#f59e0b');
+    }
+  } catch (fxErr) {}
+  return info;
+}
+
 function opengeoFeatureList(compId) {
   var comp = ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
@@ -1150,18 +1208,99 @@ function opengeoFeatureList(compId) {
       features[id].name = String(layer.name || id).replace(/^OG [\u2022\-] /, '').replace(/ [\u2022\-] CTRL$/, '');
       features[id].controllerId = layer.index;
       try { features[id].legacyControllerVisible = layer.property('ADBE Effect Parade').property('Visible').property(1).value === 1; } catch (visibilityError) { /* legacy controller lookup fallback */ }
+      if (id.indexOf('route-') === 0) {
+        if (!features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
+        try {
+          var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+          if (mProp && mProp.numKeys >= 1) {
+            var mVal = mProp.keyValue(1);
+            var mCmt = mVal && mVal.comment ? String(mVal.comment) : '';
+            if (mCmt.indexOf('opengeo:routeState:') === 0) {
+              features[id].routeMeta.routeState = JSON.parse(mCmt.substring('opengeo:routeState:'.length));
+            }
+          }
+        } catch (rsParseErr) {}
+      }
     } else if (role.indexOf('shape:') === 0) {
       try {
         var shapeVisible = layer.property('ADBE Effect Parade').property('Visible').property(1).value === 1;
         features[id].visible = features[id].shapeVisibilityFound ? features[id].visible && shapeVisible : shapeVisible;
         features[id].shapeVisibilityFound = true;
       } catch (shapeVisibilityError) { features[id].visible = features[id].visible && layer.enabled === true; }
+      if (id.indexOf('route-') === 0) {
+        if (!features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
+        try {
+          var rFx = layer.property('ADBE Effect Parade');
+          if (rFx) {
+            var curvEff = rFx.property('Curvature %');
+            if (curvEff && curvEff.property(1)) features[id].routeMeta.liveEffects.curvature = Number(curvEff.property(1).value);
+            var tiltEff = rFx.property('Arch Tilt');
+            if (tiltEff && tiltEff.property(1)) {
+              features[id].routeMeta.liveEffects.archTilt = Number(tiltEff.property(1).value);
+              features[id].routeMeta.hasArchTilt = true;
+            }
+            var swEff = rFx.property('Stroke Width');
+            if (swEff && swEff.property(1)) features[id].routeMeta.liveEffects.strokeWidth = Number(swEff.property(1).value);
+            var scEff = rFx.property('Stroke Color');
+            if (scEff && scEff.property(1)) {
+              features[id].routeMeta.liveEffects.strokeColor = scEff.property(1).value;
+              features[id].routeMeta.liveEffects.strokeColorHex = opengeoRouteRgbToHex(scEff.property(1).value, '#f59e0b');
+            }
+            var teEff = rFx.property('Trim End');
+            if (teEff && teEff.property(1) && teEff.property(1).numKeys >= 2) {
+              features[id].routeMeta.liveEffects.revealStart = Number(teEff.property(1).keyTime(1));
+              features[id].routeMeta.liveEffects.revealEnd = Number(teEff.property(1).keyTime(teEff.property(1).numKeys));
+            }
+          }
+        } catch (rfxErr) {}
+      }
+    } else if (id.indexOf('route-') === 0) {
+      if (!features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
+      if (role === 'shadow') features[id].routeMeta.hasShadow = true;
+      else if (role === 'tracker') features[id].routeMeta.hasTracker = true;
+      else if (role === 'start_disc') features[id].routeMeta.startDisc = opengeoRouteExtractDiscMeta(layer, role);
+      else if (role === 'end_disc') features[id].routeMeta.endDisc = opengeoRouteExtractDiscMeta(layer, role);
     }
   }
   var result = [];
   for (var key in features) if (features.hasOwnProperty(key)) {
     if (pinChildCounts[key]) features[key].layerCount += pinChildCounts[key];
     if (!features[key].shapeVisibilityFound && features[key].legacyControllerVisible !== null) features[key].visible = features[key].legacyControllerVisible;
+    // Synthesize routeState for legacy/pre-marker routes directly from their AE disc & shape layers
+    if (features[key].routeMeta && !features[key].routeMeta.routeState) {
+      var rm = features[key].routeMeta;
+      if (rm.startDisc && rm.endDisc && rm.startDisc.lat !== null && rm.endDisc.lat !== null) {
+        var live = rm.liveEffects || {};
+        var inferredMode = rm.hasArchTilt ? 'arch3d' : ((live.curvature && Math.abs(live.curvature) > 0.5) ? 'curved2d' : 'line');
+        rm.routeState = {
+          featureId: key,
+          name: features[key].name || ((rm.startDisc.name || 'Origin') + ' -> ' + (rm.endDisc.name || 'Destination')),
+          startLat: rm.startDisc.lat,
+          startLng: rm.startDisc.lng,
+          startName: rm.startDisc.name || 'Origin',
+          endLat: rm.endDisc.lat,
+          endLng: rm.endDisc.lng,
+          endName: rm.endDisc.name || 'Destination',
+          arcMode: inferredMode,
+          archCurvature: inferredMode === 'arch3d' ? (isFinite(live.curvature) ? live.curvature : 100) : 100,
+          curveBend: inferredMode === 'curved2d' ? (isFinite(live.curvature) ? live.curvature : 40) : 0,
+          archTilt: isFinite(live.archTilt) ? live.archTilt : 68,
+          zArchElevation: inferredMode === 'arch3d' ? 180 : 0,
+          groundShadow: rm.hasShadow === true,
+          trackPathNull: rm.hasTracker === true,
+          color: live.strokeColorHex || '#f59e0b',
+          strokeWidth: isFinite(live.strokeWidth) ? live.strokeWidth : 4,
+          startDiscSize: rm.startDisc.discSize || 18,
+          startDiscColor: rm.startDisc.discColorHex || '#10b981',
+          endDiscSize: rm.endDisc.discSize || 18,
+          endDiscColor: rm.endDisc.discColorHex || '#f59e0b',
+          showStartDisc: true,
+          showStartLabel: true,
+          showEndDisc: true,
+          showEndLabel: true
+        };
+      }
+    }
     delete features[key].shapeVisibilityFound;
     delete features[key].legacyControllerVisible;
     result.push(features[key]);
@@ -2004,6 +2143,189 @@ function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, fe
   }
 
   return created;
+}
+
+function opengeoRoutePatchLive(compId, featureId, patch) {
+  var comp = ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  var cleanId = opengeoVectorNormalizeFeatureId(featureId);
+  if (!cleanId) return 'error: invalid featureId.';
+  var p = patch || {};
+  var prefix = opengeoVectorFeaturePrefix(cleanId);
+  var updated = 0;
+
+  return withUndoGroup('OpenGeo: Live Patch Route Arc', function() {
+    for (var index = 1; index <= comp.numLayers; index++) {
+      var layer = comp.layer(index);
+      if (!layer) continue;
+      var cmt = String(layer.comment || '');
+      if (cmt.indexOf(prefix) !== 0) continue;
+      var role = cmt.substring(prefix.length);
+      var fx = layer.property('ADBE Effect Parade');
+
+      if (role === 'controller' && p.routeState && typeof p.routeState === 'object') {
+        try {
+          var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+          var mVal = new MarkerValue(String(p.routeState.name || layer.name || cleanId));
+          mVal.cuePointName = cleanId;
+          mVal.comment = 'opengeo:routeState:' + JSON.stringify(p.routeState);
+          mProp.setValueAtTime(0, mVal);
+          updated++;
+        } catch (mErr) {}
+      } else if (role.indexOf('shape:') === 0 && fx) {
+        try {
+          if (p.curvature !== undefined && fx.property('Curvature %') && fx.property('Curvature %').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Curvature %').property(1), comp, Number(p.curvature));
+          }
+        } catch (eCurv) {}
+        try {
+          if (p.archTilt !== undefined && fx.property('Arch Tilt') && fx.property('Arch Tilt').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Arch Tilt').property(1), comp, Math.max(0, Math.min(90, Number(p.archTilt))));
+          }
+        } catch (eTilt) {}
+        try {
+          if (p.strokeColor instanceof Array && fx.property('Stroke Color') && fx.property('Stroke Color').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Stroke Color').property(1), comp, p.strokeColor);
+          }
+        } catch (eSc) {}
+        try {
+          if (p.strokeWidth !== undefined && fx.property('Stroke Width') && fx.property('Stroke Width').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Stroke Width').property(1), comp, Math.max(0.5, Number(p.strokeWidth)));
+          }
+        } catch (eSw) {}
+        try {
+          if (p.standUpright !== undefined && fx.property('Stand Upright 90') && fx.property('Stand Upright 90').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Stand Upright 90').property(1), comp, p.standUpright === true ? 1 : 0);
+          }
+        } catch (eSu) {}
+        updated++;
+      } else if ((role === 'start_disc' || role === 'end_disc') && fx) {
+        var isStart = role === 'start_disc';
+        var discSize = isStart ? p.startDiscSize : p.endDiscSize;
+        var discCol = isStart ? p.startDiscColor : p.endDiscColor;
+        var showDisc = isStart ? p.showStartDisc : p.showEndDisc;
+        try {
+          if (discSize !== undefined && fx.property('Disc Size') && fx.property('Disc Size').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Disc Size').property(1), comp, Math.max(6, Math.min(64, Number(discSize))));
+          }
+        } catch (eDs) {}
+        try {
+          if (discCol instanceof Array && fx.property('Disc Color') && fx.property('Disc Color').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Disc Color').property(1), comp, discCol);
+          }
+        } catch (eDc) {}
+        try {
+          if (showDisc !== undefined) layer.enabled = showDisc !== false;
+        } catch (eShowD) {}
+        updated++;
+      } else if (role === 'start_label' || role === 'end_label') {
+        var showLbl = role === 'start_label' ? p.showStartLabel : p.showEndLabel;
+        try {
+          if (showLbl !== undefined) layer.enabled = showLbl !== false;
+        } catch (eShowL) {}
+        updated++;
+      }
+    }
+    return JSON.stringify({ featureId: cleanId, updated: updated });
+  });
+}
+
+function opengeoRouteSelectLayers(compId, featureId) {
+  var comp = ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  var cleanId = opengeoVectorNormalizeFeatureId(featureId);
+  if (!cleanId) return 'error: invalid featureId.';
+  var prefix = opengeoVectorFeaturePrefix(cleanId);
+  var selectedCount = 0;
+  for (var index = 1; index <= comp.numLayers; index++) {
+    var layer = comp.layer(index);
+    if (!layer) continue;
+    var cmt = String(layer.comment || '');
+    var matches = cmt.indexOf(prefix) === 0;
+    try {
+      layer.selected = matches;
+      if (matches) selectedCount++;
+    } catch (selErr) {}
+  }
+  return JSON.stringify({ featureId: cleanId, selectedCount: selectedCount });
+}
+
+function opengeoRouteShiftPropertyKeys(prop, deltaSec) {
+  if (!prop || !prop.numKeys || Math.abs(deltaSec) < 0.0001) return 0;
+  var count = prop.numKeys;
+  var saved = [];
+  for (var k = 1; k <= count; k++) {
+    var item = { time: prop.keyTime(k) + deltaSec, val: prop.keyValue(k) };
+    try { item.inEase = prop.keyInTemporalEase(k); item.outEase = prop.keyOutTemporalEase(k); } catch (eEase) {}
+    saved.push(item);
+  }
+  for (var r = count; r >= 1; r--) {
+    prop.removeKey(r);
+  }
+  for (var i = 0; i < saved.length; i++) {
+    var nk = prop.addKey(Math.max(0, saved[i].time));
+    prop.setValueAtKey(nk, saved[i].val);
+    try {
+      if (saved[i].inEase && saved[i].outEase) {
+        prop.setTemporalEaseAtKey(nk, saved[i].inEase, saved[i].outEase);
+      }
+    } catch (eSetEase) {}
+  }
+  return count;
+}
+
+function opengeoRouteStagger(compId, featureIds, gapSeconds) {
+  var comp = ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  if (!(featureIds instanceof Array) || !featureIds.length) return 'error: featureIds array is required.';
+  var gap = isFinite(Number(gapSeconds)) ? Math.max(0, Math.min(30, Number(gapSeconds))) : 0.4;
+  var cursor = Math.max(0, Number(comp.time) || 0);
+  var staggered = 0;
+
+  return withUndoGroup('OpenGeo: Stagger Route Timings', function() {
+    for (var fIdx = 0; fIdx < featureIds.length; fIdx++) {
+      var cleanId = opengeoVectorNormalizeFeatureId(featureIds[fIdx]);
+      if (!cleanId) continue;
+      var prefix = opengeoVectorFeaturePrefix(cleanId);
+      var routeLayers = [];
+      var earliestKey = null;
+      var latestKey = null;
+
+      for (var index = 1; index <= comp.numLayers; index++) {
+        var layer = comp.layer(index);
+        if (!layer) continue;
+        var cmt = String(layer.comment || '');
+        if (cmt.indexOf(prefix) !== 0) continue;
+        routeLayers.push({ layer: layer, role: cmt.substring(prefix.length) });
+        if (cmt.substring(prefix.length).indexOf('shape:') === 0) {
+          try {
+            var fx = layer.property('ADBE Effect Parade');
+            var te = fx && fx.property('Trim End') ? fx.property('Trim End').property(1) : null;
+            if (te && te.numKeys >= 2) {
+              earliestKey = te.keyTime(1);
+              latestKey = te.keyTime(te.numKeys);
+            }
+          } catch (kErr) {}
+        }
+      }
+
+      if (earliestKey === null || latestKey === null) continue;
+      var dur = Math.max(0.2, latestKey - earliestKey);
+      var delta = cursor - earliestKey;
+      for (var lIdx = 0; lIdx < routeLayers.length; lIdx++) {
+        var entry = routeLayers[lIdx];
+        var lFx = entry.layer.property('ADBE Effect Parade');
+        if (lFx) {
+          try { if (lFx.property('Trim Start')) opengeoRouteShiftPropertyKeys(lFx.property('Trim Start').property(1), delta); } catch (eTs) {}
+          try { if (lFx.property('Trim End')) opengeoRouteShiftPropertyKeys(lFx.property('Trim End').property(1), delta); } catch (eTe) {}
+          try { if (lFx.property('Pop Scale %')) opengeoRouteShiftPropertyKeys(lFx.property('Pop Scale %').property(1), delta); } catch (ePs) {}
+        }
+      }
+      cursor = cursor + dur + gap;
+      staggered++;
+    }
+    return JSON.stringify({ staggered: staggered, nextCursor: cursor });
+  });
 }
 
 // Register vector host dispatcher & engine on $._opengeo namespace

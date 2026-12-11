@@ -3021,7 +3021,7 @@ assertDoesNotThrow(() => {
       !migrationOpacityOk ||
       !dispatcher.includes("'feature.normalizeControls'") ||
       manager.indexOf("invoke('feature.normalizeControls'") > manager.indexOf("invoke('feature.list'") ||
-      !html.includes('js/core/FeatureManager.js?v=5')) {
+      !/js\/core\/FeatureManager\.js\?v=\d+/.test(html)) {
     throw new Error('Vector visual controls have more than one source of truth or legacy migration is unsafe');
   }
 }, 'Vector Shape owns all visual controls while the Null stays spatial-only and legacy values migrate before removal');

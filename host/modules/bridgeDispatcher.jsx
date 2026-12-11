@@ -50,6 +50,9 @@ var opengeoBridgeHandlers = {
   'feature.visibility': { kind: 'json', run: function(args) { return opengeoFeatureSetVisibility(args.compId, args.featureId, args.visible === true); } },
   'feature.updateStyle': { kind: 'json', run: function(args) { return opengeoFeatureUpdateStyle(args.compId, args.featureId, args.style); } },
   'feature.delete': { kind: 'json', run: function(args) { return opengeoFeatureDelete(args.compId, args.featureId); } },
+  'route.patchLive': { kind: 'json', run: function(args) { return opengeoRoutePatchLive(args.compId, args.featureId, args.patch); } },
+  'route.select': { kind: 'json', run: function(args) { return opengeoRouteSelectLayers(args.compId, args.featureId); } },
+  'route.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
   'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
   'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } }

@@ -599,5 +599,228 @@
     border-left: none;
     border-top: 1px solid var(--border-color, #2d2d2d);
   }
+  .route-manager-drawer {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 190px;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-color, #2d2d2d);
+  }
+}
+
+/* ==========================================================================
+   Arc Manager Drawer (Comp Route Discovery & Quick Management)
+   ========================================================================== */
+.route-topbar-btn {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary, #cbd5e1);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color, #333);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.route-topbar-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.route-topbar-btn.active {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.6);
+}
+
+.route-topbar-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.route-manager-drawer {
+  width: 248px;
+  min-width: 220px;
+  max-width: 270px;
+  display: flex;
+  flex-direction: column;
+  background: #13161c;
+  border-right: 1px solid var(--border-color, #2d2d2d);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.route-manager-drawer.collapsed {
+  display: none;
+}
+
+.route-manager-head {
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #171b22;
+  border-bottom: 1px solid var(--border-color, #272727);
+}
+
+.route-manager-head-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #cbd5e1;
+}
+
+.route-manager-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-manager-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.route-manager-empty {
+  padding: 20px 10px;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.route-card {
+  padding: 8px 9px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color, #2b2f36);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.route-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: #475569;
+}
+
+.route-card.active {
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(16, 185, 129, 0.7);
+}
+
+.route-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.route-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-card-badge {
+  padding: 1px 5px;
+  font-size: 8.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  flex-shrink: 0;
+}
+
+.route-card-visual {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: #cbd5e1;
+}
+
+.route-card-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  flex-shrink: 0;
+}
+
+.route-card-line {
+  flex: 1;
+  height: 2px;
+  min-width: 16px;
+  opacity: 0.85;
+}
+
+.route-card-endpoint {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.route-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.route-card-btn {
+  height: 21px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 9.5px;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+
+.route-card-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.route-card-btn.danger:hover {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.route-card-btn svg {
+  width: 11px;
+  height: 11px;
 }
 

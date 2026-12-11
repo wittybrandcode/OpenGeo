@@ -1896,6 +1896,172 @@ async function test(name, fn) {
     }
   });
 
+  // 34. Arc Manager & Self-Contained AE Comp Route Discovery, Live Patch & Stagger
+  await test('Arc Manager: self-contained comp route recovery, non-destructive live patch, stagger & manager UI', async () => {
+    const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
+    const FeatureManager = loadBrowserClass('client/js/core/FeatureManager.js', 'FeatureManager', { require, GeoRouteMath });
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', { GeoRouteMath });
+
+    const vhSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const dispSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
+    for (const cmd of ["'route.patchLive'", "'route.select'", "'route.stagger'"]) {
+      assert.strictEqual(dispSrc.includes(cmd), true, `bridgeDispatcher.jsx missing ${cmd}`);
+    }
+
+    // 1. Host opengeoFeatureList recovers routeState from CTRL marker + liveEffect edits
+    const samplePayload = GeoRouteMath.buildRoutePayload({
+      featureId: 'route-algiers-paris-777',
+      startLat: 36.7538, startLng: 3.0588, startName: 'Algiers',
+      endLat: 48.8566, endLng: 2.3522, endName: 'Paris',
+      arcMode: 'arch3d', archCurvature: 120, archTilt: 70
+    });
+    const markerComment = 'opengeo:routeState:' + JSON.stringify(samplePayload.routeState);
+    const makeFx = (entries) => ({
+      property: (k) => entries[k] !== undefined ? { property: () => ({ value: entries[k], numKeys: 0, setValue(v) { entries[k] = v; } }) } : null
+    });
+    const shapeEntries = { Visible: 1, 'Curvature %': 145, 'Arch Tilt': 74, 'Stroke Width': 6 };
+    const startDiscEntries = { 'Disc Size': 22 };
+    const ctrlLayers = [
+      {
+        index: 1,
+        name: 'OG - Algiers → Paris - CTRL',
+        comment: 'opengeo:feature:route-algiers-paris-777:controller',
+        enabled: true,
+        selected: false,
+        property: (p) => p === 'ADBE Marker'
+          ? { numKeys: 1, keyValue: () => ({ comment: markerComment }), setValueAtTime() {} }
+          : makeFx({})
+      },
+      {
+        index: 2,
+        name: 'Route - Algiers → Paris - ROUTE ARC',
+        comment: 'opengeo:feature:route-algiers-paris-777:shape:route-arc',
+        enabled: true,
+        selected: false,
+        property: (p) => p === 'ADBE Effect Parade' ? makeFx(shapeEntries) : null
+      },
+      {
+        index: 3,
+        name: 'OG - Algiers - START DISC',
+        comment: 'opengeo:feature:route-algiers-paris-777:start_disc',
+        enabled: true,
+        selected: false,
+        property: (p) => p === 'ADBE Effect Parade' ? makeFx(startDiscEntries) : null
+      }
+    ];
+    const mockComp = {
+      id: 1,
+      time: 0,
+      numLayers: ctrlLayers.length,
+      layer: (i) => ctrlLayers[i - 1]
+    };
+    const hostSandbox = {
+      $: {}, Math, Number, String, Array, JSON, isFinite,
+      MarkerValue: function MarkerValue(t) { this.text = t; this.comment = ''; },
+      ensureComp: () => mockComp,
+      withUndoGroup: (_n, fn) => fn(),
+      opengeoProp: (l, m, d) => l.property(m) || l.property(d)
+    };
+    vm.createContext(hostSandbox);
+    vm.runInContext(vhSrc, hostSandbox);
+
+    const listed = JSON.parse(hostSandbox.opengeoFeatureList(1));
+    assert.strictEqual(listed.features.length, 1);
+    assert.ok(listed.features[0].routeMeta && listed.features[0].routeMeta.routeState,
+      'opengeoFeatureList must recover routeState from CTRL marker');
+    assert.strictEqual(listed.features[0].routeMeta.liveEffects.curvature, 145);
+
+    // 2. FeatureManager.reconcileHost auto-rehydrates AE-only route into full previewPayload
+    const reg = new FeatureRegistry();
+    const fm = new FeatureManager({
+      activeCompId: 1,
+      aeBridge: {
+        invoke: async (cmd) => cmd === 'feature.list' ? listed : { normalized: 0 }
+      },
+      session: { documentId: 'doc-arc-mgr' },
+      _schedulePreviewRender() {},
+      _scheduleMetadataSave() {}
+    }, reg);
+    fm.storageDir = null;
+    await fm.reconcileHost({ compId: 1 });
+    const recovered = reg.get('route-algiers-paris-777');
+    assert.ok(recovered && recovered.previewPayload && recovered.previewPayload.routeState,
+      'FeatureManager.reconcileHost must reconstruct previewPayload for recovered AE route');
+    assert.strictEqual(recovered.previewPayload.archCurvature, 145, 'Rehydrated route must honor live Curvature % edit from AE');
+    assert.strictEqual(recovered.previewPayload.archTilt, 74, 'Rehydrated route must honor live Arch Tilt edit from AE');
+
+    // 3. Non-destructive opengeoRoutePatchLive updates Effect Controls in-place
+    const patchRes = JSON.parse(hostSandbox.opengeoRoutePatchLive(1, 'route-algiers-paris-777', {
+      curvature: 185, archTilt: 60, strokeWidth: 8, startDiscSize: 26
+    }));
+    assert.ok(patchRes.updated >= 2);
+    assert.strictEqual(shapeEntries['Curvature %'], 185);
+    assert.strictEqual(shapeEntries['Arch Tilt'], 60);
+    assert.strictEqual(shapeEntries['Stroke Width'], 8);
+    assert.strictEqual(startDiscEntries['Disc Size'], 26);
+
+    // 4. RouteArcModal live-patch eligibility check & Manager HTML wiring
+    const modal = new RouteArcModal({ mapState: { latitude: 36, longitude: 3, zoom: 5 } });
+    modal._loadRouteFeatureForEdit(recovered, { skipOpenShow: true });
+    modal.state.archCurvature = 200;
+    assert.strictEqual(modal._canLivePatchExistingRoute(recovered), true,
+      'Editing curvature/tilt/color must use non-destructive live patch');
+    modal.state.startLat = 35.0;
+    assert.strictEqual(modal._canLivePatchExistingRoute(recovered), false,
+      'Changing endpoint coordinates must trigger full geometry rebuild');
+    modal.dispose();
+
+    const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    for (const mgrId of ['id="route-manager-drawer"', 'id="route-manager-list"', 'id="route-manager-new-btn"', 'id="route-scan-comp-btn"', 'id="route-stagger-btn"']) {
+      assert.strictEqual(htmlSrc.includes(mgrId), true, `index.html missing Arc Manager element ${mgrId}`);
+    }
+
+    // 5. Legacy/pre-marker AE route recovery directly from START DISC & END DISC Position expressions + LayersPanel notification
+    const algMerc = GeoRouteMath.latLngToBaseMercator(36.7538, 3.0588);
+    const parMerc = GeoRouteMath.latLngToBaseMercator(48.8566, 2.3522);
+    const legacyLayers = [
+      {
+        index: 1, name: 'OG - Legacy Route - CTRL',
+        comment: 'opengeo:feature:route-legacy-999:controller', enabled: true,
+        property: () => ({ numKeys: 0 })
+      },
+      {
+        index: 2, name: 'Route - Legacy - ROUTE ARC',
+        comment: 'opengeo:feature:route-legacy-999:shape:route-arc', enabled: true,
+        property: (p) => p === 'ADBE Effect Parade' ? makeFx({ Visible: 1, 'Arch Tilt': 68, 'Stroke Width': 5 }) : null
+      },
+      {
+        index: 3, name: 'OG - Algiers - START DISC',
+        comment: 'opengeo:feature:route-legacy-999:start_disc', enabled: true,
+        props: { Position: { expression: `var dx = ${algMerc[0]} - camX;\n[mapPos[0] + dx * s, mapPos[1] + (${algMerc[1]} - camY) * s, mapZ - 3];` } },
+        property: (p) => p === 'ADBE Effect Parade' ? makeFx({ 'Disc Size': 20 }) : null
+      },
+      {
+        index: 4, name: 'OG - Paris - END DISC',
+        comment: 'opengeo:feature:route-legacy-999:end_disc', enabled: true,
+        props: { Position: { expression: `var dx = ${parMerc[0]} - camX;\n[mapPos[0] + dx * s, mapPos[1] + (${parMerc[1]} - camY) * s, mapZ - 3];` } },
+        property: (p) => p === 'ADBE Effect Parade' ? makeFx({ 'Disc Size': 18 }) : null
+      }
+    ];
+    hostSandbox.opengeoTransformProp = (l, _m, d) => (l.props && l.props[d]) || null;
+    hostSandbox.ensureComp = () => ({ id: 2, time: 0, numLayers: legacyLayers.length, layer: i => legacyLayers[i - 1] });
+    const legacyListed = JSON.parse(hostSandbox.opengeoFeatureList(2));
+    assert.strictEqual(legacyListed.features.length, 1);
+    const legacyState = legacyListed.features[0].routeMeta && legacyListed.features[0].routeMeta.routeState;
+    assert.ok(legacyState && legacyState.startName === 'Algiers' && legacyState.endName === 'Paris',
+      'opengeoFeatureList must recover legacy routes from START DISC / END DISC layers even without marker');
+    assert.ok(Math.abs(legacyState.startLat - 36.7538) < 0.01 && Math.abs(legacyState.endLat - 48.8566) < 0.01,
+      'Recovered legacy route coordinates must match original lat/lng');
+    assert.strictEqual(legacyState.arcMode, 'arch3d');
+
+    // Verify reconcileHost notifies FeatureRegistry listeners (so LayersPanel updates!)
+    let layersNotified = 0;
+    reg.onChange(() => { layersNotified++; });
+    await fm.reconcileHost({ compId: 1 });
+    assert.ok(layersNotified >= 1, 'reconcileHost must notify FeatureRegistry listeners so LayersPanel renders discovered routes');
+  });
+
   console.log('====================================');
   console.log(`Post-Audit Regression Tests: ${passed} passed, ${failed} failed`);
   console.log('====================================');

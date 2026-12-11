@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=19">
+  <link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
@@ -1018,6 +1018,14 @@
           <select id="route-active-select" class="route-studio-switcher" style="display: none;" title="Switch existing route to edit" aria-label="Switch existing route to edit"></select>
         </div>
         <div class="route-studio-topbar-actions">
+          <button type="button" class="route-topbar-btn active" id="route-manager-toggle-btn" title="Show or hide Composition Arc Manager">
+            <i data-lucide="layers"></i>
+            <span id="route-manager-count-label">Routes (0)</span>
+          </button>
+          <button type="button" class="route-topbar-btn" id="route-scan-comp-btn" title="Scan active After Effects composition for existing routes">
+            <i data-lucide="refresh-cw"></i>
+            <span>Scan Comp</span>
+          </button>
           <button type="button" class="geojson-tiny-btn" id="route-new-btn" style="display: none;" title="Create a new route">+ New</button>
           <button type="button" class="geojson-modal-close-btn" id="route-modal-close" title="Close Route Arc Studio" aria-label="Close Route Arc Studio">
             <i data-lucide="x"></i>
@@ -1026,6 +1034,18 @@
       </div>
 
       <div class="route-studio-workspace">
+        <!-- Far Left: Arc Manager Drawer (Discovered Composition Routes) -->
+        <aside class="route-manager-drawer" id="route-manager-drawer" aria-label="Composition Route Arc Manager">
+          <div class="route-manager-head">
+            <span class="route-manager-head-title">Comp Routes</span>
+            <div class="route-manager-head-actions">
+              <button type="button" class="geojson-tiny-btn" id="route-manager-new-btn" title="Create a brand-new route arc">+ New</button>
+              <button type="button" class="geojson-tiny-btn" id="route-stagger-btn" style="display: none;" title="Sequence all composition routes one after another">Stagger</button>
+            </div>
+          </div>
+          <div class="route-manager-list" id="route-manager-list"></div>
+        </aside>
+
         <!-- Left: Interactive Map Picker (Matches GeoJSON Studio) -->
         <div class="route-map-pane" id="route-modal-map-pane">
           <canvas class="route-map-canvas" id="route-modal-map-canvas"></canvas>
@@ -1426,7 +1446,7 @@
   <script src="js/core/geometry/FrustumMath.js?v=1"></script>
   <script src="js/core/geometry/TileMath.js?v=1"></script>
   <script src="js/core/geometry/PolylineMath.js?v=2"></script>
-  <script src="js/core/geometry/GeoRouteMath.js?v=1"></script>
+  <script src="js/core/geometry/GeoRouteMath.js?v=3"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
   <script src="js/tiles/PlacementExpander.js?v=2"></script>
@@ -1443,7 +1463,7 @@
   <script src="js/core/GeoJSONEngine.js?v=2"></script>
   <script src="js/core/GeoJSONValidator.js?v=2"></script>
   <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
-  <script src="js/overlays/FeatureOverlayLayer.js?v=2"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=3"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
@@ -1458,12 +1478,12 @@
   <script src="js/ui/TooltipManager.js?v=2"></script>
   <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
-  <script src="js/ui/LayersPanel.js?v=4"></script>
+  <script src="js/ui/LayersPanel.js?v=6"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=13"></script>
+  <script src="js/ui/ToolbarController.js?v=15"></script>
   <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
-  <script src="js/ui/RouteArcModal.js?v=1"></script>
+  <script src="js/ui/RouteArcModal.js?v=3"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
@@ -1493,7 +1513,7 @@
   <script src="js/core/SyncManager.js?v=11"></script>
   <script src="js/core/FinalizeController.js?v=16"></script>
   <script src="js/core/VectorMapManager.js?v=15"></script>
-  <script src="js/core/FeatureManager.js?v=5"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/core/FeatureManager.js?v=7"></script>
+  <script src="js/app.js?v=24"></script>
 </body>
 </html>

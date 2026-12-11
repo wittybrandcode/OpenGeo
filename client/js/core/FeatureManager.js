@@ -275,6 +275,23 @@ class FeatureManager {
         const sourcePath = this._shouldPersistPayload(type, sourceId) ? this._getPayloadPath(host.id) : null;
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, wasHostPresent: true, ae: host }, { silent: true });
       }
+      if (host.routeMeta && host.routeMeta.routeState && typeof GeoRouteMath !== 'undefined' && typeof GeoRouteMath.buildRoutePayload === 'function') {
+        const existingItem = this.registry.get(host.id);
+        if (existingItem && !existingItem.previewPayload) {
+          try {
+            const rs = Object.assign({}, host.routeMeta.routeState);
+            const live = host.routeMeta.liveEffects || {};
+            if (Number.isFinite(live.curvature)) {
+              if (rs.arcMode === 'arch3d') rs.archCurvature = live.curvature;
+              else rs.curveBend = live.curvature;
+            }
+            if (Number.isFinite(live.archTilt)) rs.archTilt = live.archTilt;
+            if (Number.isFinite(live.strokeWidth) && live.strokeWidth > 0) rs.strokeWidth = live.strokeWidth;
+            const recoveredPayload = GeoRouteMath.buildRoutePayload(rs);
+            this.registry.attachPreview(host.id, recoveredPayload, { silent: true });
+          } catch (_recErr) {}
+        }
+      }
     }
     this.registry.list().forEach(item => {
       if (this._featureOperations && this._featureOperations.has(item.id)) return;
@@ -282,6 +299,12 @@ class FeatureManager {
         this.registry.setHostState(item.id, null, { silent: true });
       }
     });
+    if (options.notify !== false && !options.hydrateRevision) {
+      this.registry.replaceAll(this.registry.list());
+      if (this.app && typeof this.app._schedulePreviewRender === 'function') {
+        this.app._schedulePreviewRender();
+      }
+    }
     return true;
   }
 
@@ -376,6 +399,79 @@ class FeatureManager {
       this.app._scheduleMetadataSave();
       return true;
     });
+  }
+
+  async patchRouteLive(id, routeState) {
+    return this._queueFeatureOperation(id, async () => {
+      this._assertFeatureMutationAllowed();
+      const item = this.registry.get(id);
+      if (!item || typeof GeoRouteMath === 'undefined') return false;
+      const compId = this.app.activeCompId;
+      const nextState = Object.assign({}, routeState, { featureId: id });
+      const payload = GeoRouteMath.buildRoutePayload(nextState);
+
+      if (item.hostPresent && compId && this.app.aeBridge) {
+        const curvature = payload.arcMode === 'arch3d' ? payload.archCurvature : (payload.arcMode === 'line' ? 0 : payload.curveBend);
+        await this.app.aeBridge.invoke('route.patchLive', {
+          compId,
+          featureId: id,
+          patch: {
+            curvature,
+            archTilt: payload.archTilt,
+            strokeColor: payload.strokeColor,
+            strokeWidth: payload.strokeWidth,
+            standUpright: payload.standUpright,
+            showStartDisc: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.showDisc : true,
+            startDiscSize: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discSize : 18,
+            startDiscColor: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discColor : undefined,
+            showStartLabel: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.showLabel : true,
+            showEndDisc: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.showDisc : true,
+            endDiscSize: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.discSize : 18,
+            endDiscColor: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.discColor : undefined,
+            showEndLabel: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.showLabel : true,
+            routeState: payload.routeState
+          }
+        });
+      }
+      if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
+      this.registry.attachPreview(id, payload, { silent: false });
+      this.app._schedulePreviewRender();
+      this.app._scheduleMetadataSave();
+      return true;
+    });
+  }
+
+  async duplicateRoute(id) {
+    const item = this.registry.get(id);
+    if (!item || item.type !== 'route' || typeof GeoRouteMath === 'undefined') return null;
+    const baseState = (item.previewPayload && item.previewPayload.routeState)
+      ? Object.assign({}, item.previewPayload.routeState)
+      : null;
+    if (!baseState) return null;
+    const copyName = `${baseState.name || item.name || 'Route'} (Copy)`.slice(0, 80);
+    const uniqueId = `route-copy-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+    const payload = GeoRouteMath.buildRoutePayload(Object.assign({}, baseState, {
+      featureId: uniqueId,
+      name: copyName
+    }));
+    if (this.app.activeCompId) {
+      await this.drawPayloadInAE(payload, 'route');
+    } else {
+      await this.registerPreview(payload, 'route');
+    }
+    return payload;
+  }
+
+  async selectRouteInAE(id) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge) return null;
+    return this.app.aeBridge.invoke('route.select', { compId, featureId: id });
+  }
+
+  async staggerRoutes(featureIds, gapSeconds = 0.4) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge || !Array.isArray(featureIds) || !featureIds.length) return null;
+    return this.app.aeBridge.invoke('route.stagger', { compId, featureIds, gapSeconds });
   }
 
   registerPin(pinSpec = {}) {
