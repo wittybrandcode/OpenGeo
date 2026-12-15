@@ -212,26 +212,63 @@ class GeoRouteMath {
   }
 
   /**
-   * Computes pixel label offsets for Start (A) and End (B) so labels never collide with the arc or pulse ring.
+   * Computes pixel label offsets for Start (A) and End (B) so labels (including callout pills)
+   * never collide with the disc, arc, or pulse ring, supporting 9 anchor presets + custom X/Y offsets.
    */
-  static computeLabelOffset(role, positionMode, chord, discSize = 18) {
-    const pad = Math.round(Math.max(24, (Number(discSize) || 18) * 1.25 + 15));
-    const mode = String(positionMode || 'auto').toLowerCase();
-    if (mode === 'top') return [0, -pad];
-    if (mode === 'bottom') return [0, pad + 4];
-    if (mode === 'left') return [-(pad + 18), 0];
-    if (mode === 'right') return [pad + 18, 0];
+  static computeLabelOffset(role, positionMode, chord, discSize = 18, opts = {}) {
+    const discR = Math.max(8, (Number(discSize) || 18) * 0.65);
+    const labelText = String((opts && opts.labelText) || '');
+    const isBoxed = opts && (opts.labelStyle === 'pill' || opts.labelStyle === 'tag');
+    const padX = Number.isFinite(Number(opts && opts.labelPaddingX)) ? Number(opts.labelPaddingX) : 14;
+    const padY = Number.isFinite(Number(opts && opts.labelPaddingY)) ? Number(opts.labelPaddingY) : 8;
+    const customX = Number.isFinite(Number(opts && opts.offsetX)) ? Number(opts.offsetX) : 0;
+    const customY = Number.isFinite(Number(opts && opts.offsetY)) ? Number(opts.offsetY) : 0;
 
-    // Auto mode: push away from chord direction so text sits cleanly outside the arc
-    const dx = chord && Number.isFinite(chord.dx) ? chord.dx : 1;
-    const dy = chord && Number.isFinite(chord.dy) ? chord.dy : 0;
-    const len = Math.hypot(dx, dy) || 1;
-    const ux = dx / len;
-    const uy = dy / len;
-    const dir = role === 'start' ? -1 : 1;
-    const ox = Math.round(ux * dir * (pad + 10));
-    const oy = Math.round(uy * dir * (pad + 4) - (Math.abs(uy) < 0.35 ? 10 : 0));
-    return [ox, oy];
+    // Estimate rendered callout box half-extents for collision-free default placement
+    const estHalfW = Math.max(24, Math.min(115, (labelText.length || 6) * 4.4 + (isBoxed ? padX : 4)));
+    const estHalfH = isBoxed ? (11 + padY) : 11;
+    const clearY = Math.round(discR + estHalfH + 10);
+    const clearX = Math.round(discR + estHalfW + 10);
+    const diagX = Math.round(discR * 0.7 + estHalfW * 0.72 + 8);
+    const diagY = Math.round(discR * 0.7 + estHalfH + 8);
+
+    const mode = String(positionMode || 'auto').toLowerCase();
+    let bx = 0;
+    let by = 0;
+    if (mode === 'top') {
+      bx = 0; by = -clearY;
+    } else if (mode === 'bottom') {
+      bx = 0; by = clearY + 2;
+    } else if (mode === 'left') {
+      bx = -clearX; by = 0;
+    } else if (mode === 'right') {
+      bx = clearX; by = 0;
+    } else if (mode === 'top-left') {
+      bx = -diagX; by = -diagY;
+    } else if (mode === 'top-right') {
+      bx = diagX; by = -diagY;
+    } else if (mode === 'bottom-left') {
+      bx = -diagX; by = diagY + 2;
+    } else if (mode === 'bottom-right') {
+      bx = diagX; by = diagY + 2;
+    } else {
+      // Auto mode: place cleanly outside the arc chord without touching the disc
+      const dx = chord && Number.isFinite(chord.dx) ? chord.dx : 1;
+      const dy = chord && Number.isFinite(chord.dy) ? chord.dy : 0;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const dir = role === 'start' ? -1 : 1;
+      if (Math.abs(uy) < 0.45) {
+        // Mostly horizontal route: place slightly outside + cleanly above/below disc
+        bx = Math.round(ux * dir * (discR + estHalfW * 0.65 + 10));
+        by = -(clearY - 2);
+      } else {
+        bx = Math.round(ux * dir * clearX);
+        by = Math.round(uy * dir * clearY);
+      }
+    }
+    return [Math.round(bx + customX), Math.round(by + customY)];
   }
 
   static hexToRgb01Alpha(hex, fallbackHex = '#f59e0b') {
@@ -330,6 +367,36 @@ class GeoRouteMath {
     const trackPathNull = options.trackPathNull === true;
     const standUpright = options.standUpright === true;
 
+    const allowedHeadStyles = ['none', 'arrow', 'plane', 'ship', 'dot'];
+    const headStyle = allowedHeadStyles.includes(String(options.headStyle || '').toLowerCase())
+      ? String(options.headStyle).toLowerCase()
+      : 'none';
+    const headSize = this.clamp(options.headSize, 8, 64, 22);
+    const gradientStroke = options.gradientStroke === true;
+    const casingEnabled = options.casingEnabled === true;
+    const glowEnabled = options.glowEnabled === true;
+    const showDistanceCounter = options.showDistanceCounter === true;
+    const distanceUnit = String(options.distanceUnit || 'km').toLowerCase() === 'mi' ? 'mi' : 'km';
+    const allowedLabelStyles = ['plain', 'pill', 'tag'];
+    const labelStyle = allowedLabelStyles.includes(String(options.labelStyle || '').toLowerCase())
+      ? String(options.labelStyle).toLowerCase()
+      : 'plain';
+    const labelRounded = options.labelRounded !== undefined
+      ? Boolean(options.labelRounded)
+      : (labelStyle === 'pill');
+    const rawRadius = options.labelCornerRadius !== undefined
+      ? this.clamp(options.labelCornerRadius, 0, 40, labelStyle === 'pill' ? 16 : 0)
+      : (labelStyle === 'pill' ? 16 : 0);
+    const labelCornerRadius = labelRounded ? rawRadius : 0;
+    const labelPaddingX = this.clamp(options.labelPaddingX, 4, 48, 14);
+    const labelPaddingY = this.clamp(options.labelPaddingY, 2, 32, 8);
+    const labelBgOpacity = this.clamp(options.labelBgOpacity, 0, 100, 86);
+    const labelAutoOrient = options.labelAutoOrient !== undefined ? Boolean(options.labelAutoOrient) : true;
+    const labelRotation = this.clamp(options.labelRotation, -180, 180, 0);
+    const autoArchHeight = options.autoArchHeight === true;
+    const autoShy = options.autoShy !== undefined ? Boolean(options.autoShy) : false;
+    const aeLabelColorIndex = this.clamp(options.aeLabelColorIndex, 1, 16, ((uid % 10) + 2));
+
     const rawStart = options.startNode || {};
     const rawEnd = options.endNode || {};
     const allowedDiscStyles = ['dot-ring', 'target', 'pulse', 'ring'];
@@ -348,6 +415,10 @@ class GeoRouteMath {
     const endDiscSize = this.clamp(rawEnd.discSize !== undefined ? rawEnd.discSize : options.endDiscSize, 6, 64, 18);
     const startLabelPos = String(rawStart.labelPosition || options.startLabelPosition || 'auto');
     const endLabelPos = String(rawEnd.labelPosition || options.endLabelPosition || 'auto');
+    const startLabelOffsetX = this.clamp(rawStart.labelOffsetX !== undefined ? rawStart.labelOffsetX : options.startLabelOffsetX, -400, 400, 0);
+    const startLabelOffsetY = this.clamp(rawStart.labelOffsetY !== undefined ? rawStart.labelOffsetY : options.startLabelOffsetY, -400, 400, 0);
+    const endLabelOffsetX = this.clamp(rawEnd.labelOffsetX !== undefined ? rawEnd.labelOffsetX : options.endLabelOffsetX, -400, 400, 0);
+    const endLabelOffsetY = this.clamp(rawEnd.labelOffsetY !== undefined ? rawEnd.labelOffsetY : options.endLabelOffsetY, -400, 400, 0);
 
     const startNode = {
       role: 'start',
@@ -365,7 +436,15 @@ class GeoRouteMath {
       labelColorHex: startLabelHex,
       labelColor: this.hexToRgb01Alpha(startLabelHex),
       labelPosition: startLabelPos,
-      labelOffset: this.computeLabelOffset('start', startLabelPos, built.chord, startDiscSize),
+      labelOffsetX: startLabelOffsetX,
+      labelOffsetY: startLabelOffsetY,
+      labelBaseOffset: this.computeLabelOffset('start', startLabelPos, built.chord, startDiscSize, {
+        labelText: startName, labelStyle, labelPaddingX, labelPaddingY
+      }),
+      labelOffset: this.computeLabelOffset('start', startLabelPos, built.chord, startDiscSize, {
+        labelText: startName, labelStyle, labelPaddingX, labelPaddingY,
+        offsetX: startLabelOffsetX, offsetY: startLabelOffsetY
+      }),
       popIn: rawStart.popIn !== undefined ? Boolean(rawStart.popIn) : (options.animateEndpoints !== false),
       pulse: startDiscStyle === 'pulse' || rawStart.pulse === true
     };
@@ -386,7 +465,15 @@ class GeoRouteMath {
       labelColorHex: endLabelHex,
       labelColor: this.hexToRgb01Alpha(endLabelHex),
       labelPosition: endLabelPos,
-      labelOffset: this.computeLabelOffset('end', endLabelPos, built.chord, endDiscSize),
+      labelOffsetX: endLabelOffsetX,
+      labelOffsetY: endLabelOffsetY,
+      labelBaseOffset: this.computeLabelOffset('end', endLabelPos, built.chord, endDiscSize, {
+        labelText: endName, labelStyle, labelPaddingX, labelPaddingY
+      }),
+      labelOffset: this.computeLabelOffset('end', endLabelPos, built.chord, endDiscSize, {
+        labelText: endName, labelStyle, labelPaddingX, labelPaddingY,
+        offsetX: endLabelOffsetX, offsetY: endLabelOffsetY
+      }),
       popIn: rawEnd.popIn !== undefined ? Boolean(rawEnd.popIn) : (options.animateEndpoints !== false),
       pulse: endDiscStyle === 'pulse' || rawEnd.pulse === true
     };
@@ -438,6 +525,7 @@ class GeoRouteMath {
       curveBend,
       archCurvature,
       zArchElevation,
+      autoArchHeight,
       archTilt,
       groundShadow,
       color: colorHex,
@@ -447,6 +535,23 @@ class GeoRouteMath {
       dashLength,
       dashGap,
       taperEnabled,
+      gradientStroke,
+      casingEnabled,
+      glowEnabled,
+      headStyle,
+      headSize,
+      showDistanceCounter,
+      distanceUnit,
+      labelStyle,
+      labelRounded,
+      labelCornerRadius,
+      labelPaddingX,
+      labelPaddingY,
+      labelBgOpacity,
+      labelAutoOrient,
+      labelRotation,
+      autoShy,
+      aeLabelColorIndex,
       animateReveal,
       revealDuration,
       easing,
@@ -461,6 +566,8 @@ class GeoRouteMath {
       showStartLabel: startNode.showLabel,
       startLabelColor: startNode.labelColorHex,
       startLabelPosition: startNode.labelPosition,
+      startLabelOffsetX: startNode.labelOffsetX,
+      startLabelOffsetY: startNode.labelOffsetY,
       showEndDisc: endNode.showDisc,
       endDiscStyle: endNode.discStyle,
       endDiscSize: endNode.discSize,
@@ -468,6 +575,8 @@ class GeoRouteMath {
       showEndLabel: endNode.showLabel,
       endLabelColor: endNode.labelColorHex,
       endLabelPosition: endNode.labelPosition,
+      endLabelOffsetX: endNode.labelOffsetX,
+      endLabelOffsetY: endNode.labelOffsetY,
       animateEndpoints: startNode.popIn || endNode.popIn
     };
 
@@ -491,6 +600,7 @@ class GeoRouteMath {
       curveBend,
       archCurvature,
       zArchElevation,
+      autoArchHeight,
       archTilt,
       groundShadow,
       distanceKm,
@@ -510,6 +620,23 @@ class GeoRouteMath {
       dashLength,
       dashGap,
       taperEnabled,
+      gradientStroke,
+      casingEnabled,
+      glowEnabled,
+      headStyle,
+      headSize,
+      showDistanceCounter,
+      distanceUnit,
+      labelStyle,
+      labelRounded,
+      labelCornerRadius,
+      labelPaddingX,
+      labelPaddingY,
+      labelBgOpacity,
+      labelAutoOrient,
+      labelRotation,
+      autoShy,
+      aeLabelColorIndex,
       fillColor: strokeColor,
       fillOpacity: 0,
       animateReveal,
@@ -537,6 +664,335 @@ class GeoRouteMath {
       }],
       labels
     };
+  }
+
+  /**
+   * Broadcast style presets (D1).
+   */
+  static get PRESETS() {
+    return Object.freeze({
+      news3d: {
+        label: 'News 3D',
+        arcMode: 'arch3d',
+        archCurvature: 100,
+        autoArchHeight: true,
+        zArchElevation: 180,
+        archTilt: 68,
+        groundShadow: true,
+        color: '#f59e0b',
+        strokeWidth: 4.5,
+        lineStyle: 'solid',
+        gradientStroke: true,
+        casingEnabled: false,
+        glowEnabled: true,
+        taperEnabled: false,
+        headStyle: 'arrow',
+        headSize: 22,
+        showDistanceCounter: true,
+        labelStyle: 'pill',
+        labelRounded: true,
+        labelCornerRadius: 16,
+        labelPaddingX: 14,
+        labelPaddingY: 8,
+        labelBgOpacity: 86,
+        labelAutoOrient: true,
+        labelRotation: 0,
+        startDiscStyle: 'dot-ring',
+        startDiscColor: '#10b981',
+        endDiscStyle: 'pulse',
+        endDiscColor: '#f59e0b',
+        trailMode: 'draw',
+        easing: 'easeInOut',
+        autoShy: true,
+        trackPathNull: true
+      },
+      documentary: {
+        label: 'Documentary',
+        arcMode: 'curved2d',
+        curveBend: 40,
+        groundShadow: true,
+        color: '#ffffff',
+        strokeWidth: 3.5,
+        lineStyle: 'dashed',
+        gradientStroke: false,
+        casingEnabled: true,
+        glowEnabled: false,
+        taperEnabled: false,
+        headStyle: 'plane',
+        headSize: 24,
+        showDistanceCounter: true,
+        labelStyle: 'tag',
+        labelRounded: false,
+        labelCornerRadius: 0,
+        labelPaddingX: 14,
+        labelPaddingY: 7,
+        labelBgOpacity: 92,
+        labelAutoOrient: true,
+        labelRotation: 0,
+        startDiscStyle: 'dot-ring',
+        startDiscColor: '#10b981',
+        endDiscStyle: 'dot-ring',
+        endDiscColor: '#38bdf8',
+        trailMode: 'draw',
+        easing: 'easeInOut',
+        autoShy: true,
+        trackPathNull: true
+      },
+      tactical: {
+        label: 'Tactical',
+        arcMode: 'arch3d',
+        archCurvature: 120,
+        autoArchHeight: true,
+        zArchElevation: 220,
+        archTilt: 74,
+        groundShadow: true,
+        color: '#ef4444',
+        strokeWidth: 4,
+        lineStyle: 'solid',
+        gradientStroke: false,
+        casingEnabled: false,
+        glowEnabled: true,
+        taperEnabled: true,
+        headStyle: 'dot',
+        headSize: 18,
+        showDistanceCounter: true,
+        labelStyle: 'tag',
+        labelRounded: false,
+        labelCornerRadius: 0,
+        labelPaddingX: 12,
+        labelPaddingY: 6,
+        labelBgOpacity: 90,
+        labelAutoOrient: true,
+        labelRotation: 0,
+        startDiscStyle: 'target',
+        startDiscColor: '#f97316',
+        endDiscStyle: 'pulse',
+        endDiscColor: '#ef4444',
+        trailMode: 'comet',
+        easing: 'easeOut',
+        autoShy: true,
+        trackPathNull: true
+      },
+      minimal: {
+        label: 'Minimal',
+        arcMode: 'curved2d',
+        curveBend: 30,
+        groundShadow: false,
+        color: '#38bdf8',
+        strokeWidth: 2.5,
+        lineStyle: 'solid',
+        gradientStroke: false,
+        casingEnabled: false,
+        glowEnabled: false,
+        taperEnabled: false,
+        headStyle: 'arrow',
+        headSize: 18,
+        showDistanceCounter: false,
+        labelStyle: 'plain',
+        labelRounded: false,
+        labelCornerRadius: 0,
+        labelAutoOrient: true,
+        labelRotation: 0,
+        startDiscStyle: 'ring',
+        startDiscColor: '#38bdf8',
+        endDiscStyle: 'ring',
+        endDiscColor: '#a855f7',
+        trailMode: 'draw',
+        easing: 'easeInOut',
+        autoShy: true,
+        trackPathNull: false
+      }
+    });
+  }
+
+  /**
+   * Computes 3 cinematic Auto-Fly camera keyframes along a route (C1).
+   */
+  static computeCameraFlyoverKeyframes(routeState, options = {}) {
+    if (!routeState) return [];
+    const sLat = Number(routeState.startLat);
+    const sLng = Number(routeState.startLng);
+    const eLat = Number(routeState.endLat);
+    const eLng = Number(routeState.endLng);
+    if (!Number.isFinite(sLat) || !Number.isFinite(sLng) || !Number.isFinite(eLat) || !Number.isFinite(eLng)) return [];
+
+    const startTime = Number.isFinite(Number(options.startTime)) ? Number(options.startTime) : 0;
+    const duration = this.clamp(options.duration !== undefined ? options.duration : routeState.revealDuration, 0.5, 30, 2.5);
+    const distKm = this.haversineDistanceKm(sLat, sLng, eLat, eLng);
+
+    // Choose harmonious overview zoom and close-up endpoint zoom from real distance
+    const fitZoom = this.clamp(Math.log2(26000 / Math.max(40, distKm)), 1.8, 12.5, 4.5);
+    const closeZoom = this.clamp(fitZoom + 1.65, 2.5, 14.0, 6.0);
+    const midPt = this.greatCirclePoints(sLat, sLng, eLat, eLng, 8)[4] || { lat: (sLat + eLat) / 2, lng: (sLng + eLng) / 2 };
+    const is3D = routeState.arcMode === 'arch3d';
+
+    return [
+      {
+        time: startTime,
+        lat: sLat,
+        lng: sLng,
+        zoom: Number(closeZoom.toFixed(2)),
+        pitch: is3D ? 28 : 10,
+        bearing: 0
+      },
+      {
+        time: startTime + duration * 0.5,
+        lat: Number(midPt.lat.toFixed(4)),
+        lng: Number(midPt.lng.toFixed(4)),
+        zoom: Number(fitZoom.toFixed(2)),
+        pitch: is3D ? 38 : 15,
+        bearing: 0
+      },
+      {
+        time: startTime + duration + 0.25,
+        lat: eLat,
+        lng: eLng,
+        zoom: Number(closeZoom.toFixed(2)),
+        pitch: is3D ? 28 : 10,
+        bearing: 0
+      }
+    ];
+  }
+
+  /**
+   * Builds connected multi-stop journey payloads: A -> W1 -> W2 -> B (B1).
+   */
+  static buildMultiStopPayloads(baseState, waypoints = []) {
+    const validStops = (Array.isArray(waypoints) ? waypoints : []).filter(
+      w => w && Number.isFinite(Number(w.lat)) && Number.isFinite(Number(w.lng))
+    );
+    const chain = [
+      { lat: Number(baseState.startLat), lng: Number(baseState.startLng), name: baseState.startName || 'Origin' },
+      ...validStops.map((w, idx) => ({ lat: Number(w.lat), lng: Number(w.lng), name: w.name || `Stop ${idx + 1}` })),
+      { lat: Number(baseState.endLat), lng: Number(baseState.endLng), name: baseState.endName || 'Destination' }
+    ];
+    if (chain.length < 2) return [];
+    const stamp = Date.now().toString(36);
+    const payloads = [];
+    for (let i = 0; i < chain.length - 1; i++) {
+      const from = chain[i];
+      const to = chain[i + 1];
+      const legName = `${from.name} → ${to.name}`;
+      payloads.push(this.buildRoutePayload(Object.assign({}, baseState, {
+        featureId: `route-leg-${stamp}-${i + 1}`,
+        name: legName,
+        startLat: from.lat,
+        startLng: from.lng,
+        startName: from.name,
+        endLat: to.lat,
+        endLng: to.lng,
+        endName: to.name,
+        // Avoid doubling discs on shared intermediate stops
+        showStartDisc: i === 0 ? baseState.showStartDisc !== false : false,
+        showStartLabel: i === 0 ? baseState.showStartLabel !== false : false
+      })));
+    }
+    return payloads;
+  }
+
+  /**
+   * Builds Hub & Spoke fan payloads radiating from Start A to multiple targets B1..Bn (B2).
+   */
+  static buildHubFanPayloads(baseState, targets = []) {
+    const validTargets = (Array.isArray(targets) ? targets : []).filter(
+      t => t && Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng))
+    );
+    if (!validTargets.length) return [];
+    const stamp = Date.now().toString(36);
+    return validTargets.map((t, idx) => {
+      const targetName = this.sanitizeName(t.name, `Target ${idx + 1}`, 60);
+      return this.buildRoutePayload(Object.assign({}, baseState, {
+        featureId: `route-fan-${stamp}-${idx + 1}`,
+        name: `${baseState.startName || 'Hub'} → ${targetName}`,
+        endLat: Number(t.lat),
+        endLng: Number(t.lng),
+        endName: targetName,
+        color: t.color || baseState.color,
+        endDiscColor: t.color || baseState.endDiscColor,
+        // Draw shared hub disc & label only once on the primary spoke
+        showStartDisc: idx === 0 ? baseState.showStartDisc !== false : false,
+        showStartLabel: idx === 0 ? baseState.showStartLabel !== false : false
+      }));
+    });
+  }
+
+  /**
+   * Zero-dependency CSV & GPX route importer (B3).
+   * CSV columns: startName,startLat,startLng,endName,endLat,endLng[,color]
+   * GPX: parses <trkpt lat=".." lon=".."> or <wpt lat=".." lon="..">
+   */
+  static parseRouteImportText(text, fileName = '') {
+    const raw = String(text || '').trim();
+    if (!raw) return { format: 'unknown', routes: [], waypoints: [] };
+    const lowerName = String(fileName || '').toLowerCase();
+
+    if (lowerName.endsWith('.gpx') || raw.indexOf('<gpx') !== -1 || raw.indexOf('<trkpt') !== -1 || raw.indexOf('<wpt') !== -1) {
+      const pts = [];
+      const tagRe = /<(?:trkpt|wpt|rtept)\b([^>]*)>([\s\S]*?)<\/(?:trkpt|wpt|rtept)>|<(?:trkpt|wpt|rtept)\b([^>]*)\/>/gi;
+      let m;
+      while ((m = tagRe.exec(raw)) !== null) {
+        const attrs = m[1] || m[3] || '';
+        const body = m[2] || '';
+        const latM = /\blat=["'](-?[0-9.]+)["']/i.exec(attrs);
+        const lonM = /\blon=["'](-?[0-9.]+)["']/i.exec(attrs);
+        if (!latM || !lonM) continue;
+        const lat = Number(latM[1]);
+        const lng = Number(lonM[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        const nmM = /<name>([^<]+)<\/name>/i.exec(body);
+        pts.push({ lat, lng, name: nmM ? nmM[1].trim() : '' });
+      }
+      if (pts.length < 2) return { format: 'gpx', routes: [], waypoints: [] };
+      // Downsample GPX trackpoints into at most 6 clean stops (start + up to 4 stops + end)
+      const sampled = [];
+      const maxStops = Math.min(pts.length, 6);
+      for (let i = 0; i < maxStops; i++) {
+        const idx = Math.round((i / (maxStops - 1)) * (pts.length - 1));
+        const p = pts[idx];
+        sampled.push({
+          lat: p.lat,
+          lng: p.lng,
+          name: p.name || (i === 0 ? 'Start' : (i === maxStops - 1 ? 'Finish' : `Point ${i}`))
+        });
+      }
+      return {
+        format: 'gpx',
+        routes: [{
+          startName: sampled[0].name,
+          startLat: sampled[0].lat,
+          startLng: sampled[0].lng,
+          endName: sampled[sampled.length - 1].name,
+          endLat: sampled[sampled.length - 1].lat,
+          endLng: sampled[sampled.length - 1].lng
+        }],
+        waypoints: sampled.slice(1, -1)
+      };
+    }
+
+    // CSV parser
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const routes = [];
+    for (let i = 0; i < lines.length; i++) {
+      const cols = lines[i].split(',').map(c => c.replace(/^["']|["']$/g, '').trim());
+      if (cols.length < 6) continue;
+      const sLat = Number(cols[1]);
+      const sLng = Number(cols[2]);
+      const eLat = Number(cols[4]);
+      const eLng = Number(cols[5]);
+      if (!Number.isFinite(sLat) || !Number.isFinite(sLng) || !Number.isFinite(eLat) || !Number.isFinite(eLng)) {
+        continue; // Skip header row or malformed lines
+      }
+      routes.push({
+        startName: cols[0] || 'Origin',
+        startLat: sLat,
+        startLng: sLng,
+        endName: cols[3] || 'Destination',
+        endLat: eLat,
+        endLng: eLng,
+        color: cols[6] && /^#?[0-9a-f]{3,6}$/i.test(cols[6]) ? this.normalizeHex(cols[6]) : undefined
+      });
+    }
+    return { format: 'csv', routes, waypoints: [] };
   }
 }
 

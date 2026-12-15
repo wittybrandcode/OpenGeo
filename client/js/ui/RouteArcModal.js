@@ -48,15 +48,31 @@
       this._editingFeatureId = null;
       this._loadedEditSnapshot = null;
       this._managerOpen = true;
-      this._pickMode = 'pick-start'; // 'pick-start' | 'pick-end' | 'pan'
+      this._pickMode = 'pick-start'; // 'pick-start' | 'pick-end' | 'pick-stop' | 'pick-fan' | 'pan'
       this._hasPickedStart = false;
       this._hasPickedEnd = false;
       this._userEditedRouteName = false;
-      this._draggingEndpoint = null; // 'start' | 'end' | null
+      this._draggingEndpoint = null; // 'start' | 'end' | 'apex' | null
       this._isPanning = false;
       this._panStartX = 0;
       this._panStartY = 0;
       this._panMoved = false;
+
+      // Batch 2 & 3 interactive states
+      this._waypoints = [];
+      this._fanTargets = [];
+      this._activePreset = 'news3d';
+      this._previewProgress = 1;
+      this._isPlayingPreview = false;
+      this._playRafId = null;
+      this._playStartMs = 0;
+      this._lastApexScreenPt = null;
+      this._lastChordScreen = null;
+      this._lastLabelBoxes = { start: null, end: null };
+      this._showOtherRoutes = true;
+      this._ghostNodes = [];
+      this._activeSnapNode = null;
+      this._lastLabelBoxes = { start: null, end: null };
 
       this._modalViewport = this._createModalViewport();
       this.state = this._defaultState();
@@ -75,12 +91,29 @@
         curveBend: 40,
         archCurvature: 100,
         zArchElevation: 180,
+        autoArchHeight: true,
         archTilt: 68,
         groundShadow: true,
         standUpright: false,
         color: '#f59e0b',
-        strokeWidth: 4,
+        strokeWidth: 4.5,
         lineStyle: 'solid',
+        gradientStroke: true,
+        casingEnabled: false,
+        glowEnabled: true,
+        headStyle: 'arrow',
+        headSize: 22,
+        showDistanceCounter: true,
+        distanceUnit: 'km',
+        labelStyle: 'pill',
+        labelRounded: true,
+        labelCornerRadius: 16,
+        labelPaddingX: 14,
+        labelPaddingY: 8,
+        labelBgOpacity: 86,
+        labelAutoOrient: true,
+        labelRotation: 0,
+        autoShy: true,
         revealDuration: 2.5,
         easing: 'easeInOut',
         trailMode: 'draw',
@@ -94,12 +127,16 @@
         startDiscColor: '#10b981',
         showStartLabel: true,
         startLabelPosition: 'auto',
+        startLabelOffsetX: 0,
+        startLabelOffsetY: 0,
         showEndDisc: true,
         endDiscStyle: 'pulse',
         endDiscSize: 18,
         endDiscColor: '#f59e0b',
         showEndLabel: true,
-        endLabelPosition: 'auto'
+        endLabelPosition: 'auto',
+        endLabelOffsetX: 0,
+        endLabelOffsetY: 0
       };
     }
 
@@ -167,6 +204,9 @@
         managerToggleBtn: byId('route-manager-toggle-btn'),
         managerCountLabel: byId('route-manager-count-label'),
         scanCompBtn: byId('route-scan-comp-btn'),
+        importFileBtn: byId('route-import-file-btn'),
+        importFileInput: byId('route-import-file-input'),
+        flyCameraBtn: byId('route-fly-camera-btn'),
         managerDrawer: byId('route-manager-drawer'),
         managerList: byId('route-manager-list'),
         managerNewBtn: byId('route-manager-new-btn'),
@@ -181,14 +221,27 @@
         mapCanvas: byId('route-modal-map-canvas'),
         pickStartBtn: byId('route-mode-pick-start'),
         pickEndBtn: byId('route-mode-pick-end'),
+        pickStopBtn: byId('route-mode-pick-stop'),
+        pickFanBtn: byId('route-mode-pick-fan'),
         panBtn: byId('route-mode-pan'),
         swapBtn: byId('route-swap-btn'),
         fitBtn: byId('route-map-fit-btn'),
+        toggleGhostsBtn: byId('route-toggle-ghosts-btn'),
         zoomInBtn: byId('route-map-zoom-in'),
         zoomOutBtn: byId('route-map-zoom-out'),
+        playBtn: byId('route-play-btn'),
+        scrubInput: byId('route-scrub-input'),
+        scrubVal: byId('route-scrub-val'),
         hintBadge: byId('route-map-hint-badge'),
         searchInput: byId('route-map-search-input'),
         searchResults: byId('route-map-search-results'),
+
+        presetsBar: byId('route-presets-bar'),
+        inspectorTabs: byId('route-inspector-tabs'),
+        extraNodesSection: byId('route-extra-nodes-section'),
+        extraNodesTitle: byId('route-extra-nodes-title'),
+        extraNodesList: byId('route-extra-nodes-list'),
+        clearExtraNodesBtn: byId('route-clear-extra-nodes-btn'),
 
         routeName: byId('route-name-input'),
         useCenterStart: byId('route-use-center-start'),
@@ -200,6 +253,8 @@
         startDiscStyle: byId('route-start-disc-style'),
         startDiscSize: byId('route-start-disc-size'),
         startLabelPos: byId('route-start-label-pos'),
+        startLabelOx: byId('route-start-label-ox'),
+        startLabelOy: byId('route-start-label-oy'),
         startShowDisc: byId('route-start-show-disc'),
         startShowLabel: byId('route-start-show-label'),
 
@@ -210,6 +265,8 @@
         endDiscStyle: byId('route-end-disc-style'),
         endDiscSize: byId('route-end-disc-size'),
         endLabelPos: byId('route-end-label-pos'),
+        endLabelOx: byId('route-end-label-ox'),
+        endLabelOy: byId('route-end-label-oy'),
         endShowDisc: byId('route-end-show-disc'),
         endShowLabel: byId('route-end-show-label'),
 
@@ -223,19 +280,37 @@
         archTilt: byId('route-arch-tilt'),
         bendInput: byId('route-bend-input'),
         bendVal: byId('route-bend-val'),
+        autoHeightCheck: byId('route-auto-height-check'),
         shadowCheck: byId('route-shadow-check'),
         uprightCheck: byId('route-upright-check'),
 
         strokeColor: byId('route-color-input'),
         strokeWidth: byId('route-width-input'),
         lineStyle: byId('route-line-style'),
+        headStyle: byId('route-head-style'),
+        headSize: byId('route-head-size'),
+        labelStyle: byId('route-label-style'),
+        labelRoundedCheck: byId('route-label-rounded-check'),
+        labelRadiusInput: byId('route-label-radius-input'),
+        labelRadiusVal: byId('route-label-radius-val'),
+        labelPadX: byId('route-label-pad-x'),
+        labelPadY: byId('route-label-pad-y'),
+        labelBgOpacity: byId('route-label-bg-opacity'),
+        labelRotationInput: byId('route-label-rotation-input'),
+        labelAutoOrientCheck: byId('route-label-auto-orient-check'),
         revealInput: byId('route-reveal-input'),
         easingSelect: byId('route-easing-select'),
         trailSelect: byId('route-trail-select'),
+        distUnitSelect: byId('route-dist-unit'),
+        counterCheck: byId('route-counter-check'),
+        gradientCheck: byId('route-gradient-check'),
+        casingCheck: byId('route-casing-check'),
+        glowCheck: byId('route-glow-check'),
         animateCheck: byId('route-animate-check'),
         animateEndpointsCheck: byId('route-animate-endpoints-check'),
         taperCheck: byId('route-taper-check'),
-        trackerCheck: byId('route-tracker-check')
+        trackerCheck: byId('route-tracker-check'),
+        autoShyCheck: byId('route-auto-shy-check')
       };
 
       this._bindEvents();
@@ -250,11 +325,83 @@
 
       this._listen(el.pickStartBtn, 'click', () => this._setPickMode('pick-start'));
       this._listen(el.pickEndBtn, 'click', () => this._setPickMode('pick-end'));
+      if (el.pickStopBtn) this._listen(el.pickStopBtn, 'click', () => this._setPickMode('pick-stop'));
+      if (el.pickFanBtn) this._listen(el.pickFanBtn, 'click', () => this._setPickMode('pick-fan'));
       this._listen(el.panBtn, 'click', () => this._setPickMode('pan'));
       this._listen(el.swapBtn, 'click', () => this._swapEndpoints());
       this._listen(el.fitBtn, 'click', () => this._fitEndpoints());
+      if (el.toggleGhostsBtn) {
+        this._listen(el.toggleGhostsBtn, 'click', () => {
+          this._showOtherRoutes = !this._showOtherRoutes;
+          el.toggleGhostsBtn.classList.toggle('active-ghosts', this._showOtherRoutes);
+          if (!this._showOtherRoutes) {
+            this._ghostNodes = [];
+            this._activeSnapNode = null;
+          }
+          this._scheduleMapRender();
+        });
+      }
       this._listen(el.zoomInBtn, 'click', () => this._zoomBy(0.9));
       this._listen(el.zoomOutBtn, 'click', () => this._zoomBy(-0.9));
+
+      // Playback Preview (D2)
+      if (el.playBtn) {
+        this._listen(el.playBtn, 'click', () => this._togglePreviewPlayback());
+      }
+      if (el.scrubInput) {
+        this._listen(el.scrubInput, 'input', () => {
+          this._stopPreviewPlayback();
+          this._previewProgress = Math.max(0, Math.min(1, (Number(el.scrubInput.value) || 0) / 100));
+          if (el.scrubVal) el.scrubVal.textContent = `${Math.round(this._previewProgress * 100)}%`;
+          this._scheduleMapRender();
+        });
+      }
+
+      // Broadcast Style Presets (D1)
+      if (el.presetsBar) {
+        this._listen(el.presetsBar, 'click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-preset]') : null;
+          if (!btn) return;
+          this.applyPreset(btn.getAttribute('data-preset'));
+        });
+      }
+
+      // 3-Tab Studio Inspector Switching (Route / Style / Motion)
+      if (el.inspectorTabs) {
+        this._listen(el.inspectorTabs, 'click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('[data-route-tab]') : null;
+          if (!btn) return;
+          this.setActiveInspectorTab(btn.getAttribute('data-route-tab'));
+        });
+      }
+
+      // Clear Waypoints / Fan Targets (B1 / B2)
+      if (el.clearExtraNodesBtn) {
+        this._listen(el.clearExtraNodesBtn, 'click', () => {
+          this._waypoints = [];
+          this._fanTargets = [];
+          this._renderExtraNodesUI();
+          this._updateMetricsAndFooter();
+          this._scheduleMapRender();
+        });
+      }
+
+      // Import CSV / GPX (B3)
+      if (el.importFileBtn && el.importFileInput) {
+        this._listen(el.importFileBtn, 'click', () => {
+          el.importFileInput.value = '';
+          el.importFileInput.click();
+        });
+        this._listen(el.importFileInput, 'change', (e) => {
+          const file = e && e.target && e.target.files && e.target.files[0];
+          if (file) this._handleImportFile(file);
+        });
+      }
+
+      // Auto-Fly Camera Along Route (C1)
+      if (el.flyCameraBtn) {
+        this._listen(el.flyCameraBtn, 'click', () => this._flyCameraForState(this.state));
+      }
 
       const startNewRoute = () => {
         this._editingFeatureId = null;
@@ -262,9 +409,14 @@
         this._userEditedRouteName = false;
         this._hasPickedStart = false;
         this._hasPickedEnd = false;
+        this._waypoints = [];
+        this._fanTargets = [];
+        this._stopPreviewPlayback();
+        this._previewProgress = 1;
         this._seedNewRouteFromMainViewport();
         this._syncSwitcherUI();
         this._syncDomFromState();
+        this._renderExtraNodesUI();
         this._renderManagerList();
         this._setPickMode('pick-start');
         this._fitEndpoints();
@@ -375,17 +527,33 @@
 
       const reactiveInputs = [
         el.startColor, el.startName, el.startLat, el.startLng, el.startDiscStyle, el.startDiscSize,
-        el.startLabelPos, el.startShowDisc, el.startShowLabel,
+        el.startLabelPos, el.startLabelOx, el.startLabelOy, el.startShowDisc, el.startShowLabel,
         el.endColor, el.endName, el.endLat, el.endLng, el.endDiscStyle, el.endDiscSize,
-        el.endLabelPos, el.endShowDisc, el.endShowLabel,
-        el.archCurveInput, el.archHeight, el.archTilt, el.bendInput, el.shadowCheck, el.uprightCheck,
-        el.strokeColor, el.strokeWidth, el.lineStyle, el.revealInput, el.easingSelect,
-        el.trailSelect, el.animateCheck, el.animateEndpointsCheck, el.taperCheck, el.trackerCheck
+        el.endLabelPos, el.endLabelOx, el.endLabelOy, el.endShowDisc, el.endShowLabel,
+        el.archCurveInput, el.archHeight, el.archTilt, el.bendInput, el.autoHeightCheck, el.shadowCheck, el.uprightCheck,
+        el.strokeColor, el.strokeWidth, el.lineStyle, el.headStyle, el.headSize, el.labelStyle,
+        el.labelRoundedCheck, el.labelRadiusInput, el.labelPadX, el.labelPadY, el.labelBgOpacity,
+        el.labelRotationInput, el.labelAutoOrientCheck,
+        el.revealInput, el.easingSelect, el.trailSelect, el.distUnitSelect, el.counterCheck,
+        el.gradientCheck, el.casingCheck, el.glowCheck, el.animateCheck, el.animateEndpointsCheck,
+        el.taperCheck, el.trackerCheck, el.autoShyCheck
       ];
       reactiveInputs.forEach(input => {
         if (!input) return;
         const ev = (input.type === 'checkbox' || input.tagName === 'SELECT') ? 'change' : 'input';
         this._listen(input, ev, () => {
+          if (input === el.labelRoundedCheck) {
+            this.state.labelRounded = el.labelRoundedCheck.checked;
+            if (this.state.labelRounded && (!this.state.labelCornerRadius || this.state.labelCornerRadius <= 0)) {
+              this.state.labelCornerRadius = 16;
+              if (el.labelRadiusInput) el.labelRadiusInput.value = '16';
+            }
+          } else if (input === el.labelRadiusInput) {
+            const rv = Number(el.labelRadiusInput.value) || 0;
+            this.state.labelCornerRadius = rv;
+            this.state.labelRounded = rv > 0;
+            if (el.labelRoundedCheck) el.labelRoundedCheck.checked = rv > 0;
+          }
           this._readStateFromDom();
           if (input === el.bendInput) {
             const val = Number(el.bendInput.value) || 0;
@@ -455,6 +623,18 @@
         const dB = Math.hypot(pt.x - pB.x, pt.y - pB.y);
         if (dA <= 18 && dA <= dB) return 'start';
         if (dB <= 18) return 'end';
+        if (this._lastApexScreenPt && this._waypoints.length === 0 && this._fanTargets.length === 0) {
+          const dApex = Math.hypot(pt.x - this._lastApexScreenPt.x, pt.y - this._lastApexScreenPt.y);
+          if (dApex <= 15) return 'apex';
+        }
+        const lbStart = this._lastLabelBoxes && this._lastLabelBoxes.start;
+        if (lbStart && Math.abs(pt.x - lbStart.x) <= lbStart.w / 2 + 4 && Math.abs(pt.y - lbStart.y) <= lbStart.h / 2 + 4) {
+          return 'start-label';
+        }
+        const lbEnd = this._lastLabelBoxes && this._lastLabelBoxes.end;
+        if (lbEnd && Math.abs(pt.x - lbEnd.x) <= lbEnd.w / 2 + 4 && Math.abs(pt.y - lbEnd.y) <= lbEnd.h / 2 + 4) {
+          return 'end-label';
+        }
         return null;
       };
 
@@ -477,10 +657,43 @@
 
       this._listen(window, 'mousemove', (e) => {
         if (!this.isOpen) return;
+        if (this._draggingEndpoint === 'apex') {
+          const pt = getLocalPoint(e);
+          this._handleApexHandleDrag(pt);
+          return;
+        }
+        if (this._draggingEndpoint === 'start-label' || this._draggingEndpoint === 'end-label') {
+          const pt = getLocalPoint(e);
+          const role = this._draggingEndpoint === 'start-label' ? 'start' : 'end';
+          const box = this._lastLabelBoxes && this._lastLabelBoxes[role];
+          if (box) {
+            const nextOx = Math.max(-400, Math.min(400, Math.round(pt.x - box.anchorX - box.baseOffX)));
+            const nextOy = Math.max(-400, Math.min(400, Math.round(pt.y - box.anchorY - box.baseOffY)));
+            if (role === 'start') {
+              this.state.startLabelOffsetX = nextOx;
+              this.state.startLabelOffsetY = nextOy;
+              if (this._elements.startLabelOx) this._elements.startLabelOx.value = String(nextOx);
+              if (this._elements.startLabelOy) this._elements.startLabelOy.value = String(nextOy);
+            } else {
+              this.state.endLabelOffsetX = nextOx;
+              this.state.endLabelOffsetY = nextOy;
+              if (this._elements.endLabelOx) this._elements.endLabelOx.value = String(nextOx);
+              if (this._elements.endLabelOy) this._elements.endLabelOy.value = String(nextOy);
+            }
+            this._scheduleMapRender();
+          }
+          return;
+        }
         if (this._draggingEndpoint) {
           const pt = getLocalPoint(e);
-          const geo = this._modalViewport.screenToLatLng(pt.x, pt.y);
-          this._assignEndpoint(this._draggingEndpoint, geo.lat, geo.lng, { skipAutoName: true, keepMode: true });
+          const snap = this._findSnapNode(pt, 18);
+          this._activeSnapNode = snap;
+          if (snap) {
+            this._assignEndpoint(this._draggingEndpoint, snap.lat, snap.lng, { skipAutoName: true, keepMode: true });
+          } else {
+            const geo = this._modalViewport.screenToLatLng(pt.x, pt.y);
+            this._assignEndpoint(this._draggingEndpoint, geo.lat, geo.lng, { skipAutoName: true, keepMode: true });
+          }
           return;
         }
         if (this._isPanning) {
@@ -490,6 +703,24 @@
           this._panStartX = e.clientX;
           this._panStartY = e.clientY;
           this._panBy(dx, dy);
+          return;
+        }
+        // Hover snap feedback over other comp routes' endpoints while in pick mode
+        if (this._showOtherRoutes && this._ghostNodes.length > 0 && this._pickMode !== 'pan') {
+          const rect = canvas.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            const snap = this._findSnapNode(pt, 18);
+            const prev = this._activeSnapNode;
+            const changed = (Boolean(snap) !== Boolean(prev)) || (snap && prev && (snap.lat !== prev.lat || snap.lng !== prev.lng));
+            if (changed) {
+              this._activeSnapNode = snap;
+              this._scheduleMapRender();
+            }
+          } else if (this._activeSnapNode) {
+            this._activeSnapNode = null;
+            this._scheduleMapRender();
+          }
         }
       });
 
@@ -497,11 +728,20 @@
         if (!this.isOpen) return;
         if (this._draggingEndpoint) {
           const role = this._draggingEndpoint;
+          const snap = this._activeSnapNode;
           this._draggingEndpoint = null;
+          this._activeSnapNode = null;
           canvas.classList.remove('mode-dragging');
-          const lat = role === 'start' ? this.state.startLat : this.state.endLat;
-          const lng = role === 'start' ? this.state.startLng : this.state.endLng;
-          this._trySuggestLocationName(role, lat, lng);
+          if (role === 'start' || role === 'end') {
+            if (snap && snap.name && snap.name !== 'Origin' && snap.name !== 'Destination') {
+              this._applySuggestedName(role, snap.name);
+            } else {
+              const lat = role === 'start' ? this.state.startLat : this.state.endLat;
+              const lng = role === 'start' ? this.state.startLng : this.state.endLng;
+              this._trySuggestLocationName(role, lat, lng);
+            }
+          }
+          this._scheduleMapRender();
           return;
         }
         if (this._isPanning) {
@@ -511,15 +751,27 @@
             this._scheduleTileRequests();
           } else if (this._pickMode === 'pick-start' || this._pickMode === 'pick-end') {
             const pt = getLocalPoint(e);
-            const geo = this._modalViewport.screenToLatLng(pt.x, pt.y);
+            const snap = this._findSnapNode(pt, 18);
+            const geo = snap ? { lat: snap.lat, lng: snap.lng } : this._modalViewport.screenToLatLng(pt.x, pt.y);
             const role = this._pickMode === 'pick-start' ? 'start' : 'end';
-            this._assignEndpoint(role, geo.lat, geo.lng);
+            const snapLabel = snap && snap.name && snap.name !== 'Origin' && snap.name !== 'Destination' ? snap.name : undefined;
+            this._assignEndpoint(role, geo.lat, geo.lng, snapLabel ? { labelName: snapLabel } : {});
             if (role === 'start') {
               this._hasPickedStart = true;
               if (!this._hasPickedEnd) this._setPickMode('pick-end');
             } else {
               this._hasPickedEnd = true;
             }
+          } else if (this._pickMode === 'pick-stop') {
+            const pt = getLocalPoint(e);
+            const snap = this._findSnapNode(pt, 18);
+            const geo = snap ? { lat: snap.lat, lng: snap.lng } : this._modalViewport.screenToLatLng(pt.x, pt.y);
+            this._addWaypoint(geo.lat, geo.lng, snap ? snap.name : undefined);
+          } else if (this._pickMode === 'pick-fan') {
+            const pt = getLocalPoint(e);
+            const snap = this._findSnapNode(pt, 18);
+            const geo = snap ? { lat: snap.lat, lng: snap.lng } : this._modalViewport.screenToLatLng(pt.x, pt.y);
+            this._addFanTarget(geo.lat, geo.lng, snap ? snap.name : undefined);
           }
         }
       });
@@ -573,6 +825,10 @@
       this._userEditedRouteName = false;
       this._hasPickedStart = false;
       this._hasPickedEnd = false;
+      this._waypoints = [];
+      this._fanTargets = [];
+      this._stopPreviewPlayback();
+      this._previewProgress = 1;
 
       const existingRoutes = this._getExistingRouteFeatures();
       if (options.featureId) {
@@ -595,7 +851,9 @@
 
       this._syncSwitcherUI();
       this._syncDomFromState();
+      this._renderExtraNodesUI();
       this._renderManagerList();
+      this.setActiveInspectorTab('route');
       this._setPickMode(this._editingFeatureId ? 'pan' : 'pick-start');
 
       el.overlay.style.display = 'flex';
@@ -661,12 +919,17 @@
         name: item.name || 'Flight Route'
       });
       this._loadedEditSnapshot = Object.assign({}, this.state);
+      this._waypoints = [];
+      this._fanTargets = [];
+      this._stopPreviewPlayback();
+      this._previewProgress = 1;
       this._userEditedRouteName = true;
       this._hasPickedStart = true;
       this._hasPickedEnd = true;
       if (!opts.skipOpenShow) {
         this._syncSwitcherUI();
         this._syncDomFromState();
+        this._renderExtraNodesUI();
         this._renderManagerList();
         this._fitEndpoints();
       }
@@ -691,6 +954,17 @@
         Boolean(a.taperEnabled) === Boolean(b.taperEnabled) &&
         Boolean(a.trackPathNull) === Boolean(b.trackPathNull) &&
         Boolean(a.animateReveal) === Boolean(b.animateReveal) &&
+        Boolean(a.gradientStroke) === Boolean(b.gradientStroke) &&
+        Boolean(a.casingEnabled) === Boolean(b.casingEnabled) &&
+        Boolean(a.glowEnabled) === Boolean(b.glowEnabled) &&
+        Boolean(a.showDistanceCounter) === Boolean(b.showDistanceCounter) &&
+        Boolean(a.autoArchHeight) === Boolean(b.autoArchHeight) &&
+        Boolean(a.autoShy) === Boolean(b.autoShy) &&
+        String(a.headStyle || 'none') === String(b.headStyle || 'none') &&
+        String(a.labelStyle || 'plain') === String(b.labelStyle || 'plain') &&
+        String(a.startLabelPosition || 'auto') === String(b.startLabelPosition || 'auto') &&
+        String(a.endLabelPosition || 'auto') === String(b.endLabelPosition || 'auto') &&
+        String(a.distanceUnit || 'km') === String(b.distanceUnit || 'km') &&
         String(a.startDiscStyle || '') === String(b.startDiscStyle || '') &&
         String(a.endDiscStyle || '') === String(b.endDiscStyle || '')
       );
@@ -733,6 +1007,11 @@
         c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '7');
         svg.appendChild(c);
         addPath('M12 2v3M12 19v3M2 12h3M19 12h3');
+      } else if (kind === 'video') {
+        addPath('m22 8-6 4 6 4V8Z');
+        const r = document.createElementNS(ns, 'rect');
+        r.setAttribute('x', '2'); r.setAttribute('y', '6'); r.setAttribute('width', '14'); r.setAttribute('height', '12'); r.setAttribute('rx', '2');
+        svg.appendChild(r);
       } else if (kind === 'trash') {
         addPath('M3 6h18');
         addPath('M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6');
@@ -860,6 +1139,9 @@
               await fm.selectRouteInAE(item.id);
             }
           }));
+          actions.appendChild(makeBtn('video', '', 'Auto-fly AE camera along this route', false, async () => {
+            await this._flyCameraForState(rs.startLat !== undefined ? rs : this.state);
+          }));
         }
         actions.appendChild(makeBtn('copy', '', 'Duplicate route', false, async () => {
           if (fm && typeof fm.duplicateRoute === 'function') {
@@ -902,6 +1184,7 @@
 
     close() {
       this.isOpen = false;
+      this._stopPreviewPlayback();
       this._draggingEndpoint = null;
       this._isPanning = false;
       this._closeSearchResults();
@@ -961,6 +1244,8 @@
       if (el.startDiscStyle) el.startDiscStyle.value = s.startDiscStyle;
       if (el.startDiscSize) el.startDiscSize.value = s.startDiscSize;
       if (el.startLabelPos) el.startLabelPos.value = s.startLabelPosition;
+      if (el.startLabelOx) el.startLabelOx.value = Number(s.startLabelOffsetX) || 0;
+      if (el.startLabelOy) el.startLabelOy.value = Number(s.startLabelOffsetY) || 0;
       if (el.startShowDisc) el.startShowDisc.checked = !!s.showStartDisc;
       if (el.startShowLabel) el.startShowLabel.checked = !!s.showStartLabel;
 
@@ -971,6 +1256,8 @@
       if (el.endDiscStyle) el.endDiscStyle.value = s.endDiscStyle;
       if (el.endDiscSize) el.endDiscSize.value = s.endDiscSize;
       if (el.endLabelPos) el.endLabelPos.value = s.endLabelPosition;
+      if (el.endLabelOx) el.endLabelOx.value = Number(s.endLabelOffsetX) || 0;
+      if (el.endLabelOy) el.endLabelOy.value = Number(s.endLabelOffsetY) || 0;
       if (el.endShowDisc) el.endShowDisc.checked = !!s.showEndDisc;
       if (el.endShowLabel) el.endShowLabel.checked = !!s.showEndLabel;
 
@@ -978,19 +1265,44 @@
       if (el.archHeight) el.archHeight.value = s.zArchElevation;
       if (el.archTilt) el.archTilt.value = s.archTilt;
       if (el.bendInput) el.bendInput.value = s.curveBend;
+      if (el.autoHeightCheck) el.autoHeightCheck.checked = s.autoArchHeight !== false;
       if (el.shadowCheck) el.shadowCheck.checked = !!s.groundShadow;
       if (el.uprightCheck) el.uprightCheck.checked = !!s.standUpright;
 
       if (el.strokeColor) el.strokeColor.value = s.color;
       if (el.strokeWidth) el.strokeWidth.value = s.strokeWidth;
       if (el.lineStyle) el.lineStyle.value = s.lineStyle;
+      if (el.headStyle) el.headStyle.value = s.headStyle || 'none';
+      if (el.headSize) el.headSize.value = s.headSize || 22;
+      if (el.labelStyle) el.labelStyle.value = s.labelStyle || 'plain';
+      const isRounded = s.labelRounded !== false && (Number(s.labelCornerRadius) || 0) > 0;
+      const effRadius = isRounded ? (Number(s.labelCornerRadius) || 0) : 0;
+      if (el.labelRoundedCheck) el.labelRoundedCheck.checked = isRounded;
+      if (el.labelRadiusInput) {
+        el.labelRadiusInput.value = String(effRadius);
+        el.labelRadiusInput.disabled = !isRounded;
+      }
+      if (el.labelRadiusVal) el.labelRadiusVal.textContent = isRounded ? `${effRadius}px` : '0px (Sharp)';
+      if (el.labelPadX) el.labelPadX.value = s.labelPaddingX !== undefined ? s.labelPaddingX : 14;
+      if (el.labelPadY) el.labelPadY.value = s.labelPaddingY !== undefined ? s.labelPaddingY : 8;
+      if (el.labelBgOpacity) el.labelBgOpacity.value = s.labelBgOpacity !== undefined ? s.labelBgOpacity : 86;
+      if (el.labelRotationInput) el.labelRotationInput.value = Number(s.labelRotation) || 0;
+      if (el.labelAutoOrientCheck) el.labelAutoOrientCheck.checked = s.labelAutoOrient !== false;
       if (el.revealInput) el.revealInput.value = s.revealDuration;
       if (el.easingSelect) el.easingSelect.value = s.easing;
       if (el.trailSelect) el.trailSelect.value = s.trailMode;
+      if (el.distUnitSelect) el.distUnitSelect.value = s.distanceUnit || 'km';
+      if (el.counterCheck) el.counterCheck.checked = !!s.showDistanceCounter;
+      if (el.gradientCheck) el.gradientCheck.checked = !!s.gradientStroke;
+      if (el.casingCheck) el.casingCheck.checked = !!s.casingEnabled;
+      if (el.glowCheck) el.glowCheck.checked = !!s.glowEnabled;
       if (el.animateCheck) el.animateCheck.checked = !!s.animateReveal;
       if (el.animateEndpointsCheck) el.animateEndpointsCheck.checked = !!s.animateEndpoints;
       if (el.taperCheck) el.taperCheck.checked = !!s.taperEnabled;
       if (el.trackerCheck) el.trackerCheck.checked = !!s.trackPathNull;
+      if (el.autoShyCheck) el.autoShyCheck.checked = s.autoShy !== false;
+      if (el.scrubInput) el.scrubInput.value = String(Math.round(this._previewProgress * 100));
+      if (el.scrubVal) el.scrubVal.textContent = `${Math.round(this._previewProgress * 100)}%`;
 
       this._syncArcModeUI();
       this._updateMetricsAndFooter();
@@ -1011,6 +1323,8 @@
       if (el.startDiscStyle) s.startDiscStyle = el.startDiscStyle.value;
       s.startDiscSize = num(el.startDiscSize, s.startDiscSize);
       if (el.startLabelPos) s.startLabelPosition = el.startLabelPos.value;
+      s.startLabelOffsetX = Math.max(-400, Math.min(400, num(el.startLabelOx, s.startLabelOffsetX || 0)));
+      s.startLabelOffsetY = Math.max(-400, Math.min(400, num(el.startLabelOy, s.startLabelOffsetY || 0)));
       if (el.startShowDisc) s.showStartDisc = el.startShowDisc.checked;
       if (el.startShowLabel) s.showStartLabel = el.startShowLabel.checked;
 
@@ -1021,6 +1335,8 @@
       if (el.endDiscStyle) s.endDiscStyle = el.endDiscStyle.value;
       s.endDiscSize = num(el.endDiscSize, s.endDiscSize);
       if (el.endLabelPos) s.endLabelPosition = el.endLabelPos.value;
+      s.endLabelOffsetX = Math.max(-400, Math.min(400, num(el.endLabelOx, s.endLabelOffsetX || 0)));
+      s.endLabelOffsetY = Math.max(-400, Math.min(400, num(el.endLabelOy, s.endLabelOffsetY || 0)));
       if (el.endShowDisc) s.showEndDisc = el.endShowDisc.checked;
       if (el.endShowLabel) s.showEndLabel = el.endShowLabel.checked;
 
@@ -1030,19 +1346,40 @@
       s.archTilt = num(el.archTilt, s.archTilt);
       s.curveBend = num(el.bendInput, s.curveBend);
       if (el.bendVal) el.bendVal.textContent = `${s.curveBend > 0 ? '+' : ''}${s.curveBend}%`;
+      if (el.autoHeightCheck) s.autoArchHeight = el.autoHeightCheck.checked;
       if (el.shadowCheck) s.groundShadow = el.shadowCheck.checked;
       if (el.uprightCheck) s.standUpright = el.uprightCheck.checked;
 
       if (el.strokeColor) s.color = el.strokeColor.value;
       s.strokeWidth = num(el.strokeWidth, s.strokeWidth);
       if (el.lineStyle) s.lineStyle = el.lineStyle.value;
+      if (el.headStyle) s.headStyle = el.headStyle.value;
+      s.headSize = num(el.headSize, s.headSize || 22);
+      if (el.labelStyle) s.labelStyle = el.labelStyle.value;
+      if (el.labelRoundedCheck) s.labelRounded = el.labelRoundedCheck.checked;
+      s.labelCornerRadius = s.labelRounded
+        ? Math.max(0, Math.min(40, num(el.labelRadiusInput, s.labelCornerRadius !== undefined ? s.labelCornerRadius : 16)))
+        : 0;
+      if (el.labelRadiusInput) el.labelRadiusInput.disabled = !s.labelRounded;
+      if (el.labelRadiusVal) el.labelRadiusVal.textContent = s.labelRounded ? `${s.labelCornerRadius}px` : '0px (Sharp)';
+      s.labelPaddingX = Math.max(4, Math.min(48, num(el.labelPadX, s.labelPaddingX !== undefined ? s.labelPaddingX : 14)));
+      s.labelPaddingY = Math.max(2, Math.min(32, num(el.labelPadY, s.labelPaddingY !== undefined ? s.labelPaddingY : 8)));
+      s.labelBgOpacity = Math.max(0, Math.min(100, num(el.labelBgOpacity, s.labelBgOpacity !== undefined ? s.labelBgOpacity : 86)));
+      s.labelRotation = Math.max(-180, Math.min(180, num(el.labelRotationInput, s.labelRotation || 0)));
+      if (el.labelAutoOrientCheck) s.labelAutoOrient = el.labelAutoOrientCheck.checked;
       s.revealDuration = num(el.revealInput, s.revealDuration);
       if (el.easingSelect) s.easing = el.easingSelect.value;
       if (el.trailSelect) s.trailMode = el.trailSelect.value;
+      if (el.distUnitSelect) s.distanceUnit = el.distUnitSelect.value;
+      if (el.counterCheck) s.showDistanceCounter = el.counterCheck.checked;
+      if (el.gradientCheck) s.gradientStroke = el.gradientCheck.checked;
+      if (el.casingCheck) s.casingEnabled = el.casingCheck.checked;
+      if (el.glowCheck) s.glowEnabled = el.glowCheck.checked;
       if (el.animateCheck) s.animateReveal = el.animateCheck.checked;
       if (el.animateEndpointsCheck) s.animateEndpoints = el.animateEndpointsCheck.checked;
       if (el.taperCheck) s.taperEnabled = el.taperCheck.checked;
       if (el.trackerCheck) s.trackPathNull = el.trackerCheck.checked;
+      if (el.autoShyCheck) s.autoShy = el.autoShyCheck.checked;
     }
 
     _syncArcModeUI() {
@@ -1064,12 +1401,344 @@
       const el = this._elements;
       if (el.pickStartBtn) el.pickStartBtn.classList.toggle('active-start', mode === 'pick-start');
       if (el.pickEndBtn) el.pickEndBtn.classList.toggle('active-end', mode === 'pick-end');
+      if (el.pickStopBtn) el.pickStopBtn.classList.toggle('active-stop', mode === 'pick-stop');
+      if (el.pickFanBtn) el.pickFanBtn.classList.toggle('active-fan', mode === 'pick-fan');
       if (el.panBtn) el.panBtn.classList.toggle('active-pan', mode === 'pan');
       if (el.mapCanvas) el.mapCanvas.classList.toggle('mode-pan', mode === 'pan');
       if (el.hintBadge) {
-        if (mode === 'pick-start') el.hintBadge.textContent = 'Click map to set Start Point (A) • Drag discs A / B anytime';
-        else if (mode === 'pick-end') el.hintBadge.textContent = 'Click map to set End Point (B) • Drag discs A / B anytime';
-        else el.hintBadge.textContent = 'Drag map to pan • Drag discs A / B to adjust • Scroll to zoom';
+        if (mode === 'pick-start') el.hintBadge.textContent = 'Click map to set Start (A) • Drag discs or apex diamond anytime';
+        else if (mode === 'pick-end') el.hintBadge.textContent = 'Click map to set End (B) • Drag discs or apex diamond anytime';
+        else if (mode === 'pick-stop') el.hintBadge.textContent = 'Click map to append intermediate Multi-Stop Waypoints (A → W1 → B)';
+        else if (mode === 'pick-fan') el.hintBadge.textContent = 'Click map to add radiating Hub & Spoke Fan Targets (A → B1, B2...)';
+        else el.hintBadge.textContent = 'Drag map to pan • Drag discs A / B or apex handle • Scroll to zoom';
+      }
+    }
+
+    /**
+     * Switch active Inspector tab ('route' | 'style' | 'motion').
+     */
+    setActiveInspectorTab(tabKey) {
+      const target = (tabKey === 'style' || tabKey === 'motion') ? tabKey : 'route';
+      this._activeInspectorTab = target;
+      const overlay = this._elements && this._elements.overlay;
+      if (!overlay) return;
+      const tabs = overlay.querySelectorAll('[data-route-tab]');
+      tabs.forEach(btn => {
+        const active = btn.getAttribute('data-route-tab') === target;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      const panes = overlay.querySelectorAll('[data-route-pane]');
+      panes.forEach(pane => {
+        pane.classList.toggle('active', pane.getAttribute('data-route-pane') === target);
+      });
+    }
+
+    /**
+     * Apply a Broadcast Style Preset (D1).
+     */
+    applyPreset(presetKey) {
+      if (typeof GeoRouteMath === 'undefined' || !GeoRouteMath.PRESETS) return false;
+      const preset = GeoRouteMath.PRESETS[presetKey];
+      if (!preset) return false;
+      this._activePreset = presetKey;
+      const preserve = {
+        name: this.state.name,
+        startLat: this.state.startLat,
+        startLng: this.state.startLng,
+        startName: this.state.startName,
+        endLat: this.state.endLat,
+        endLng: this.state.endLng,
+        endName: this.state.endName
+      };
+      Object.assign(this.state, preset, preserve);
+      delete this.state.label;
+      if (this._elements.presetsBar) {
+        const btns = this._elements.presetsBar.querySelectorAll('[data-preset]');
+        btns.forEach(b => b.classList.toggle('active', b.getAttribute('data-preset') === presetKey));
+      }
+      this._syncDomFromState();
+      this._scheduleMapRender();
+      return true;
+    }
+
+    /**
+     * Interactive Playback Preview inside Studio Canvas (D2).
+     */
+    _togglePreviewPlayback() {
+      if (this._isPlayingPreview) {
+        this._stopPreviewPlayback();
+        return;
+      }
+      this._isPlayingPreview = true;
+      if (this._previewProgress >= 0.99) this._previewProgress = 0;
+      const durMs = Math.max(400, (Number(this.state.revealDuration) || 2.5) * 1000);
+      this._playStartMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - this._previewProgress * durMs;
+      if (this._elements.playBtn) {
+        this._elements.playBtn.textContent = '❚❚';
+        this._elements.playBtn.classList.add('playing');
+      }
+      const step = () => {
+        if (!this._isPlayingPreview || !this.isOpen) return;
+        const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const dMs = Math.max(400, (Number(this.state.revealDuration) || 2.5) * 1000);
+        const rawT = (now - this._playStartMs) / dMs;
+        if (rawT >= 1) {
+          this._previewProgress = 1;
+          this._updateScrubUI();
+          this._renderModalMap();
+          this._stopPreviewPlayback();
+          return;
+        }
+        this._previewProgress = Math.max(0, Math.min(1, rawT));
+        this._updateScrubUI();
+        this._renderModalMap();
+        if (typeof requestAnimationFrame === 'function') {
+          this._playRafId = requestAnimationFrame(step);
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        this._playRafId = requestAnimationFrame(step);
+      }
+    }
+
+    _stopPreviewPlayback() {
+      this._isPlayingPreview = false;
+      if (this._playRafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(this._playRafId);
+        this._playRafId = null;
+      }
+      if (this._elements.playBtn) {
+        this._elements.playBtn.textContent = '▶';
+        this._elements.playBtn.classList.remove('playing');
+      }
+    }
+
+    _updateScrubUI() {
+      const pct = Math.round(this._previewProgress * 100);
+      if (this._elements.scrubInput) this._elements.scrubInput.value = String(pct);
+      if (this._elements.scrubVal) this._elements.scrubVal.textContent = `${pct}%`;
+    }
+
+    /**
+     * Direct Apex Diamond Handle Dragging (D3).
+     */
+    _handleApexHandleDrag(pt) {
+      const chord = this._lastChordScreen;
+      if (!chord || chord.len < 8) return;
+      const mode = this.state.arcMode || 'arch3d';
+      if (mode === 'arch3d') {
+        const baseLift = Math.min(Math.max(24, chord.len * 0.34), Math.max(18, (Number(this.state.zArchElevation) || 180) * 0.42));
+        const dragLift = Math.max(0, chord.midY - pt.y);
+        const nextCurv = Math.round(Math.max(0, Math.min(250, (dragLift / Math.max(12, baseLift)) * 100)) / 5) * 5;
+        this.state.archCurvature = nextCurv;
+        if (this._elements.archCurveInput) this._elements.archCurveInput.value = String(nextCurv);
+        if (this._elements.archCurveVal) this._elements.archCurveVal.textContent = `${nextCurv}%`;
+      } else {
+        // Compute signed perpendicular distance from screen chord midpoint
+        const dx = chord.endX - chord.startX;
+        const dy = chord.endY - chord.startY;
+        const len = Math.max(1, chord.len);
+        const nx = -dy / len;
+        const ny = dx / len;
+        const relX = pt.x - chord.midX;
+        const relY = pt.y - chord.midY;
+        const signedPerp = relX * nx + relY * ny;
+        // Quadratic Bezier midpoint offset = 0.5 * 0.45 * bendRatio * len
+        const bendRatio = -signedPerp / Math.max(10, len * 0.225);
+        const nextBend = Math.round(Math.max(-100, Math.min(100, bendRatio * 100)) / 5) * 5;
+        this.state.curveBend = nextBend;
+        if (mode === 'line' && Math.abs(nextBend) > 0) {
+          this.state.arcMode = 'curved2d';
+          this._syncArcModeUI();
+        }
+        if (this._elements.bendInput) this._elements.bendInput.value = String(nextBend);
+        if (this._elements.bendVal) this._elements.bendVal.textContent = `${nextBend > 0 ? '+' : ''}${nextBend}%`;
+      }
+      this._updateMetricsAndFooter();
+      this._scheduleMapRender();
+    }
+
+    /**
+     * Multi-Stop Waypoint & Hub-and-Spoke Fan helpers (B1 / B2).
+     */
+    _resolveQuickPlaceName(lat, lng, fallback) {
+      try {
+        const repo = this.app && this.app.geoDataRepository;
+        if (repo && typeof repo.findNearestCity === 'function') {
+          const city = repo.findNearestCity(lat, lng, 1.2);
+          if (city && city.name) return city.name;
+        }
+      } catch (_e) {}
+      return fallback;
+    }
+
+    _addWaypoint(lat, lng, name) {
+      this._fanTargets = []; // Mutually exclusive with Fan mode
+      const safeLat = Number(Math.max(-85, Math.min(85, Number(lat) || 0)).toFixed(4));
+      const safeLng = Number(((((Number(lng) || 0) + 180) % 360) + 360) % 360 - 180).toFixed(4);
+      const label = name || this._resolveQuickPlaceName(safeLat, Number(safeLng), `Stop ${this._waypoints.length + 1}`);
+      this._waypoints.push({ lat: safeLat, lng: Number(safeLng), name: label });
+      this._renderExtraNodesUI();
+      this._updateMetricsAndFooter();
+      this._scheduleMapRender();
+    }
+
+    _addFanTarget(lat, lng, name) {
+      this._waypoints = []; // Mutually exclusive with Multi-Stop mode
+      const safeLat = Number(Math.max(-85, Math.min(85, Number(lat) || 0)).toFixed(4));
+      const safeLng = Number(((((Number(lng) || 0) + 180) % 360) + 360) % 360 - 180).toFixed(4);
+      const label = name || this._resolveQuickPlaceName(safeLat, Number(safeLng), `Target ${this._fanTargets.length + 1}`);
+      this._fanTargets.push({ lat: safeLat, lng: Number(safeLng), name: label });
+      this._renderExtraNodesUI();
+      this._updateMetricsAndFooter();
+      this._scheduleMapRender();
+    }
+
+    _renderExtraNodesUI() {
+      const el = this._elements;
+      if (!el.extraNodesSection || !el.extraNodesList) return;
+      while (el.extraNodesList.firstChild) el.extraNodesList.removeChild(el.extraNodesList.firstChild);
+
+      const isFan = this._fanTargets.length > 0;
+      const items = isFan ? this._fanTargets : this._waypoints;
+      if (!items.length) {
+        el.extraNodesSection.style.display = 'none';
+        if (el.createBtn) {
+          el.createBtn.textContent = this._editingFeatureId ? 'Update Route Arc' : 'Draw Route Arc';
+        }
+        return;
+      }
+
+      el.extraNodesSection.style.display = 'block';
+      if (el.extraNodesTitle) {
+        el.extraNodesTitle.textContent = isFan
+          ? `Hub & Spoke Targets (${items.length})`
+          : `Multi-Stop Waypoints (${items.length})`;
+      }
+      if (el.createBtn) {
+        el.createBtn.textContent = isFan
+          ? `Draw ${items.length} Fan Arcs`
+          : `Draw ${items.length + 1} Connected Legs`;
+      }
+
+      items.forEach((node, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'route-extra-chip' + (isFan ? ' fan' : '');
+        const txt = document.createElement('span');
+        txt.textContent = `${idx + 1}. ${node.name}`;
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'route-extra-chip-remove';
+        rm.title = `Remove ${node.name}`;
+        rm.textContent = '×';
+        rm.addEventListener('click', () => {
+          items.splice(idx, 1);
+          this._renderExtraNodesUI();
+          this._updateMetricsAndFooter();
+          this._scheduleMapRender();
+        });
+        chip.appendChild(txt);
+        chip.appendChild(rm);
+        el.extraNodesList.appendChild(chip);
+      });
+    }
+
+    /**
+     * Local CSV / GPX File Importer (B3) via FileReader.
+     */
+    _handleImportFile(file) {
+      if (!file || typeof FileReader === 'undefined' || typeof GeoRouteMath === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const parsed = GeoRouteMath.parseRouteImportText(String(reader.result || ''), file.name || '');
+          if (!parsed.routes || !parsed.routes.length) {
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('toast:show', { message: 'No valid routes found in file. Expected CSV (startName,sLat,sLng,endName,eLat,eLng) or GPX.', type: 'warning' });
+            }
+            return;
+          }
+          if (parsed.format === 'gpx' || parsed.routes.length === 1) {
+            const r0 = parsed.routes[0];
+            this._editingFeatureId = null;
+            this._loadedEditSnapshot = null;
+            this.state.startName = r0.startName;
+            this.state.startLat = r0.startLat;
+            this.state.startLng = r0.startLng;
+            this.state.endName = r0.endName;
+            this.state.endLat = r0.endLat;
+            this.state.endLng = r0.endLng;
+            if (r0.color) this.state.color = r0.color;
+            this.state.name = `${r0.startName} → ${r0.endName}`;
+            this._waypoints = Array.isArray(parsed.waypoints) ? parsed.waypoints.slice() : [];
+            this._fanTargets = [];
+            this._syncSwitcherUI();
+            this._syncDomFromState();
+            this._renderExtraNodesUI();
+            this._fitEndpoints();
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('toast:show', {
+                message: `Loaded ${parsed.format.toUpperCase()} route (${this._waypoints.length} intermediate stops).`,
+                type: 'success'
+              });
+            }
+            return;
+          }
+          // Multi-route CSV batch import!
+          const payloads = parsed.routes.map((r, idx) => GeoRouteMath.buildRoutePayload(Object.assign({}, this.state, {
+            featureId: `route-csv-${Date.now().toString(36)}-${idx + 1}`,
+            name: `${r.startName} → ${r.endName}`,
+            startName: r.startName,
+            startLat: r.startLat,
+            startLng: r.startLng,
+            endName: r.endName,
+            endLat: r.endLat,
+            endLng: r.endLng,
+            color: r.color || this.state.color,
+            referenceZoom: this.app && this.app.mapState ? this.app.mapState.compZoom : 4
+          })));
+          const fm = this.app && this.app.featureManager;
+          if (fm && typeof fm.drawBatchRoutes === 'function') {
+            this.close();
+            await fm.drawBatchRoutes(payloads, 0.35);
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('toast:show', {
+                message: `Imported ${payloads.length} CSV routes with auto-stagger!`,
+                type: 'success'
+              });
+            }
+          }
+        } catch (err) {
+          if (typeof globalEventBus !== 'undefined') {
+            globalEventBus.emit('toast:show', { message: 'Import failed: ' + err.message, type: 'error' });
+          }
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /**
+     * Trigger Auto-Fly Camera Along Route in AE (C1).
+     */
+    async _flyCameraForState(routeState) {
+      this._readStateFromDom();
+      const fm = this.app && this.app.featureManager;
+      if (!fm || typeof fm.flyCameraAlongRoute !== 'function') {
+        if (typeof globalEventBus !== 'undefined') {
+          globalEventBus.emit('toast:show', { message: 'Auto-Fly Camera requires an active AE composition.', type: 'warning' });
+        }
+        return;
+      }
+      try {
+        await fm.flyCameraAlongRoute(routeState || this.state);
+        if (typeof globalEventBus !== 'undefined') {
+          globalEventBus.emit('toast:show', { message: 'Auto-Fly Camera keyframes added to OpenGeo Controller!', type: 'success' });
+        }
+      } catch (err) {
+        if (typeof globalEventBus !== 'undefined') {
+          globalEventBus.emit('toast:show', { message: 'Auto-Fly Camera failed: ' + err.message, type: 'error' });
+        }
       }
     }
 
@@ -1277,16 +1946,22 @@
         this.state.endLat, this.state.endLng
       );
       if (this._elements.metricsBadge) {
-        const kmStr = km >= 100 ? Math.round(km).toLocaleString() : km.toFixed(1);
-        this._elements.metricsBadge.textContent = `${kmStr} km • ${Math.round(bearing)}°`;
+        const useMiles = this.state.distanceUnit === 'mi';
+        const val = useMiles ? km * 0.621371 : km;
+        const unit = useMiles ? 'mi' : 'km';
+        const valStr = val >= 100 ? Math.round(val).toLocaleString() : val.toFixed(1);
+        this._elements.metricsBadge.textContent = `${valStr} ${unit} • ${Math.round(bearing)}°`;
       }
       if (this._elements.footerSummary) {
         const modeLabel = this.state.arcMode === 'arch3d'
-          ? `True 3D Arch (Curv=${this.state.archCurvature ?? 100}%, Z=${this.state.zArchElevation})`
+          ? `True 3D Arch (Curv=${this.state.archCurvature ?? 100}%${this.state.autoArchHeight ? ', Auto Z' : `, Z=${this.state.zArchElevation}`})`
           : (this.state.arcMode === 'curved2d'
             ? `2D Curve (${this.state.curveBend}%)`
             : (this.state.arcMode === 'line' ? 'Straight Line (0%)' : 'Geodesic SLERP'));
-        this._elements.footerSummary.textContent = `${modeLabel} • ${this.state.startName || 'A'} → ${this.state.endName || 'B'}`;
+        const extraLabel = this._fanTargets.length > 0
+          ? ` • ${this._fanTargets.length} Fan Targets`
+          : (this._waypoints.length > 0 ? ` • ${this._waypoints.length + 1} Legs` : '');
+        this._elements.footerSummary.textContent = `${modeLabel}${extraLabel} • ${this.state.startName || 'A'} → ${this.state.endName || 'B'}`;
       }
     }
 
@@ -1472,12 +2147,6 @@
 
       if (typeof GeoRouteMath === 'undefined') return;
       const s = this.state;
-      const built = GeoRouteMath.buildMercatorRing(s.startLat, s.startLng, s.endLat, s.endLng, {
-        segments: 64,
-        arcMode: s.arcMode,
-        curveBend: s.curveBend
-      });
-
       const scale = (vp.tileSize * Math.pow(2, vp.zoom)) / MAP_SIZE;
       const c = toWorldXY(vp.centerLng, vp.centerLat);
       const mercToScreen = (pt, prevScreenX, prevRawX) => {
@@ -1494,101 +2163,472 @@
         return { x: prevScreenX + step * scale, y: vp.height / 2 + (pt[1] - c[1]) * scale, rawX: pt[0] };
       };
 
-      const groundScreen = [];
-      let prevSx = null, prevRx = null;
-      for (let i = 0; i < built.ring.length; i++) {
-        const sp = mercToScreen(built.ring[i], prevSx, prevRx);
-        prevSx = sp.x;
-        prevRx = sp.rawX;
-        groundScreen.push(sp);
-      }
-      if (groundScreen.length < 2) return;
+      const easeVal = (t) => {
+        const x = Math.max(0, Math.min(1, t));
+        if (s.easing === 'linear') return x;
+        if (s.easing === 'easeOut') return 1 - Math.pow(1 - x, 3);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const prog = easeVal(this._previewProgress);
 
-      const startPt = groundScreen[0];
-      const endPt = groundScreen[groundScreen.length - 1];
+      // Draw all other composition routes underneath as translucent ghost references + snap targets
+      this._renderGhostCompRoutes(ctx, mercToScreen);
 
-      // For True 3D Arch mode, show a clean perspective upward arch preview + ground shadow chord
-      let arcScreen = groundScreen;
-      if (s.arcMode === 'arch3d') {
-        const chordScreenLen = Math.hypot(endPt.x - startPt.x, endPt.y - startPt.y);
-        const curvScale = (s.archCurvature !== undefined ? Number(s.archCurvature) : 100) / 100;
-        const baseLift = Math.min(Math.max(24, chordScreenLen * 0.34), Math.max(18, (Number(s.zArchElevation) || 180) * 0.42));
-        const liftPx = baseLift * curvScale;
-        arcScreen = groundScreen.map((pt, idx) => {
-          const t = idx / (groundScreen.length - 1);
-          return { x: pt.x, y: pt.y - Math.sin(Math.PI * t) * liftPx };
+      // Build list of visual legs to render (single, multi-stop, or hub-fan)
+      const legs = [];
+      if (this._fanTargets.length > 0) {
+        this._fanTargets.forEach((t, idx) => {
+          legs.push({
+            sLat: s.startLat, sLng: s.startLng, sName: s.startName,
+            eLat: t.lat, eLng: t.lng, eName: t.name,
+            showStart: idx === 0, showEnd: true, badgeB: `T${idx + 1}`
+          });
+        });
+      } else if (this._waypoints.length > 0) {
+        const chain = [
+          { lat: s.startLat, lng: s.startLng, name: s.startName, isStart: true },
+          ...this._waypoints.map((wp, idx) => ({ lat: wp.lat, lng: wp.lng, name: wp.name, badge: `W${idx + 1}` })),
+          { lat: s.endLat, lng: s.endLng, name: s.endName, isEnd: true }
+        ];
+        for (let i = 0; i < chain.length - 1; i++) {
+          legs.push({
+            sLat: chain[i].lat, sLng: chain[i].lng, sName: chain[i].name,
+            eLat: chain[i + 1].lat, eLng: chain[i + 1].lng, eName: chain[i + 1].name,
+            showStart: i === 0, showEnd: true, badgeB: chain[i + 1].isEnd ? 'B' : chain[i + 1].badge
+          });
+        }
+      } else {
+        legs.push({
+          sLat: s.startLat, sLng: s.startLng, sName: s.startName,
+          eLat: s.endLat, eLng: s.endLng, eName: s.endName,
+          showStart: true, showEnd: true, badgeB: 'B', isSingle: true
         });
       }
 
-      // 1. Optional Ground Shadow
-      if (s.groundShadow) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(groundScreen[0].x, groundScreen[0].y + (s.arcMode === 'arch3d' ? 0 : 5));
-        for (let i = 1; i < groundScreen.length; i++) {
-          ctx.lineTo(groundScreen[i].x, groundScreen[i].y + (s.arcMode === 'arch3d' ? 0 : 5));
+      this._lastApexScreenPt = null;
+      this._lastChordScreen = null;
+      this._lastLabelBoxes = { start: null, end: null };
+      this._showOtherRoutes = true;
+      this._ghostNodes = [];
+      this._activeSnapNode = null;
+
+      for (let li = 0; li < legs.length; li++) {
+        const leg = legs[li];
+        const built = GeoRouteMath.buildMercatorRing(leg.sLat, leg.sLng, leg.eLat, leg.eLng, {
+          segments: 64,
+          arcMode: s.arcMode,
+          curveBend: s.curveBend
+        });
+        const groundScreen = [];
+        let prevSx = null, prevRx = null;
+        for (let i = 0; i < built.ring.length; i++) {
+          const sp = mercToScreen(built.ring[i], prevSx, prevRx);
+          prevSx = sp.x;
+          prevRx = sp.rawX;
+          groundScreen.push(sp);
         }
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.48)';
-        ctx.lineWidth = Math.max(2, (Number(s.strokeWidth) || 4) + 1);
+        if (groundScreen.length < 2) continue;
+
+        const startPt = groundScreen[0];
+        const endPt = groundScreen[groundScreen.length - 1];
+        const chordScreenLen = Math.hypot(endPt.x - startPt.x, endPt.y - startPt.y);
+
+        let arcScreen = groundScreen;
+        if (s.arcMode === 'arch3d') {
+          const curvScale = (s.archCurvature !== undefined ? Number(s.archCurvature) : 100) / 100;
+          const baseLift = Math.min(Math.max(24, chordScreenLen * 0.34), Math.max(18, (Number(s.zArchElevation) || 180) * 0.42));
+          const liftPx = baseLift * curvScale;
+          arcScreen = groundScreen.map((pt, idx) => {
+            const t = idx / (groundScreen.length - 1);
+            return { x: pt.x, y: pt.y - Math.sin(Math.PI * t) * liftPx };
+          });
+        }
+
+        // Compute per-leg trim progress for staggered playback preview
+        let legEndT = prog;
+        if (legs.length > 1) {
+          const legSpan = 1 / legs.length;
+          legEndT = Math.max(0, Math.min(1, (prog - li * legSpan * 0.7) / (legSpan * 1.15)));
+        }
+        const legStartT = (s.trailMode === 'comet' && legEndT > 0 && legEndT < 0.995)
+          ? Math.max(0, legEndT - 0.35)
+          : 0;
+        const maxIdx = arcScreen.length - 1;
+        const startIdx = Math.floor(legStartT * maxIdx);
+        const endIdx = Math.max(startIdx, Math.round(legEndT * maxIdx));
+
+        // 1. Optional Ground Shadow
+        if (s.groundShadow && endIdx > startIdx) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(groundScreen[startIdx].x, groundScreen[startIdx].y + (s.arcMode === 'arch3d' ? 0 : 5));
+          for (let i = startIdx + 1; i <= endIdx; i++) {
+            ctx.lineTo(groundScreen[i].x, groundScreen[i].y + (s.arcMode === 'arch3d' ? 0 : 5));
+          }
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.48)';
+          ctx.lineWidth = Math.max(2, (Number(s.strokeWidth) || 4) + 1);
+          ctx.lineCap = 'round';
+          ctx.setLineDash([4, 5]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const lineW = Math.max(1.5, Math.min(10, Number(s.strokeWidth) || 4));
+        const dashPattern = s.lineStyle === 'dashed' ? [12, 8] : (s.lineStyle === 'dotted' ? [2, 8] : []);
+
+        // 2a. Optional Dark High-Contrast Casing Stroke (A4)
+        if (s.casingEnabled && endIdx > startIdx) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(arcScreen[startIdx].x, arcScreen[startIdx].y);
+          for (let i = startIdx + 1; i <= endIdx; i++) ctx.lineTo(arcScreen[i].x, arcScreen[i].y);
+          ctx.strokeStyle = 'rgba(10, 14, 22, 0.9)';
+          ctx.lineWidth = lineW + 3.5;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          if (dashPattern.length) ctx.setLineDash(dashPattern);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 2b. Main Route Arc Stroke (with Gradient A->B & Glow)
+        if (endIdx > startIdx) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(arcScreen[startIdx].x, arcScreen[startIdx].y);
+          for (let i = startIdx + 1; i <= endIdx; i++) {
+            ctx.lineTo(arcScreen[i].x, arcScreen[i].y);
+          }
+          if (s.gradientStroke && typeof ctx.createLinearGradient === 'function') {
+            const grad = ctx.createLinearGradient(startPt.x, startPt.y, endPt.x, endPt.y);
+            grad.addColorStop(0, s.startDiscColor || '#10b981');
+            grad.addColorStop(0.5, s.color || '#f59e0b');
+            grad.addColorStop(1, s.endDiscColor || s.color || '#f59e0b');
+            ctx.strokeStyle = grad;
+          } else {
+            ctx.strokeStyle = s.color || '#f59e0b';
+          }
+          ctx.lineWidth = lineW;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          if (dashPattern.length) ctx.setLineDash(dashPattern);
+          if (s.glowEnabled) {
+            ctx.shadowColor = s.color || '#f59e0b';
+            ctx.shadowBlur = 12;
+          } else {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 4;
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 2c. Head Marker at moving tip (A1)
+        if (s.headStyle && s.headStyle !== 'none' && endIdx > startIdx) {
+          const tip = arcScreen[endIdx];
+          const prevTip = arcScreen[Math.max(0, endIdx - 1)];
+          const angle = Math.atan2(tip.y - prevTip.y, tip.x - prevTip.x);
+          this._drawHeadMarker(ctx, tip.x, tip.y, angle, s.headStyle, s.headSize || 22, s.endDiscColor || s.color || '#f59e0b');
+        }
+
+        // 3. Draggable Apex Handle & Live Distance Counter (A5 + D3)
+        const midPt = arcScreen[Math.floor(arcScreen.length / 2)];
+        if (leg.isSingle) {
+          this._lastApexScreenPt = { x: midPt.x, y: midPt.y };
+          this._lastChordScreen = {
+            startX: startPt.x, startY: startPt.y,
+            endX: endPt.x, endY: endPt.y,
+            midX: (startPt.x + endPt.x) * 0.5, midY: (startPt.y + endPt.y) * 0.5,
+            len: chordScreenLen
+          };
+          this._drawApexHandle(ctx, midPt.x, midPt.y, s.color || '#f59e0b');
+        }
+
+        if (s.showDistanceCounter || leg.isSingle) {
+          const distKm = GeoRouteMath.haversineDistanceKm(leg.sLat, leg.sLng, leg.eLat, leg.eLng);
+          const curDist = (s.distanceUnit === 'mi' ? distKm * 0.621371 : distKm) * legEndT;
+          const unitStr = s.distanceUnit === 'mi' ? 'mi' : 'km';
+          const distText = curDist >= 100 ? `${Math.round(curDist).toLocaleString()} ${unitStr}` : `${curDist.toFixed(1)} ${unitStr}`;
+          const pillAnchor = (legEndT < 0.99 && endIdx > startIdx) ? arcScreen[endIdx] : midPt;
+          ctx.save();
+          ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const tw = ctx.measureText(distText).width + 12;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.strokeStyle = s.color || '#f59e0b';
+          ctx.lineWidth = 1;
+          ctx.fillRect(pillAnchor.x - tw / 2, pillAnchor.y - 26, tw, 17);
+          ctx.strokeRect(pillAnchor.x - tw / 2, pillAnchor.y - 26, tw, 17);
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(distText, pillAnchor.x, pillAnchor.y - 17.5);
+          ctx.restore();
+        }
+
+        // 4. Start Disc A & Label
+        const labelDrawOpts = {
+          labelStyle: s.labelStyle,
+          labelRounded: s.labelRounded !== false,
+          labelCornerRadius: s.labelRounded !== false ? (Number(s.labelCornerRadius) || 0) : 0,
+          labelPaddingX: s.labelPaddingX !== undefined ? Number(s.labelPaddingX) : 14,
+          labelPaddingY: s.labelPaddingY !== undefined ? Number(s.labelPaddingY) : 8,
+          labelBgOpacity: s.labelBgOpacity !== undefined ? Number(s.labelBgOpacity) : 86,
+          labelRotation: Number(s.labelRotation) || 0
+        };
+        const startBaseOffset = GeoRouteMath.computeLabelOffset('start', s.startLabelPosition, built.chord, s.startDiscSize, {
+          labelText: leg.sName,
+          labelStyle: s.labelStyle,
+          labelPaddingX: labelDrawOpts.labelPaddingX,
+          labelPaddingY: labelDrawOpts.labelPaddingY
+        });
+        const endBaseOffset = GeoRouteMath.computeLabelOffset('end', s.endLabelPosition, built.chord, s.endDiscSize, {
+          labelText: leg.eName,
+          labelStyle: s.labelStyle,
+          labelPaddingX: labelDrawOpts.labelPaddingX,
+          labelPaddingY: labelDrawOpts.labelPaddingY
+        });
+        const startOffX = startBaseOffset[0] + (Number(s.startLabelOffsetX) || 0);
+        const startOffY = startBaseOffset[1] + (Number(s.startLabelOffsetY) || 0);
+        const endOffX = endBaseOffset[0] + (Number(s.endLabelOffsetX) || 0);
+        const endOffY = endBaseOffset[1] + (Number(s.endLabelOffsetY) || 0);
+
+        if (leg.showStart) {
+          if (s.showStartDisc) {
+            this._drawEndpointDisc(ctx, startPt.x, startPt.y, s.startDiscSize, s.startDiscColor, s.startDiscStyle, 'A');
+          }
+          if (s.showStartLabel && leg.sName) {
+            const box = this._drawEndpointLabel(ctx, startPt.x + startOffX, startPt.y + startOffY, leg.sName, s.startDiscColor, labelDrawOpts);
+            if (leg.isSingle && box) {
+              this._lastLabelBoxes.start = Object.assign(box, {
+                anchorX: startPt.x, anchorY: startPt.y,
+                baseOffX: startBaseOffset[0], baseOffY: startBaseOffset[1]
+              });
+            }
+          }
+        }
+
+        // 5. End Disc & Label
+        if (leg.showEnd) {
+          const isFinalB = leg.badgeB === 'B';
+          const endCol = isFinalB ? s.endDiscColor : (this._fanTargets.length > 0 ? '#c084fc' : '#38bdf8');
+          if (s.showEndDisc) {
+            this._drawEndpointDisc(ctx, endPt.x, endPt.y, s.endDiscSize, endCol, isFinalB ? s.endDiscStyle : 'dot-ring', leg.badgeB);
+          }
+          if (s.showEndLabel && leg.eName) {
+            const box = this._drawEndpointLabel(ctx, endPt.x + endOffX, endPt.y + endOffY, leg.eName, endCol, labelDrawOpts);
+            if (leg.isSingle && box) {
+              this._lastLabelBoxes.end = Object.assign(box, {
+                anchorX: endPt.x, anchorY: endPt.y,
+                baseOffX: endBaseOffset[0], baseOffY: endBaseOffset[1]
+              });
+            }
+          }
+        }
+      }
+    }
+
+    _findSnapNode(pt, maxDistPx = 18) {
+      if (!this._showOtherRoutes || !Array.isArray(this._ghostNodes) || !this._ghostNodes.length || !pt) return null;
+      let best = null;
+      let bestDist = maxDistPx;
+      for (let i = 0; i < this._ghostNodes.length; i++) {
+        const n = this._ghostNodes[i];
+        const d = Math.hypot(pt.x - n.x, pt.y - n.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          best = n;
+        }
+      }
+      return best;
+    }
+
+    _renderGhostCompRoutes(ctx, mercToScreen) {
+      this._ghostNodes = [];
+      if (!this._showOtherRoutes || typeof GeoRouteMath === 'undefined') return;
+      const others = this._getExistingRouteFeatures().filter(
+        it => it && it.visible !== false && it.id !== this._editingFeatureId
+      );
+      if (!others.length) return;
+
+      for (let idx = 0; idx < others.length; idx++) {
+        const item = others[idx];
+        const rs = item && item.previewPayload && item.previewPayload.routeState;
+        if (!rs || !Number.isFinite(Number(rs.startLat)) || !Number.isFinite(Number(rs.startLng)) ||
+            !Number.isFinite(Number(rs.endLat)) || !Number.isFinite(Number(rs.endLng))) {
+          continue;
+        }
+        const built = GeoRouteMath.buildMercatorRing(rs.startLat, rs.startLng, rs.endLat, rs.endLng, {
+          segments: 40,
+          arcMode: rs.arcMode || 'arch3d',
+          curveBend: Number(rs.curveBend) || 0
+        });
+        const gScreen = [];
+        let pSx = null;
+        let pRx = null;
+        for (let i = 0; i < built.ring.length; i++) {
+          const sp = mercToScreen(built.ring[i], pSx, pRx);
+          pSx = sp.x;
+          pRx = sp.rawX;
+          gScreen.push(sp);
+        }
+        if (gScreen.length < 2) continue;
+
+        const gStart = gScreen[0];
+        const gEnd = gScreen[gScreen.length - 1];
+        let gArc = gScreen;
+        if (rs.arcMode === 'arch3d') {
+          const cLen = Math.hypot(gEnd.x - gStart.x, gEnd.y - gStart.y);
+          const curv = (rs.archCurvature !== undefined ? Number(rs.archCurvature) : 100) / 100;
+          const baseLift = Math.min(Math.max(20, cLen * 0.3), Math.max(16, (Number(rs.zArchElevation) || 180) * 0.36));
+          const liftPx = baseLift * curv;
+          gArc = gScreen.map((pt, j) => {
+            const t = j / (gScreen.length - 1);
+            return { x: pt.x, y: pt.y - Math.sin(Math.PI * t) * liftPx };
+          });
+        }
+
+        // Translucent dashed reference arc
+        ctx.save();
+        ctx.globalAlpha = 0.44;
+        ctx.beginPath();
+        ctx.moveTo(gArc[0].x, gArc[0].y);
+        for (let j = 1; j < gArc.length; j++) ctx.lineTo(gArc[j].x, gArc[j].y);
+        ctx.strokeStyle = rs.color || '#38bdf8';
+        ctx.lineWidth = 2;
         ctx.lineCap = 'round';
-        ctx.setLineDash([4, 5]);
+        ctx.setLineDash([5, 5]);
         ctx.stroke();
         ctx.restore();
+
+        // Reference Start & End Nodes (also magnetic snap targets!)
+        const refPair = [
+          { pt: gStart, lat: Number(rs.startLat), lng: Number(rs.startLng), name: rs.startName || 'A', color: rs.startDiscColor || '#10b981', role: 'start', routeIdx: idx + 1 },
+          { pt: gEnd, lat: Number(rs.endLat), lng: Number(rs.endLng), name: rs.endName || 'B', color: rs.endDiscColor || rs.color || '#f59e0b', role: 'end', routeIdx: idx + 1 }
+        ];
+        for (let r = 0; r < refPair.length; r++) {
+          const n = refPair[r];
+          this._ghostNodes.push({
+            x: n.pt.x, y: n.pt.y,
+            lat: n.lat, lng: n.lng,
+            name: n.name, role: n.role,
+            routeId: item.id, routeName: item.name || rs.name || ''
+          });
+          ctx.save();
+          // Outer reference target ring
+          ctx.beginPath();
+          ctx.arc(n.pt.x, n.pt.y, 10, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.55)';
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([3, 2]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // Inner translucent node disc
+          ctx.globalAlpha = 0.72;
+          ctx.beginPath();
+          ctx.arc(n.pt.x, n.pt.y, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = n.color;
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+          // Compact muted reference tag
+          ctx.globalAlpha = 0.78;
+          const tagTxt = `#${n.routeIdx} ${n.name}`;
+          ctx.font = '600 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const tw = ctx.measureText(tagTxt).width + 8;
+          ctx.fillStyle = 'rgba(11, 15, 23, 0.78)';
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.fillRect(n.pt.x - tw / 2, n.pt.y + 13, tw, 14);
+          ctx.strokeRect(n.pt.x - tw / 2, n.pt.y + 13, tw, 14);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tagTxt, n.pt.x, n.pt.y + 20);
+          ctx.restore();
+        }
       }
 
-      // 2. Main Route Arc Stroke
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(arcScreen[0].x, arcScreen[0].y);
-      for (let i = 1; i < arcScreen.length; i++) {
-        ctx.lineTo(arcScreen[i].x, arcScreen[i].y);
+      // Magnetic SNAP visual highlight when cursor/drag is locked onto a reference node
+      if (this._activeSnapNode) {
+        const sn = this._activeSnapNode;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sn.x, sn.y, 16, 0, Math.PI * 2);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '700 9px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const txt = `SNAP: ${sn.name}`;
+        const tw = ctx.measureText(txt).width + 10;
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.92)';
+        ctx.fillRect(sn.x - tw / 2, sn.y - 32, tw, 15);
+        ctx.fillStyle = '#082f49';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, sn.x, sn.y - 24.5);
+        ctx.restore();
       }
-      ctx.strokeStyle = s.color || '#f59e0b';
-      ctx.lineWidth = Math.max(1.5, Math.min(10, Number(s.strokeWidth) || 4));
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      if (s.lineStyle === 'dashed') ctx.setLineDash([12, 8]);
-      else if (s.lineStyle === 'dotted') ctx.setLineDash([2, 8]);
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-      ctx.shadowBlur = 4;
+    }
+
+    _drawApexHandle(ctx, x, y, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = color || '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.strokeRect(-5, -5, 10, 10);
+      ctx.restore();
+    }
+
+    _drawHeadMarker(ctx, x, y, angleRad, style, size, color) {
+      const sz = Math.max(7, Math.min(20, (Number(size) || 22) * 0.55));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angleRad);
+      ctx.fillStyle = color || '#f59e0b';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      if (style === 'dot') {
+        ctx.arc(0, 0, sz * 0.42, 0, Math.PI * 2);
+      } else if (style === 'plane') {
+        ctx.moveTo(sz, 0);
+        ctx.lineTo(sz * 0.15, sz * 0.18);
+        ctx.lineTo(-sz * 0.3, sz * 0.85);
+        ctx.lineTo(-sz * 0.52, sz * 0.72);
+        ctx.lineTo(-sz * 0.2, sz * 0.15);
+        ctx.lineTo(-sz * 0.72, sz * 0.14);
+        ctx.lineTo(-sz * 0.92, sz * 0.36);
+        ctx.lineTo(-sz * 0.98, 0);
+        ctx.lineTo(-sz * 0.92, -sz * 0.36);
+        ctx.lineTo(-sz * 0.72, -sz * 0.14);
+        ctx.lineTo(-sz * 0.2, -sz * 0.15);
+        ctx.lineTo(-sz * 0.52, -sz * 0.72);
+        ctx.lineTo(-sz * 0.3, -sz * 0.85);
+        ctx.lineTo(sz * 0.15, -sz * 0.18);
+        ctx.closePath();
+      } else if (style === 'ship') {
+        ctx.moveTo(sz * 0.95, 0);
+        ctx.lineTo(sz * 0.35, sz * 0.42);
+        ctx.lineTo(-sz * 0.75, sz * 0.42);
+        ctx.lineTo(-sz * 0.9, 0);
+        ctx.lineTo(-sz * 0.75, -sz * 0.42);
+        ctx.lineTo(sz * 0.35, -sz * 0.42);
+        ctx.closePath();
+      } else {
+        // arrow
+        ctx.moveTo(sz * 0.95, 0);
+        ctx.lineTo(-sz * 0.65, sz * 0.55);
+        ctx.lineTo(-sz * 0.32, 0);
+        ctx.lineTo(-sz * 0.65, -sz * 0.55);
+        ctx.closePath();
+      }
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
-
-      // 3. Midpoint Distance Pill
-      const midPt = arcScreen[Math.floor(arcScreen.length / 2)];
-      const distKm = GeoRouteMath.haversineDistanceKm(s.startLat, s.startLng, s.endLat, s.endLng);
-      const distText = distKm >= 100 ? `${Math.round(distKm).toLocaleString()} km` : `${distKm.toFixed(1)} km`;
-      ctx.save();
-      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const tw = ctx.measureText(distText).width + 12;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = s.color || '#f59e0b';
-      ctx.lineWidth = 1;
-      ctx.fillRect(midPt.x - tw / 2, midPt.y - 22, tw, 17);
-      ctx.strokeRect(midPt.x - tw / 2, midPt.y - 22, tw, 17);
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(distText, midPt.x, midPt.y - 13.5);
-      ctx.restore();
-
-      // 4. Start Disc A & Label
-      const startOffset = GeoRouteMath.computeLabelOffset('start', s.startLabelPosition, built.chord, s.startDiscSize);
-      const endOffset = GeoRouteMath.computeLabelOffset('end', s.endLabelPosition, built.chord, s.endDiscSize);
-      if (s.showStartDisc) {
-        this._drawEndpointDisc(ctx, startPt.x, startPt.y, s.startDiscSize, s.startDiscColor, s.startDiscStyle, 'A');
-      }
-      if (s.showStartLabel && s.startName) {
-        this._drawEndpointLabel(ctx, startPt.x + startOffset[0], startPt.y + startOffset[1], s.startName, s.startDiscColor);
-      }
-
-      // 5. End Disc B & Label
-      if (s.showEndDisc) {
-        this._drawEndpointDisc(ctx, endPt.x, endPt.y, s.endDiscSize, s.endDiscColor, s.endDiscStyle, 'B');
-      }
-      if (s.showEndLabel && s.endName) {
-        this._drawEndpointLabel(ctx, endPt.x + endOffset[0], endPt.y + endOffset[1], s.endName, s.endDiscColor);
-      }
     }
 
     _drawEndpointDisc(ctx, x, y, size, color, style, badgeLetter) {
@@ -1630,21 +2670,64 @@
       ctx.restore();
     }
 
-    _drawEndpointLabel(ctx, x, y, text, accentColor) {
+    _drawEndpointLabel(ctx, x, y, text, accentColor, opts) {
+      const cfg = (opts && typeof opts === 'object') ? opts : { labelStyle: opts || 'pill' };
+      const style = cfg.labelStyle || 'pill';
+      const padX = Math.max(4, Math.min(36, Math.round((Number(cfg.labelPaddingX) || 14) * 0.65)));
+      const padY = Math.max(2, Math.min(20, Math.round((Number(cfg.labelPaddingY) || 8) * 0.55)));
+      const bgAlpha = Math.max(0, Math.min(1, (cfg.labelBgOpacity !== undefined ? Number(cfg.labelBgOpacity) : 86) / 100));
+      const rotDeg = Number(cfg.labelRotation) || 0;
+      const isRounded = cfg.labelRounded !== false && (Number(cfg.labelCornerRadius) || 0) > 0;
+      const radiusPx = isRounded ? Math.max(0, Math.min(24, (Number(cfg.labelCornerRadius) || 0) * 0.65)) : 0;
+
       ctx.save();
       ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const w = ctx.measureText(text).width + 14;
-      const h = 20;
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.9)';
+      const tw = ctx.measureText(text).width;
+      const w = tw + padX * 2;
+      const h = 14 + padY * 2;
+      ctx.translate(x, y);
+      if (Math.abs(rotDeg) > 0.1) {
+        ctx.rotate((rotDeg * Math.PI) / 180);
+      }
+
+      if (style === 'plain') {
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.strokeText(text, 0, 0.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, 0, 0.5);
+        ctx.restore();
+        return { x, y, w: tw + 12, h: 18 };
+      }
+
+      const rx = -w / 2;
+      const ry = -h / 2;
+      ctx.fillStyle = style === 'tag'
+        ? `rgba(9, 13, 21, ${bgAlpha.toFixed(2)})`
+        : `rgba(11, 15, 23, ${bgAlpha.toFixed(2)})`;
       ctx.strokeStyle = accentColor || '#10b981';
-      ctx.lineWidth = 1;
-      ctx.fillRect(x - w / 2, y - h / 2, w, h);
-      ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+      ctx.lineWidth = 1.25;
+      if (radiusPx > 0.5 && typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, w, h, Math.min(radiusPx, h / 2));
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(rx, ry, w, h);
+        ctx.strokeRect(rx, ry, w, h);
+      }
+      if (style === 'tag') {
+        ctx.fillStyle = accentColor || '#10b981';
+        ctx.fillRect(rx, ry, 3, h);
+      }
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(text, x, y + 0.5);
+      ctx.fillText(text, style === 'tag' ? 1 : 0, 0.5);
       ctx.restore();
+      return { x, y, w, h };
     }
 
     async _handleSubmit() {
@@ -1656,19 +2739,51 @@
         return;
       }
       this._readStateFromDom();
+      const baseOpts = Object.assign({}, this.state, {
+        referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
+      });
       try {
-        const payload = GeoRouteMath.buildRoutePayload(Object.assign({}, this.state, {
-          featureId: this._editingFeatureId || undefined,
-          referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
+        // Batch Mode 1: Hub & Spoke Multi-Target Fan (B2)
+        if (this._fanTargets.length > 0 && typeof GeoRouteMath.buildHubFanPayloads === 'function') {
+          const payloads = GeoRouteMath.buildHubFanPayloads(baseOpts, this._fanTargets);
+          this.close();
+          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') {
+            await app.featureManager.drawBatchRoutes(payloads, 0.25);
+          }
+          if (typeof globalEventBus !== 'undefined') {
+            globalEventBus.emit('toast:show', {
+              message: `Created Hub & Spoke Fan (${payloads.length} arcs)!`,
+              type: 'success'
+            });
+          }
+          return;
+        }
+
+        // Batch Mode 2: Multi-Stop Journey A -> W1 -> ... -> B (B1)
+        if (this._waypoints.length > 0 && typeof GeoRouteMath.buildMultiStopPayloads === 'function') {
+          const payloads = GeoRouteMath.buildMultiStopPayloads(baseOpts, this._waypoints);
+          this.close();
+          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') {
+            await app.featureManager.drawBatchRoutes(payloads, 0.15);
+          }
+          if (typeof globalEventBus !== 'undefined') {
+            globalEventBus.emit('toast:show', {
+              message: `Created Multi-Stop Journey (${payloads.length} connected legs)!`,
+              type: 'success'
+            });
+          }
+          return;
+        }
+
+        const payload = GeoRouteMath.buildRoutePayload(Object.assign({}, baseOpts, {
+          featureId: this._editingFeatureId || undefined
         }));
         const isEdit = Boolean(this._editingFeatureId);
         const existingItem = isEdit ? this._findRouteFeature(this._editingFeatureId) : null;
         const useLivePatch = isEdit && this._canLivePatchExistingRoute(existingItem) && app && app.featureManager && typeof app.featureManager.patchRouteLive === 'function';
         this.close();
         if (useLivePatch) {
-          await app.featureManager.patchRouteLive(this._editingFeatureId, Object.assign({}, this.state, {
-            referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
-          }));
+          await app.featureManager.patchRouteLive(this._editingFeatureId, baseOpts);
           globalEventBus.emit('toast:show', {
             message: `Route arc "${payload.displayName}" live-patched in AE (keyframes preserved)!`,
             type: 'success'

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const runtimeDataContract = require('./runtime-data-contract');
+const { buildHtml } = require('./build-html');
 
 const ROOT = path.resolve(__dirname, '..');
 const STAGE_DIR = path.join(ROOT, 'release', 'stage');
@@ -46,7 +47,9 @@ const EXCLUDES = [
   'dist',
   'temp',
   'tests',
-  '.git'
+  '.git',
+  'client/partials',
+  'client/index.template.html'
 ];
 
 function shouldExclude(sourcePath) {
@@ -109,6 +112,10 @@ function build() {
   console.log('====================================');
   console.log('[OpenGeo] Starting Build Pipeline...');
   console.log('====================================');
+
+  // 0. Compile deterministic client/index.html from client/index.template.html + client/partials/*.html
+  const htmlBuild = buildHtml();
+  console.log(`[OpenGeo] Compiled client/index.html (${htmlBuild.includedFiles.length} partials, ${htmlBuild.bytes} bytes).`);
 
   // 1. Clean the stage directory
   if (fs.existsSync(STAGE_DIR)) {

@@ -2062,6 +2062,342 @@ async function test(name, fn) {
     assert.ok(layersNotified >= 1, 'reconcileHost must notify FeatureRegistry listeners so LayersPanel renders discovered routes');
   });
 
+  // 35. Route Arc Enhancement Roadmap (Batches 1, 2 & 3)
+  await test('Route Arc Batches 1-3: Presets, Head/3D Tangent/Distance/Callout/Hygiene, Playback/Apex Drag, Fly-Camera, Multi-Stop/Fan & CSV/GPX', async () => {
+    const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', {
+      GeoRouteMath,
+      globalEventBus: { emit: () => {} }
+    });
+    const FeatureManager = loadBrowserClass('client/js/core/FeatureManager.js', 'FeatureManager', {
+      require,
+      GeoRouteMath,
+      globalEventBus: { emit: () => {} }
+    });
+
+    // 1. Broadcast Presets (D1) & new payload fields (A1..A5, C3, D4)
+    assert.ok(GeoRouteMath.PRESETS && GeoRouteMath.PRESETS.news3d && GeoRouteMath.PRESETS.documentary && GeoRouteMath.PRESETS.tactical && GeoRouteMath.PRESETS.minimal,
+      'GeoRouteMath.PRESETS must expose all 4 broadcast presets');
+    const pNews = GeoRouteMath.buildRoutePayload(Object.assign({
+      startLat: 36.7538, startLng: 3.0588, startName: 'Algiers',
+      endLat: 48.8566, endLng: 2.3522, endName: 'Paris'
+    }, GeoRouteMath.PRESETS.news3d));
+    assert.strictEqual(pNews.headStyle, 'arrow');
+    assert.strictEqual(pNews.gradientStroke, true);
+    assert.strictEqual(pNews.glowEnabled, true);
+    assert.strictEqual(pNews.showDistanceCounter, true);
+    assert.strictEqual(pNews.labelStyle, 'pill');
+    assert.strictEqual(pNews.autoArchHeight, true);
+    assert.strictEqual(pNews.autoShy, true);
+
+    // 2. Auto-Fly Camera Keyframes (C1)
+    const kfs = GeoRouteMath.computeCameraFlyoverKeyframes(pNews.routeState, { startTime: 1.0, duration: 3.0 });
+    assert.strictEqual(kfs.length, 3, 'Auto-Fly Camera must emit 3 keyframes (start, midpoint overview, end)');
+    assert.strictEqual(kfs[0].time, 1.0);
+    assert.strictEqual(kfs[1].time, 2.5);
+    assert.ok(kfs[2].time > 4.0);
+    assert.ok(kfs[1].zoom < kfs[0].zoom, 'Midpoint camera zoom must pull back wider than close-up endpoints');
+
+    // 3. Multi-Stop Journey (B1) & Hub-and-Spoke Fan (B2)
+    const legs = GeoRouteMath.buildMultiStopPayloads(pNews.routeState, [
+      { lat: 41.9028, lng: 12.4964, name: 'Rome' },
+      { lat: 47.3769, lng: 8.5417, name: 'Zurich' }
+    ]);
+    assert.strictEqual(legs.length, 3, 'A -> Rome -> Zurich -> B must build 3 connected legs');
+    assert.strictEqual(legs[0].routeNodes.start.showDisc, true);
+    assert.strictEqual(legs[1].routeNodes.start.showDisc, false, 'Shared intermediate stops must not duplicate discs');
+
+    const fan = GeoRouteMath.buildHubFanPayloads(pNews.routeState, [
+      { lat: 51.5074, lng: -0.1278, name: 'London' },
+      { lat: 40.4168, lng: -3.7038, name: 'Madrid' },
+      { lat: 52.52, lng: 13.405, name: 'Berlin' }
+    ]);
+    assert.strictEqual(fan.length, 3, 'Hub & Spoke fan must build 3 radiating spokes');
+    assert.strictEqual(fan[0].routeNodes.start.showDisc, true);
+    assert.strictEqual(fan[1].routeNodes.start.showDisc, false, 'Shared Hub disc must render once');
+
+    // 4. CSV & GPX Importer (B3)
+    const csvParsed = GeoRouteMath.parseRouteImportText(
+      'startName,startLat,startLng,endName,endLat,endLng,color\n' +
+      'Algiers,36.7538,3.0588,Paris,48.8566,2.3522,#10b981\n' +
+      'Paris,48.8566,2.3522,New York,40.7128,-74.0060,#f59e0b',
+      'flights.csv'
+    );
+    assert.strictEqual(csvParsed.format, 'csv');
+    assert.strictEqual(csvParsed.routes.length, 2);
+    assert.strictEqual(csvParsed.routes[0].startName, 'Algiers');
+    assert.strictEqual(csvParsed.routes[1].color, '#f59e0b');
+
+    const gpxParsed = GeoRouteMath.parseRouteImportText(
+      '<gpx><trk><trkseg>' +
+      '<trkpt lat="36.75" lon="3.05"><name>Algiers</name></trkpt>' +
+      '<trkpt lat="40.41" lon="-3.70"><name>Madrid</name></trkpt>' +
+      '<trkpt lat="48.85" lon="2.35"><name>Paris</name></trkpt>' +
+      '</trkseg></trk></gpx>',
+      'trip.gpx'
+    );
+    assert.strictEqual(gpxParsed.format, 'gpx');
+    assert.strictEqual(gpxParsed.routes.length, 1);
+    assert.strictEqual(gpxParsed.waypoints.length, 1);
+    assert.strictEqual(gpxParsed.waypoints[0].name, 'Madrid');
+
+    // 5. AE Host JSX & Dispatcher verification (Head, 3D Tangent Orientation, Distance Counter, Callout Plate, Hygiene, Fly-Camera)
+    const vectorHostSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const dispatcherSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
+    assert.strictEqual(dispatcherSrc.includes("'route.flyCamera'"), true, 'bridgeDispatcher must expose route.flyCamera');
+    for (const hostSymbol of [
+      'function opengeoRouteApplyStrokeDecorations(',
+      'function opengeoRouteCreateHeadLayer(',
+      'function opengeoRouteCreateDistanceCounter(',
+      'function opengeoRouteApplyTimelineHygiene(',
+      'function opengeoRouteFlyCamera(',
+      'sourceRectAtTime(0, false)',
+      'ADBE Glo2',
+      'ADBE Ramp',
+      'KM COUNTER',
+      'hideShyLayers = true'
+    ]) {
+      assert.strictEqual(vectorHostSrc.includes(hostSymbol), true, `vectorHost.jsx missing Batches 1-3 symbol: ${hostSymbol}`);
+    }
+
+    // 6. RouteArcModal Preset, Apex Drag, Waypoints/Fan, and HTML Controls
+    const modal = new RouteArcModal({ mapState: { latitude: 36, longitude: 3, zoom: 5 } });
+    assert.strictEqual(modal.applyPreset('tactical'), true);
+    assert.strictEqual(modal.state.trailMode, 'comet');
+    assert.strictEqual(modal.state.headStyle, 'dot');
+    assert.strictEqual(modal.state.taperEnabled, true);
+
+    modal._lastChordScreen = { startX: 100, startY: 200, endX: 300, endY: 200, midX: 200, midY: 200, len: 200 };
+    modal.state.arcMode = 'arch3d';
+    modal._handleApexHandleDrag({ x: 200, y: 120 });
+    assert.ok(modal.state.archCurvature > 100, 'Dragging apex handle upward in 3D Arch mode must raise archCurvature');
+
+    modal._addWaypoint(41.9, 12.5, 'Rome');
+    assert.strictEqual(modal._waypoints.length, 1);
+    modal._addFanTarget(51.5, -0.12, 'London');
+    assert.strictEqual(modal._fanTargets.length, 1);
+    assert.strictEqual(modal._waypoints.length, 0, 'Adding Fan target must switch out of Multi-Stop waypoints');
+    modal.dispose();
+
+    // 7. FeatureManager.flyCameraAlongRoute dispatches route.flyCamera
+    let flyPayload = null;
+    const fm = new FeatureManager({
+      activeCompId: 12,
+      aeBridge: { invoke: async (cmd, payload) => { if (cmd === 'route.flyCamera') flyPayload = payload; return { keyframesApplied: 3 }; } }
+    }, { list: () => [], onChange: () => () => {} });
+    await fm.flyCameraAlongRoute(pNews.routeState);
+    assert.ok(flyPayload && flyPayload.compId === 12 && Array.isArray(flyPayload.keyframes) && flyPayload.keyframes.length === 3);
+
+    // 8. HTML wiring check
+    const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    for (const elId of [
+      'id="route-presets-bar"',
+      'id="route-play-btn"',
+      'id="route-scrub-input"',
+      'id="route-import-file-btn"',
+      'id="route-fly-camera-btn"',
+      'id="route-mode-pick-stop"',
+      'id="route-mode-pick-fan"',
+      'id="route-head-style"',
+      'id="route-label-style"',
+      'id="route-gradient-check"',
+      'id="route-casing-check"',
+      'id="route-glow-check"',
+      'id="route-counter-check"',
+      'id="route-auto-height-check"',
+      'id="route-auto-shy-check"',
+      'id="route-start-label-ox"',
+      'id="route-start-label-oy"',
+      'id="route-end-label-ox"',
+      'id="route-end-label-oy"',
+      'id="route-label-rounded-check"',
+      'id="route-label-radius-input"',
+      'id="route-label-pad-x"',
+      'id="route-label-pad-y"',
+      'id="route-label-bg-opacity"',
+      'id="route-label-rotation-input"',
+      'id="route-label-auto-orient-check"'
+    ]) {
+      assert.strictEqual(htmlSrc.includes(elId), true, `index.html missing Batches 1-3 element ${elId}`);
+    }
+
+    // 9. Fine Label Position, Corner Radius (Sharp vs Rounded), Padding & Rotation Lock checks
+    const sharpPayload = GeoRouteMath.buildRoutePayload({
+      startLat: 36.7538, startLng: 3.0588, startName: 'ORIGIN',
+      endLat: 36.8, endLng: 10.18, endName: 'DESTINATION',
+      labelStyle: 'pill', labelRounded: false, labelCornerRadius: 20,
+      labelPaddingX: 18, labelPaddingY: 10, labelBgOpacity: 95,
+      labelAutoOrient: false, labelRotation: -15,
+      startLabelPosition: 'top-left', startLabelOffsetX: -12, startLabelOffsetY: -20,
+      endLabelPosition: 'bottom-right', endLabelOffsetX: 15, endLabelOffsetY: 10
+    });
+    assert.strictEqual(sharpPayload.labelRounded, false);
+    assert.strictEqual(sharpPayload.labelCornerRadius, 0, 'Unchecking Round Corners must enforce 0px sharp corner radius');
+    assert.strictEqual(sharpPayload.labelAutoOrient, false);
+    assert.strictEqual(sharpPayload.labelRotation, -15);
+    assert.strictEqual(sharpPayload.routeNodes.start.labelOffsetX, -12);
+    assert.strictEqual(sharpPayload.routeNodes.end.labelOffsetY, 10);
+    assert.ok(sharpPayload.routeNodes.start.labelBaseOffset[1] < -20, 'top-left labelBaseOffset must clear disc vertically without overlap');
+    assert.strictEqual(vectorHostSrc.includes('Label Corner Radius'), true);
+    assert.strictEqual(vectorHostSrc.includes('Label Rotation'), true);
+    assert.strictEqual(vectorHostSrc.includes('Start Label Offset X'), true);
+
+    // 10. Interactive IN / OUT markers on Arc control layer & Stagger marker shifting
+    assert.strictEqual(vectorHostSrc.includes('function opengeoRouteAddInOutMarkers('), true);
+    assert.strictEqual(vectorHostSrc.includes('function opengeoRouteShiftMarkers('), true);
+    assert.strictEqual(vectorHostSrc.includes('Use IN/OUT Markers'), true);
+    assert.strictEqual(vectorHostSrc.includes('marker.key("IN").time'), true);
+    assert.strictEqual(vectorHostSrc.includes('marker.key("OUT").time'), true);
+
+    const markerSandbox = {
+      $: {},
+      MarkerValue: function (cmt) { this.comment = cmt; this.duration = 0; this.label = 0; },
+      opengeoProp: (l, m) => (l && l.props && l.props[m]) || null
+    };
+    vm.createContext(markerSandbox);
+    vm.runInContext(vectorHostSrc, markerSandbox);
+    const placedMarkers = [];
+    const mockMarkerProp = {
+      get numKeys() { return placedMarkers.length; },
+      setValueAtTime: (t, v) => { placedMarkers.push({ t, v }); },
+      keyTime: (k) => placedMarkers[k - 1].t,
+      keyValue: (k) => placedMarkers[k - 1].v,
+      removeKey: (k) => { placedMarkers.splice(k - 1, 1); }
+    };
+    const mockArcLayer = { props: { 'ADBE Marker': mockMarkerProp } };
+    assert.strictEqual(markerSandbox.opengeoRouteAddInOutMarkers(mockArcLayer, 1.0, 3.5), true);
+    assert.strictEqual(placedMarkers.length, 2);
+    assert.strictEqual(placedMarkers[0].v.comment, 'IN');
+    assert.strictEqual(placedMarkers[0].t, 1.0);
+    assert.strictEqual(placedMarkers[1].v.comment, 'OUT');
+    assert.strictEqual(placedMarkers[1].t, 3.5);
+    assert.strictEqual(markerSandbox.opengeoRouteShiftMarkers(mockArcLayer, 2.0), 2);
+    assert.strictEqual(placedMarkers[0].t, 3.0);
+    assert.strictEqual(placedMarkers[1].t, 5.5);
+
+    // 11. Horizon-level 3D Flight Tangent TRACKER & Zero-Compensation HEAD Parenting (live expression execution!)
+    assert.strictEqual(vectorHostSrc.includes('Follow 3D Pitch'), true);
+    assert.strictEqual(vectorHostSrc.includes('Heading Offset'), true);
+    assert.strictEqual(vectorHostSrc.includes('Head Angle Offset'), true);
+    assert.strictEqual(vectorHostSrc.includes('legacyArchZ'), false, 'TRACKER must not apply synthetic legacyArchZ offset off 2D curves');
+    assert.strictEqual(vectorHostSrc.includes("opengeoTransformProp(head, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0])"), true,
+      'HEAD must zero Orientation after head.parent = tracker to clear AE auto-parent compensation');
+
+    // Execute the real TRACKER Orientation / Y Rotation / Position expressions in strict JS VM across 3D Arch
+    const trSandbox = {
+      $: {},
+      opengeoVectorEscapeExpressionString: s => String(s),
+      opengeoVectorAddCheckbox: () => {},
+      opengeoVectorAddSlider: () => {},
+      opengeoRouteApplyStrokeDecorations: () => {},
+      opengeoRouteConvertTo3DArch: () => true,
+      opengeoRouteApplyRevealKeyframes: () => ({ baseTime: 0, startTime: 0, arriveTime: 2.5 }),
+      opengeoRouteCreateHeadLayer: () => 1,
+      opengeoRouteCreateDistanceCounter: () => 0,
+      opengeoRouteApplyTimelineHygiene: () => {},
+      opengeoTransformProp: (l, _m, name) => {
+        if (!l._props[name]) l._props[name] = { val: 0, expression: '', setValue(v) { this.val = v; } };
+        return l._props[name];
+      }
+    };
+    vm.createContext(trSandbox);
+    vm.runInContext(vectorHostSrc, trSandbox);
+    const mockTracker = { _props: {}, property: () => null };
+    const mockComp = { layers: { addNull: () => mockTracker } };
+    const mockPrimary = { name: 'Route - Test - ROUTE ARC', property: () => null };
+    trSandbox.opengeoRouteSetupRig(mockComp, 'OpenGeo Controller', mockPrimary, {
+      displayName: 'Test', trackPathNull: true, headStyle: 'plane', groundShadow: false
+    }, 'opengeo:feature:route-test:');
+
+    const posExpr = mockTracker._props['Position'].expression;
+    const oriExpr = mockTracker._props['Orientation'].expression;
+    const rotYExpr = mockTracker._props['Y Rotation'].expression;
+    assert.ok(posExpr && oriExpr && rotYExpr, 'TRACKER must install Position, Orientation, and Y Rotation expressions');
+
+    const rad = d => (d * Math.PI) / 180;
+    const Rx = (a, v) => { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c]; };
+    const Ry = (b, v) => { const c = Math.cos(b), s = Math.sin(b); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; };
+    const Rz = (c, v) => { const cs = Math.cos(c), sn = Math.sin(c); return [v[0] * cs - v[1] * sn, v[0] * sn + v[1] * cs, v[2]]; };
+
+    for (const chordDeg of [0, 45, 90, 135, 180, 270]) {
+      const L = 120, H = 36, tilt = 68;
+      const toWorld = p => Rz(rad(chordDeg), Rx(rad(tilt), [p[0], p[1], p[2] || 0]));
+      const pathFn = t => [-L / 2 + L * t, -H * Math.sin(Math.PI * t)];
+      for (const pct of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+        const evalCtx = {
+          value: [0, 0, 0],
+          effect: nm => nm === 'Follow 3D Pitch' ? (() => ({ value: 1 })) : (() => ({ value: 0 })),
+          thisComp: {
+            layer: () => ({
+              effect: () => () => ({ value: pct * 100 }),
+              content: () => ({ content: () => ({ path: { pointOnPath: pathFn } }) }),
+              toWorld
+            })
+          }
+        };
+        const outPos = vm.runInNewContext(posExpr, evalCtx);
+        const outOri = vm.runInNewContext(oriExpr, evalCtx);
+        const outPitch = vm.runInNewContext(rotYExpr, evalCtx);
+        assert.ok(Array.isArray(outPos) && outPos.length === 3 && Number.isFinite(outPos[2]));
+        assert.ok(Array.isArray(outOri) && outOri.length === 3 && Number.isFinite(outOri[2]));
+        assert.strictEqual(typeof outPitch, 'number');
+        const pA = toWorld(pathFn(Math.max(0, pct - 0.012)));
+        const pB = toWorld(pathFn(Math.min(1, pct + 0.012)));
+        const tv = [pB[0] - pA[0], pB[1] - pA[1], pB[2] - pA[2]];
+        const tl = Math.hypot(tv[0], tv[1], tv[2]);
+        const T = [tv[0] / tl, tv[1] / tl, tv[2] / tl];
+        const nose = Rz(rad(outOri[2]), Ry(rad(outPitch), [1, 0, 0]));
+        const wing = Rz(rad(outOri[2]), Ry(rad(outPitch), [0, 1, 0]));
+        const top = Rz(rad(outOri[2]), Ry(rad(outPitch), [0, 0, -1]));
+        const err = Math.hypot(nose[0] - T[0], nose[1] - T[1], nose[2] - T[2]);
+        assert.ok(err < 1e-9, `TRACKER nose tangent error too large at chord=${chordDeg}, pct=${pct}: ${err}`);
+        assert.ok(Math.abs(wing[2]) < 1e-9, 'TRACKER wings must remain horizontal (wing.z === 0)');
+        assert.ok(top[2] < 0, 'TRACKER top normal must always face sky/camera');
+      }
+    }
+
+    // 12. Ghost Reference Routes & Magnetic Snap-to-Node inside RouteArcModal
+    assert.strictEqual(htmlSrc.includes('id="route-toggle-ghosts-btn"'), true);
+    const snapModal = new RouteArcModal({
+      mapState: { latitude: 36, longitude: 6, zoom: 5 },
+      featureRegistry: {
+        list: () => [{
+          id: 'route-prev-1',
+          type: 'route',
+          name: 'Algiers -> Tunis',
+          visible: true,
+          previewPayload: GeoRouteMath.buildRoutePayload({
+            featureId: 'route-prev-1',
+            startLat: 36.7538, startLng: 3.0588, startName: 'Algiers',
+            endLat: 36.8065, endLng: 10.1815, endName: 'Tunis'
+          })
+        }]
+      }
+    });
+    const noopCtx = {
+      save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {},
+      stroke() {}, fill() {}, setLineDash() {}, fillRect() {}, strokeRect() {},
+      fillText() {}, measureText: t => ({ width: String(t).length * 6 })
+    };
+    snapModal._renderGhostCompRoutes(noopCtx, pt => ({ x: pt[0] / 1000, y: pt[1] / 1000, rawX: pt[0] }));
+    assert.strictEqual(snapModal._ghostNodes.length, 2, 'Ghost renderer must register Start & End reference nodes of other routes');
+    const targetNode = snapModal._ghostNodes[1];
+    const snapped = snapModal._findSnapNode({ x: targetNode.x + 6, y: targetNode.y - 4 }, 18);
+    assert.ok(snapped && snapped.name === 'Tunis' && Math.abs(snapped.lat - 36.8065) < 0.001,
+      'Magnetic snap must lock onto previous route endpoint within 18px radius');
+    assert.strictEqual(snapModal._findSnapNode({ x: targetNode.x + 120, y: targetNode.y + 120 }, 18), null);
+    snapModal.dispose();
+
+    // 13. Deterministic HTML Partials Architecture (client/index.template.html + client/partials/*.html)
+    const htmlCompiler = require(path.join(root, 'scripts/build-html.js'));
+    const htmlCheck = htmlCompiler.verifyHtml();
+    assert.strictEqual(htmlCheck.ok, true, `HTML partials must stay byte-exact with client/index.html: ${htmlCheck.reason || ''}`);
+    assert.ok(htmlCheck.includedFiles.length >= 7, 'All 7 modular HTML partials must be compiled');
+    const buildJsSrc = fs.readFileSync(path.join(root, 'scripts/build.js'), 'utf8');
+    assert.strictEqual(buildJsSrc.includes("'client/partials'"), true, 'build.js must exclude build-only client/partials from ZXP');
+    assert.strictEqual(buildJsSrc.includes("'client/index.template.html'"), true, 'build.js must exclude build-only index.template.html from ZXP');
+  });
+
   console.log('====================================');
   console.log(`Post-Audit Regression Tests: ${passed} passed, ${failed} failed`);
   console.log('====================================');

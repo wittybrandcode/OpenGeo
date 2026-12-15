@@ -5,6 +5,8 @@
   "main": "client/index.html",
   "scripts": {
     "clean": "node scripts/build.js --clean",
+    "build:html": "node scripts/build-html.js",
+    "verify:html": "node scripts/build-html.js --check",
     "build": "node scripts/build.js",
     "vector:data": "node scripts/build-vector-runtime-data.js",
     "vector:preview-index": "node scripts/build-vector-runtime-data.js",

@@ -1,0 +1,335 @@
+  <div id="splash-screen" class="splash-screen">
+    <div class="splash-content" style="text-align: center;">
+      <img src="assets/logos/opengeo-logo.svg" id="splash-logo" alt="OpenGeo Logo" class="splash-logo" title="Click to skip">
+      <div class="splash-text">
+        <span class="splash-brand">OpenGeo</span> <span class="splash-tagline">| Open the Map</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="app">
+    <div class="toolbar">
+      <!-- Dedicated Header Brand / Logo Container -->
+      <div class="header-brand" id="header-brand" title="OpenGeo Map Engine">
+        <span class="header-brand-logo" id="header-brand-logo" aria-hidden="true"><img src="assets/logos/opengeo-logo.svg" alt="OG" class="header-brand-img"></span>
+        <span class="header-brand-title" id="header-brand-title">OpenGeo</span>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <button class="toolbar-btn" id="zoom-in" title="Zoom In">
+        <i data-lucide="zoom-in"></i>
+      </button>
+      <button class="toolbar-btn" id="zoom-out" title="Zoom Out">
+        <i data-lucide="zoom-out"></i>
+      </button>
+      
+      <div class="toolbar-divider"></div>
+      
+      <div class="provider-wrapper">
+        <select class="toolbar-select" id="tile-source" title="Map Source / Style">
+          <option value="esri">Satellite — ESRI World Imagery</option>
+          <option value="mapboxSatellite">Satellite — Mapbox @2x</option>
+          <option value="maptiler">Satellite — MapTiler</option>
+          <option value="cartoDark">Vector Dark — CartoDB Dark Matter</option>
+          <option value="cartoLight">Vector Light — CartoDB Positron</option>
+          <option value="stamenTerrain">Topographic — Stamen Terrain</option>
+          <option value="satellite2025">Satellite — Sentinel-2 2025</option>
+          <option value="satellite2024">Satellite — Sentinel-2 2024</option>
+          <option value="osm">Street — OpenStreetMap</option>
+          <option value="customXYZ">Custom XYZ Server</option>
+        </select>
+      </div>
+      
+      <button class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings">
+        <i data-lucide="settings"></i>
+      </button>
+      <button class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
+        <i data-lucide="map"></i>
+      </button>
+      <button class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
+        <i data-lucide="layers"></i>
+        <span class="toolbar-badge" id="vector-layers-count-badge" style="display:none">0</span>
+      </button>
+      
+      <select class="toolbar-select toolbar-select-hidden" id="tile-size-select" title="Tile Size" style="display:none;">
+        <option value="256">256px</option>
+        <option value="512">512px</option>
+      </select>
+      
+      <select class="toolbar-select toolbar-select-hidden" id="theme-select" title="Panel Theme" style="display:none;">
+        <option value="dark">Dark Theme</option>
+        <option value="light">Light Theme</option>
+      </select>
+
+      <!-- Group: Sovereign Production Finalize (Elevated to Header Toolbar) -->
+      <div class="bottom-group finalize-group toolbar-finalize-group" id="group-finalize">
+        <div class="finalize-split-group" id="finalize-split-group">
+          <!-- 3 Radio Buttons for Quality -->
+          <div class="quality-radio-group" role="radiogroup" aria-label="Finalize Quality Target">
+            <label class="quality-radio-btn" title="Normal: Standard 1x resolution">
+              <input type="radio" name="finalize-quality-radio" value="normal" checked>
+              <span class="radio-indicator"></span>
+              <span class="radio-label">Normal</span>
+            </label>
+            <label class="quality-radio-btn" title="High: 2x super-sampled high resolution">
+              <input type="radio" name="finalize-quality-radio" value="high">
+              <span class="radio-indicator"></span>
+              <span class="radio-label">High</span>
+            </label>
+            <label class="quality-radio-btn" title="Ultra: 4K UHD ultra-crisp production render">
+              <input type="radio" name="finalize-quality-radio" value="ultra">
+              <span class="radio-indicator"></span>
+              <span class="radio-label">Ultra</span>
+            </label>
+          </div>
+          <select id="finalize-quality" class="quality-select" style="display: none;" aria-label="Finalize Quality Target">
+            <option value="normal" selected>Normal</option>
+            <option value="high">High</option>
+            <option value="ultra">Ultra</option>
+          </select>
+
+          <!-- Sovereign Finalize Button -->
+          <button class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
+            <svg class="finalize-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M8 1.5L14 4.5L8 7.5L2 4.5L8 1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M2 8L8 11L14 8" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M2 11.5L8 14.5L14 11.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M12.5 1.5V4.5M11 3H14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>Finalize</span>
+          </button>
+
+          <div class="finalize-estimate-badge" id="finalize-estimate-badge" aria-label="Estimated tiles for current view">
+            <span class="est-action">Finalize:</span>
+            <span class="est-tiles">~320 tiles</span>
+            <span class="est-dot">•</span>
+            <span class="est-size">~7.8 MB</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Geo Info Strip: Place • Coordinates • Zoom -->
+    <div class="sub-header-bar geo-location-hud" id="geo-location-hud">
+      <div class="sub-header-left">
+        <i data-lucide="map-pin" class="location-hud-icon"></i>
+        <span class="location-hud-name" id="location-hud-name">Real Earth</span>
+        <span class="location-hud-sep">•</span>
+        <div class="coords-display">
+          <span class="lat" id="coord-lat">--°</span>
+          <span class="coord-sep">,</span>
+          <span class="lng" id="coord-lng">--°</span>
+        </div>
+        <span class="location-hud-sep">•</span>
+        <span class="zoom" id="coord-zoom">Z: --</span>
+        <span class="location-hud-coords" id="location-hud-coords" style="display:none;"></span>
+      </div>
+      <div class="sub-header-right">
+        <!-- Dynamic Real-World Scale Bar -->
+        <div class="map-scale-bar" id="map-scale-bar" title="Geodesic real-world distance scale">
+          <div class="scale-bar-line-container">
+            <div class="scale-bar-line" id="scale-bar-line"></div>
+          </div>
+          <span class="scale-bar-text" id="scale-bar-text">-- km</span>
+        </div>
+
+        <!-- 3D Pitch / Tilt Controller & 2D/3D Mode Toggle -->
+        <div class="hud-control-pair" id="pitch-control-group">
+          <div class="map-pitch-control" id="map-pitch-control" title="Camera Tilt / Pitch (Click & drag vertically to adjust, double-click to reset)">
+            <span class="pitch-label">PITCH</span>
+            <span class="pitch-value-display" id="pitch-value-display">0°</span>
+          </div>
+          <button type="button" class="hud-reset-btn hud-reset-pitch-btn" id="reset-pitch-btn" title="Enable 3D tilted view" aria-label="Toggle 2D and 3D view" aria-pressed="false">
+            <!-- vector-three (3D XYZ axes): shown when in 2D to activate 3D -->
+            <svg class="hud-reset-icon icon-mode-3d" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M11 13V3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 6.5L11 3.5L14 6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 13H20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M17.5 10L20.5 13L17.5 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 13L4.5 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4.5 15.5V19.5H8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <!-- vector-two (2D XY axes): shown when in 3D to return to flat 2D -->
+            <svg class="hud-reset-icon icon-mode-2d" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M6.5 4V17.5H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3.5 7L6.5 4L9.5 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M17 14.5L20 17.5L17 20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- North Compass & Straighten Bearing Reset -->
+        <div class="hud-control-pair" id="bearing-control-group">
+          <div class="map-compass" id="map-compass" title="Compass / 3D Bearing (Drag horizontally to rotate, click to reset North)">
+            <div class="compass-needle"></div>
+            <span class="compass-label">N</span>
+          </div>
+          <button type="button" class="hud-reset-btn hud-reset-bearing-btn" id="reset-bearing-btn" title="Straighten map orientation to North-up (Bearing 0°)" aria-label="Straighten map orientation to North-up" disabled>
+            <svg class="hud-reset-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M20.5 12A8.5 8.5 0 1 1 18 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+              <path d="M18.5 2.5V6.5H14.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 16.5V7.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+              <path d="M9 10.5L12 7.5L15 10.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <button class="center-btn" id="center-btn" title="Center map on current view">
+          <i data-lucide="locate-fixed"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="map-container">
+      <canvas id="map-canvas"></canvas>
+      <div id="map-horizon-vignette" class="map-horizon-vignette" style="display: none; pointer-events: none;"></div>
+      <div class="framing-box" id="framing-box">
+        <div class="framing-box-inner">
+          <div class="framing-badge" id="framing-badge">16:9 • 1920×1080</div>
+        </div>
+      </div>
+
+      <div class="map-attribution" id="map-attribution"></div>
+    </div>
+
+    <div class="search-bar">
+      <div class="search-input-wrapper">
+        <i data-lucide="search" class="search-icon"></i>
+        <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
+        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;">
+          <i data-lucide="x"></i>
+        </button>
+        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button">
+          <i data-lucide="clipboard-paste"></i>
+        </button>
+      </div>
+
+      <!-- Detected Universal Geo Target Chip/Badge -->
+      <div class="search-detected-badge" id="search-detected-badge" style="display:none;">
+        <div class="detected-badge-left">
+          <span class="detected-service-tag" id="detected-service-tag">
+            <i data-lucide="map-pin" class="tag-icon"></i>
+            <span id="detected-service-name">Google Maps</span>
+          </span>
+          <span class="detected-coords-text" id="detected-coords-text">--°, --°</span>
+        </div>
+        <div class="detected-badge-actions">
+          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view">
+            <i data-lucide="navigation"></i>
+            <span>Jump</span>
+          </button>
+          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location">
+            <i data-lucide="plus"></i>
+            <span>Pin</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-results" id="search-results">
+        <div class="search-results-header">
+          <span style="font-size: 11px; color: var(--text-secondary);">Search Results</span>
+          <button class="settings-close" id="search-close-btn" title="Close search results" aria-label="Close search results" style="position: static; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;">
+            <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+          </button>
+        </div>
+        <div id="search-results-list"></div>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <!-- Group 1: Project -->
+      <div class="bottom-group" id="group-project">
+        <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+          <i data-lucide="plus"></i>
+        </button>
+        <button class="bottom-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
+          <i data-lucide="layout-grid"></i>
+          <span>Maps</span>
+        </button>
+      </div>
+
+      <div class="bottom-divider"></div>
+
+      <!-- Group 2: Motion & Animation -->
+      <div class="bottom-group" id="group-motion">
+        <button class="bottom-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
+          <i data-lucide="diamond"></i>
+          <span>Add Key</span>
+        </button>
+        <button class="bottom-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
+          <i data-lucide="circle"></i>
+          <span id="keyframe-record-label">Record</span>
+        </button>
+        <div class="easing-studio-group" id="easing-studio-group" style="display:inline-flex;align-items:center;gap:2px;">
+          <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset" style="height:26px;font-size:10px;padding:0 4px;background:var(--bg-elevated,#1b1f27);color:var(--text-primary,#e2e8f0);border:1px solid var(--border-color,rgba(255,255,255,0.12));border-radius:4px;">
+            <option value="CINEMATIC">Cinematic 75%</option>
+            <option value="EASY_EASE">Easy Ease</option>
+            <option value="EASE_IN">Ease In</option>
+            <option value="EASE_OUT">Ease Out</option>
+            <option value="LINEAR">Linear</option>
+          </select>
+          <button class="bottom-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+            <i data-lucide="spline"></i>
+            <span>Ease</span>
+          </button>
+        </div>
+        <button class="bottom-btn" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
+          <i data-lucide="map-pin"></i>
+          <span>Add Pin</span>
+        </button>
+      </div>
+
+      <div class="bottom-divider"></div>
+
+      <!-- Group 3: Data & Layers -->
+      <div class="bottom-group" id="group-data">
+        <button class="bottom-btn" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
+          <i data-lucide="file-json"></i>
+          <span>GeoJSON</span>
+        </button>
+        <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
+        <button class="bottom-btn" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+          <i data-lucide="navigation"></i>
+          <span>Arc</span>
+        </button>
+        <button class="bottom-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
+          <i data-lucide="list-tree"></i>
+          <span>Layers</span>
+        </button>
+        <button class="bottom-btn" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
+          <i data-lucide="trash-2"></i>
+          <span>Clear Keys</span>
+        </button>
+      </div>
+
+      <span class="status-text" id="status-text"></span>
+    </div>
+
+    <aside id="feature-layers-panel" class="feature-layers-panel" aria-hidden="true" aria-label="Composition vector maps">
+      <div class="feature-layers-header">
+        <div class="feature-layers-title-group">
+          <i data-lucide="layers" class="feature-layers-header-icon"></i>
+          <div>
+            <strong>Vector Maps</strong>
+            <span id="feature-layers-count-label">Preview and AE composition</span>
+          </div>
+        </div>
+        <button id="feature-layers-close" class="feature-layer-action" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="feature-layers-toolbar" id="feature-layers-toolbar">
+        <div class="feature-layers-select-wrap">
+          <label class="feature-layers-select-all-label" title="Select or deselect all vector maps">
+            <input type="checkbox" id="feature-layers-select-all" class="feature-layer-checkbox" title="Select all vector maps" aria-label="Select all vector maps">
+            <span>All</span>
+          </label>
+          <span class="feature-layers-selected-count" id="feature-layers-selected-count">0 selected</span>
+        </div>
+        <button type="button" id="feature-layers-merge-btn" class="feature-layers-merge-btn" disabled title="Merge selected maps into a new unified bloc" aria-label="Merge selected maps into a new unified bloc">
+          <i data-lucide="merge"></i>
+          <span>Merge Selected</span>
+        </button>
+      </div>
+      <div id="feature-layers-list" class="feature-layers-list"></div>
+    </aside>
+  </div>

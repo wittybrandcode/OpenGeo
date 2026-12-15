@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>OpenGeo</title>
+  <link rel="stylesheet" href="css/style.css?v=23">
+</head>
+<body>
+  <!-- @include partials/01-app-shell.html -->
+
+  <!-- @include partials/02-overlays-and-settings.html -->
+
+  <!-- @include partials/03-modal-spatial-pin.html -->
+
+  <!-- @include partials/04-modal-geojson-studio.html -->
+
+  <!-- @include partials/05-modal-vector-style.html -->
+
+  <!-- @include partials/06-modal-route-arc-studio.html -->
+
+  <!-- @include partials/07-modals-merge-and-dialog.html -->
+
+  <script src="lib/lucide.min.js"></script>
+  <script src="lib/CSInterface.js"></script>
+  <script src="lib/turf.min.js"></script>
+  <script src="js/core/NodeRuntime.js?v=1"></script>
+  <script src="js/core/StoragePathService.js?v=1"></script>
+  <script src="js/config.js"></script>
+  <script src="js/events/EventBus.js?v=4"></script>
+  <script src="js/events/EventContracts.js?v=3"></script>
+  <script src="js/MapState.js?v=2"></script>
+  <script src="js/core/StateContracts.js"></script>
+  <script src="js/core/SecurityPolicy.js?v=1"></script>
+  <script src="js/core/NetworkPolicy.js?v=1"></script>
+  <script src="js/core/VersionMigrations.js?v=3"></script>
+  <script src="js/core/PreferencesStore.js?v=2"></script>
+  <script src="js/core/MapSession.js?v=5"></script>
+  <script src="js/core/FeatureRegistry.js?v=3"></script>
+  <script src="js/core/StateHydrator.js?v=2"></script>
+  <script src="js/core/OperationLogger.js?v=1"></script>
+  <script src="js/core/ApplicationLifecycle.js?v=1"></script>
+  <script src="js/core/ApplicationCoordinator.js?v=3"></script>
+  <script src="js/core/PreviewController.js?v=1"></script>
+  <script src="js/core/CompositionController.js?v=6"></script>
+  <script src="js/core/geometry/MercatorMath.js?v=1"></script>
+  <script src="js/core/geometry/FrustumMath.js?v=1"></script>
+  <script src="js/core/geometry/TileMath.js?v=1"></script>
+  <script src="js/core/geometry/PolylineMath.js?v=2"></script>
+  <script src="js/core/geometry/GeoRouteMath.js?v=5"></script>
+  <script src="js/map/MercatorProjection.js?v=3"></script>
+  <script src="js/tiles/TileAddress.js?v=2"></script>
+  <script src="js/tiles/PlacementExpander.js?v=2"></script>
+  <script src="js/tiles/CoverageContract.js?v=1"></script>
+  <script src="js/tiles/CachePolicy.js?v=1"></script>
+  <script src="js/tiles/CoveragePlanner.js?v=2"></script>
+  <script src="js/map/core/ViewportTransform.js?v=2"></script>
+  <script src="js/map/core/ViewportAnchor.js?v=1"></script>
+  <script src="js/map/Viewport.js?v=6"></script>
+  <script src="js/map/TileGrid.js?v=5"></script>
+  <script src="js/map/MapRenderer.js?v=3"></script>
+  <script src="js/overlays/VectorPreviewLayer.js?v=7"></script>
+  <script src="js/overlays/MarkerLayer.js?v=2"></script>
+  <script src="js/core/GeoJSONEngine.js?v=2"></script>
+  <script src="js/core/GeoJSONValidator.js?v=2"></script>
+  <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=5"></script>
+  <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
+  <script src="js/tiles/MemoryCache.js?v=2"></script>
+  <script src="js/tiles/TileTransport.js"></script>
+  <script src="js/tiles/TileDownloader.js?v=4"></script>
+  <script src="js/tiles/TileManager.js?v=2"></script>
+  <script src="js/ui/InputHandler.js?v=5"></script>
+  <script src="js/core/GeographyIdentityResolver.js?v=2"></script>
+  <script src="js/map/UniversalGeoParser.js?v=3"></script>
+  <script src="js/ui/SearchPanel.js?v=10"></script>
+  <script src="js/ui/SettingsPanel.js?v=2"></script>
+  <script src="js/ui/Toast.js?v=4"></script>
+  <script src="js/ui/TooltipManager.js?v=2"></script>
+  <script src="js/ui/OperationPresenter.js?v=3"></script>
+  <script src="js/ui/DialogManager.js?v=3"></script>
+  <script src="js/ui/LayersPanel.js?v=6"></script>
+  <script src="js/core/ThumbnailProcessor.js?v=5"></script>
+  <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
+  <script src="js/ui/ToolbarController.js?v=15"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
+  <script src="js/ui/RouteArcModal.js?v=7"></script>
+  <script src="js/ui/LocationHudController.js?v=4"></script>
+  <script src="js/core/AEBridge.js?v=3"></script>
+  <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
+  <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>
+  <script src="js/core/GeoDataRepository.js?v=9"></script>
+  <script src="js/core/OsmBoundaryService.js?v=2"></script>
+  <script src="js/core/CartographyPolicy.js?v=1"></script>
+  <script src="js/core/JobManager.js?v=1"></script>
+  <script src="js/core/ProviderManager.js?v=3"></script>
+  <script src="js/ae/MetadataManager.js?v=6"></script>
+  <script src="js/ae/AESyncEngine.js?v=8"></script>
+  <script src="js/ae/SpatialPin.js?v=2"></script>
+  <!-- OpenGeo Engine v2 (IIFE bundle) -->
+  <script src="js/engine/pipeline/EngineSyncBridge.js?v=1"></script>
+  <script src="js/engine/pipeline/TilePipelineSession.js?v=2"></script>
+  <script src="js/engine/OpenGeoEngine.js?v=11"></script>
+  <script src="js/core/OperationSnapshot.js?v=6"></script>
+  <script src="js/engine/DownloadSession.js?v=4"></script>
+  <script src="js/engine/MegaTileArtifactStore.js?v=2"></script>
+  <script src="js/engine/MegaTileStitcher.js?v=8"></script>
+  <script src="js/engine/TilePlanner.js?v=9"></script>
+  <!-- State Machine Governance Layer -->
+  <script src="js/core/fsm/FinalizeStateMachine.js?v=1"></script>
+  <script src="js/core/fsm/SyncStateMachine.js?v=1"></script>
+  <script src="js/core/FinalizeTimelineScanner.js?v=2"></script>
+  <script src="js/core/FinalizeTransactionManager.js?v=1"></script>
+  <script src="js/core/SyncManager.js?v=11"></script>
+  <script src="js/core/FinalizeController.js?v=16"></script>
+  <script src="js/core/VectorMapManager.js?v=15"></script>
+  <script src="js/core/FeatureManager.js?v=9"></script>
+  <script src="js/app.js?v=24"></script>
+</body>
+</html>

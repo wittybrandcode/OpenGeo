@@ -93,15 +93,52 @@ class FeatureOverlayLayer {
           ctx.fill('evenodd');
         }
         if (featStrokeOpacity !== 0 || isSelected) {
+          const isRoute = !closed && payload.dataset === 'geodesic-route';
+          const baseLineW = Math.max(1.25, Math.min(8, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
           ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(featStrokeOpacity === undefined ? 100 : featStrokeOpacity) / 100));
-          ctx.strokeStyle = isSelected ? '#38bdf8' : featStroke;
-          ctx.lineWidth = Math.max(1.25, Math.min(6, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
           if (!closed && typeof ctx.setLineDash === 'function') {
             ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
             if (payload.lineStyle === 'dashed') ctx.setLineDash([10, 7]);
             else if (payload.lineStyle === 'dotted') ctx.setLineDash([2, 7]);
           }
+          // Optional Dark Casing Stroke (A4)
+          if (isRoute && payload.casingEnabled && !isSelected) {
+            ctx.strokeStyle = 'rgba(10, 14, 22, 0.9)';
+            ctx.lineWidth = baseLineW + 3.2;
+            ctx.stroke();
+          }
+          // Optional Gradient A -> B (A2)
+          if (isRoute && payload.gradientStroke && !isSelected && typeof ctx.createLinearGradient === 'function' && screenRings.length && screenRings[0].length >= 2) {
+            const r0 = screenRings[0];
+            const firstPt = r0[0];
+            const lastPt = r0[r0.length - 1];
+            const grad = ctx.createLinearGradient(firstPt.x, firstPt.y, lastPt.x, lastPt.y);
+            const startHex = (payload.routeNodes && payload.routeNodes.start && payload.routeNodes.start.discColorHex) || '#10b981';
+            const endHex = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke;
+            grad.addColorStop(0, startHex);
+            grad.addColorStop(0.5, featStroke);
+            grad.addColorStop(1, endHex);
+            ctx.strokeStyle = grad;
+          } else {
+            ctx.strokeStyle = isSelected ? '#38bdf8' : featStroke;
+          }
+          ctx.lineWidth = baseLineW;
+          if (isRoute && payload.glowEnabled && !isSelected) {
+            ctx.shadowColor = featStroke;
+            ctx.shadowBlur = 10;
+          }
           ctx.stroke();
+
+          // Optional Route Head Marker (A1) at tip of open route
+          if (isRoute && payload.headStyle && payload.headStyle !== 'none' && screenRings.length && screenRings[0].length >= 2) {
+            const r0 = screenRings[0];
+            const tip = r0[r0.length - 1];
+            const prev = r0[r0.length - 2];
+            const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
+            const headColor = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke;
+            this._renderRouteHead(ctx, tip.x, tip.y, ang, payload.headStyle, payload.headSize || 20, headColor);
+          }
         }
         ctx.restore();
       }
@@ -169,19 +206,114 @@ class FeatureOverlayLayer {
         const off = Array.isArray(node.labelOffset) && node.labelOffset.length >= 2 ? node.labelOffset : [0, -24];
         const lx = sx + (Number(off[0]) || 0);
         const ly = sy + (Number(off[1]) || 0);
+        const lblStyle = payload.labelStyle || 'plain';
+        const padX = Math.max(4, Math.min(36, Math.round((Number(payload.labelPaddingX) || 14) * 0.65)));
+        const padY = Math.max(2, Math.min(20, Math.round((Number(payload.labelPaddingY) || 8) * 0.55)));
+        const bgAlpha = Math.max(0, Math.min(1, (payload.labelBgOpacity !== undefined ? Number(payload.labelBgOpacity) : 86) / 100));
+        const rotDeg = Number(payload.labelRotation) || 0;
+        const isRounded = payload.labelRounded !== false && (Number(payload.labelCornerRadius) || 0) > 0;
+        const radiusPx = isRounded ? Math.max(0, Math.min(24, (Number(payload.labelCornerRadius) || 0) * 0.65)) : 0;
         ctx.save();
         ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.fillStyle = node.labelColorHex || '#ffffff';
-        ctx.strokeText(node.name, lx, ly);
-        ctx.fillText(node.name, lx, ly);
+        if (typeof ctx.translate === 'function') {
+          ctx.translate(lx, ly);
+          if (Math.abs(rotDeg) > 0.1 && typeof ctx.rotate === 'function') {
+            ctx.rotate((rotDeg * Math.PI) / 180);
+          }
+        }
+        const tx = typeof ctx.translate === 'function' ? 0 : lx;
+        const ty = typeof ctx.translate === 'function' ? 0 : ly;
+        if (lblStyle === 'pill' || lblStyle === 'tag') {
+          const measuredW = (typeof ctx.measureText === 'function' && ctx.measureText(node.name))
+            ? (Number(ctx.measureText(node.name).width) || node.name.length * 6.5)
+            : (node.name.length * 6.5);
+          const boxW = measuredW + padX * 2;
+          const boxH = 14 + padY * 2;
+          const rx = tx - boxW / 2;
+          const ry = ty - boxH / 2;
+          ctx.fillStyle = lblStyle === 'tag'
+            ? `rgba(9, 13, 21, ${bgAlpha.toFixed(2)})`
+            : `rgba(11, 15, 23, ${bgAlpha.toFixed(2)})`;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          if (radiusPx > 0.5 && typeof ctx.roundRect === 'function') {
+            ctx.beginPath();
+            ctx.roundRect(rx, ry, boxW, boxH, Math.min(radiusPx, boxH / 2));
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillRect(rx, ry, boxW, boxH);
+            ctx.strokeRect(rx, ry, boxW, boxH);
+          }
+          if (lblStyle === 'tag') {
+            ctx.fillStyle = color;
+            ctx.fillRect(rx, ry, 3, boxH);
+          }
+          ctx.fillStyle = node.labelColorHex || '#ffffff';
+          ctx.fillText(node.name, tx + (lblStyle === 'tag' ? 1 : 0), ty + 0.5);
+        } else {
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.fillStyle = node.labelColorHex || '#ffffff';
+          ctx.strokeText(node.name, tx, ty);
+          ctx.fillText(node.name, tx, ty);
+        }
         ctx.restore();
       }
     }
+  }
+
+  _renderRouteHead(ctx, x, y, angleRad, style, size, color) {
+    if (typeof ctx.translate !== 'function' || typeof ctx.rotate !== 'function') return;
+    const sz = Math.max(6, Math.min(18, (Number(size) || 20) * 0.5));
+    ctx.save();
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([]);
+    ctx.translate(x, y);
+    ctx.rotate(angleRad);
+    ctx.fillStyle = color || '#f59e0b';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    if (style === 'dot') {
+      ctx.arc(0, 0, sz * 0.42, 0, Math.PI * 2);
+    } else if (style === 'plane') {
+      ctx.moveTo(sz, 0);
+      ctx.lineTo(sz * 0.15, sz * 0.18);
+      ctx.lineTo(-sz * 0.3, sz * 0.85);
+      ctx.lineTo(-sz * 0.52, sz * 0.72);
+      ctx.lineTo(-sz * 0.2, sz * 0.15);
+      ctx.lineTo(-sz * 0.72, sz * 0.14);
+      ctx.lineTo(-sz * 0.92, sz * 0.36);
+      ctx.lineTo(-sz * 0.98, 0);
+      ctx.lineTo(-sz * 0.92, -sz * 0.36);
+      ctx.lineTo(-sz * 0.72, -sz * 0.14);
+      ctx.lineTo(-sz * 0.2, -sz * 0.15);
+      ctx.lineTo(-sz * 0.52, -sz * 0.72);
+      ctx.lineTo(-sz * 0.3, -sz * 0.85);
+      ctx.lineTo(sz * 0.15, -sz * 0.18);
+      ctx.closePath();
+    } else if (style === 'ship') {
+      ctx.moveTo(sz * 0.95, 0);
+      ctx.lineTo(sz * 0.35, sz * 0.42);
+      ctx.lineTo(-sz * 0.75, sz * 0.42);
+      ctx.lineTo(-sz * 0.9, 0);
+      ctx.lineTo(-sz * 0.75, -sz * 0.42);
+      ctx.lineTo(sz * 0.35, -sz * 0.42);
+      ctx.closePath();
+    } else {
+      ctx.moveTo(sz * 0.95, 0);
+      ctx.lineTo(-sz * 0.65, sz * 0.55);
+      ctx.lineTo(-sz * 0.32, 0);
+      ctx.lineTo(-sz * 0.65, -sz * 0.55);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   _renderLabels(ctx, payload, vw, vh) {

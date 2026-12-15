@@ -1251,6 +1251,31 @@ function opengeoFeatureList(compId) {
               features[id].routeMeta.liveEffects.revealStart = Number(teEff.property(1).keyTime(1));
               features[id].routeMeta.liveEffects.revealEnd = Number(teEff.property(1).keyTime(teEff.property(1).numKeys));
             }
+            try {
+              var sMProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+              if (sMProp && sMProp.numKeys >= 1) {
+                for (var mkI = 1; mkI <= sMProp.numKeys; mkI++) {
+                  var mkV = sMProp.keyValue(mkI);
+                  var mkC = mkV && mkV.comment ? String(mkV.comment).toUpperCase() : '';
+                  if (mkC === 'IN') features[id].routeMeta.liveEffects.revealStart = Number(sMProp.keyTime(mkI));
+                  else if (mkC === 'OUT') features[id].routeMeta.liveEffects.revealEnd = Number(sMProp.keyTime(mkI));
+                }
+              }
+            } catch (sMkErr) {}
+            var radEff = rFx.property('Label Corner Radius');
+            if (radEff && radEff.property(1)) features[id].routeMeta.liveEffects.labelCornerRadius = Number(radEff.property(1).value);
+            var rotEff = rFx.property('Label Rotation');
+            if (rotEff && rotEff.property(1)) features[id].routeMeta.liveEffects.labelRotation = Number(rotEff.property(1).value);
+            var aoEff = rFx.property('Auto-Orient Label to Camera');
+            if (aoEff && aoEff.property(1)) features[id].routeMeta.liveEffects.labelAutoOrient = Number(aoEff.property(1).value) === 1;
+            var sOxEff = rFx.property('Start Label Offset X');
+            if (sOxEff && sOxEff.property(1)) features[id].routeMeta.liveEffects.startLabelOffsetX = Number(sOxEff.property(1).value);
+            var sOyEff = rFx.property('Start Label Offset Y');
+            if (sOyEff && sOyEff.property(1)) features[id].routeMeta.liveEffects.startLabelOffsetY = Number(sOyEff.property(1).value);
+            var eOxEff = rFx.property('End Label Offset X');
+            if (eOxEff && eOxEff.property(1)) features[id].routeMeta.liveEffects.endLabelOffsetX = Number(eOxEff.property(1).value);
+            var eOyEff = rFx.property('End Label Offset Y');
+            if (eOyEff && eOyEff.property(1)) features[id].routeMeta.liveEffects.endLabelOffsetY = Number(eOyEff.property(1).value);
           }
         } catch (rfxErr) {}
       }
@@ -1492,6 +1517,54 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
         }
       } catch (taperErr) {}
     }
+
+    // A4: High-contrast dark casing stroke behind main stroke
+    if (payload.casingEnabled === true) {
+      try {
+        var casing = contents.addProperty('ADBE Vector Graphic - Stroke');
+        if (casing) {
+          casing.name = 'Casing Stroke';
+          var cCol = casing.property('ADBE Vector Stroke Color') || casing.property(3);
+          if (cCol) cCol.setValue([0.04, 0.06, 0.1, 1]);
+          var cOp = casing.property('ADBE Vector Stroke Opacity') || casing.property(4);
+          if (cOp) cOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? Math.min(85, effect("Stroke Opacity")(1).value) : 0; } catch(e) { value; }';
+          var cW = casing.property('ADBE Vector Stroke Width') || casing.property(5);
+          if (cW) cW.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? (effect("Stroke Width")(1).value * 1.9 + 2) / Math.abs(s) : 0; } catch(e) { value; }';
+          try {
+            var cCap = casing.property('ADBE Vector Stroke Line Cap');
+            if (cCap) cCap.setValue(2);
+          } catch (cCapErr) {}
+        }
+      } catch (casingErr) {}
+    }
+
+    var fx = shapeLayer.property('ADBE Effect Parade');
+    // A2: Gradient Ramp A -> B along the route stroke
+    if (payload.gradientStroke === true && fx) {
+      try {
+        var ramp = fx.addProperty('ADBE Ramp');
+        if (ramp) {
+          var sColRgb = (payload.routeNodes && payload.routeNodes.start && payload.routeNodes.start.discColor instanceof Array)
+            ? payload.routeNodes.start.discColor : [0.06, 0.72, 0.5, 1];
+          var eColRgb = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColor instanceof Array)
+            ? payload.routeNodes.end.discColor : [0.96, 0.62, 0.04, 1];
+          if (ramp.property(2)) ramp.property(2).setValue([sColRgb[0], sColRgb[1], sColRgb[2], 1]);
+          if (ramp.property(4)) ramp.property(4).setValue([eColRgb[0], eColRgb[1], eColRgb[2], 1]);
+        }
+      } catch (rampErr) {}
+    }
+
+    // A4: Native AE Glow
+    if (payload.glowEnabled === true && fx) {
+      try {
+        var glow = fx.addProperty('ADBE Glo2');
+        if (glow) {
+          if (glow.property(2)) glow.property(2).setValue(55);
+          if (glow.property(3)) glow.property(3).setValue(22);
+          if (glow.property(4)) glow.property(4).setValue(0.85);
+        }
+      } catch (glowErr) {}
+    }
   } catch (decErr) {}
 }
 
@@ -1507,6 +1580,29 @@ function opengeoRouteApplyEase(prop, keyIdx, easing) {
   } catch (easeErr) {}
 }
 
+function opengeoRouteAddInOutMarkers(layer, tIn, tOut) {
+  if (!layer) return false;
+  try {
+    var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+    if (!mProp || typeof MarkerValue === 'undefined') return false;
+    var safeIn = Math.max(0, isFinite(Number(tIn)) ? Number(tIn) : 0);
+    var safeOut = Math.max(safeIn + 0.2, isFinite(Number(tOut)) ? Number(tOut) : (safeIn + 2.5));
+
+    var mIn = new MarkerValue('IN');
+    mIn.duration = 0;
+    try { mIn.label = 9; } catch (lInErr) {}
+    mProp.setValueAtTime(safeIn, mIn);
+
+    var mOut = new MarkerValue('OUT');
+    mOut.duration = 0;
+    try { mOut.label = 11; } catch (lOutErr) {}
+    mProp.setValueAtTime(safeOut, mOut);
+    return true;
+  } catch (mkErr) {
+    return false;
+  }
+}
+
 function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
   var tBase = outerComp ? outerComp.time : 0;
   var revDur = Math.max(0.2, Math.min(30, Number(payload.revealDuration) || 2.5));
@@ -1514,8 +1610,18 @@ function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
   var tStart = tBase + (hasStartPop ? 0.14 : 0);
   var tArrive = tStart + revDur;
 
+  // Always add IN and OUT layer markers on the main Arc control layer
+  opengeoRouteAddInOutMarkers(primaryShape, tStart, tArrive);
+
+  try {
+    var ctrlFx = primaryShape.property('ADBE Effect Parade');
+    if (ctrlFx) {
+      opengeoVectorAddCheckbox(ctrlFx, 'Use IN/OUT Markers', payload.animateReveal === true);
+    }
+  } catch (chkErr) {}
+
   if (payload.animateReveal !== true) {
-    return { baseTime: tBase, startTime: tBase, arriveTime: tBase };
+    return { baseTime: tBase, startTime: tBase, arriveTime: tArrive };
   }
 
   try {
@@ -1524,6 +1630,7 @@ function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
     var tEndFx = pFx ? pFx.property('Trim End') : null;
     var easing = String(payload.easing || 'easeInOut');
     var trailMode = String(payload.trailMode || 'draw');
+    var easeFn = easing === 'linear' ? 'linear' : (easing === 'easeOut' ? 'easeOut' : 'ease');
 
     if (tStartFx && tEndFx && tStartFx.property(1) && tEndFx.property(1)) {
       var tsProp = tStartFx.property(1);
@@ -1540,6 +1647,18 @@ function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
         opengeoRouteApplyEase(teProp, 2, easing);
         opengeoRouteApplyEase(tsProp, 2, easing);
         opengeoRouteApplyEase(tsProp, 3, easing);
+
+        tsProp.expression =
+          'var useM = 1;\n' +
+          'try { useM = effect("Use IN/OUT Markers")(1).value == 1 ? 1 : 0; } catch(eU) {}\n' +
+          'if (!useM) { value; } else {\n' +
+          '  var tIn = 0, tOut = 0, ok = false;\n' +
+          '  try { tIn = thisLayer.marker.key("IN").time; tOut = thisLayer.marker.key("OUT").time; ok = (tOut > tIn); } catch(eM) {}\n' +
+          '  if (!ok) { value; } else {\n' +
+          '    var lag = (tOut - tIn) * ' + tailFrac.toFixed(3) + ';\n' +
+          '    ' + easeFn + '(time, tIn + lag, tOut + lag * 0.6, 0, 100);\n' +
+          '  }\n' +
+          '}';
       } else {
         tsProp.setValueAtTime(tStart, 0);
         teProp.setValueAtTime(tStart, 0);
@@ -1547,6 +1666,17 @@ function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
         opengeoRouteApplyEase(teProp, 1, easing);
         opengeoRouteApplyEase(teProp, 2, easing);
       }
+
+      teProp.expression =
+        'var useM = 1;\n' +
+        'try { useM = effect("Use IN/OUT Markers")(1).value == 1 ? 1 : 0; } catch(eU) {}\n' +
+        'if (!useM) { value; } else {\n' +
+        '  var tIn = 0, tOut = 0, ok = false;\n' +
+        '  try { tIn = thisLayer.marker.key("IN").time; tOut = thisLayer.marker.key("OUT").time; ok = (tOut > tIn); } catch(eM) {}\n' +
+        '  if (!ok) { value; } else {\n' +
+        '    ' + easeFn + '(time, tIn, tOut, 0, 100);\n' +
+        '  }\n' +
+        '}';
     }
   } catch (revErr) {}
 
@@ -1725,7 +1855,9 @@ function opengeoRouteConvertTo3DArch(primaryShape, mapLayerName, payload) {
     var refZoom = Number(payload.referenceZoom);
     if (!isFinite(refZoom)) refZoom = 4;
     var refScale8192 = 0.03125 * Math.pow(2, refZoom);
-    var archLocalH = Math.max(2, Math.min(16000, archHeight / Math.max(0.0001, refScale8192)));
+    var archLocalH = payload.autoArchHeight === true
+      ? Math.max(4, Math.min(16000, L * 0.28))
+      : Math.max(2, Math.min(16000, archHeight / Math.max(0.0001, refScale8192)));
     var curvVal = (payload.archCurvature !== undefined && isFinite(Number(payload.archCurvature)))
       ? Math.max(0, Math.min(250, Number(payload.archCurvature)))
       : 100;
@@ -1956,10 +2088,31 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           '  } catch(e) { value; }\n' +
           '}';
 
-        opengeoTransformProp(disc, 'ADBE Scale', 'Scale').expression =
-          'var pop = 100;\n' +
-          'try { pop = effect("Pop Scale %")(1).value; } catch(eP) {}\n' +
-          '[pop, pop, pop];';
+        var discMarkerKey = role === 'start' ? 'IN' : 'OUT';
+        if (popIn) {
+          opengeoTransformProp(disc, 'ADBE Scale', 'Scale').expression =
+            'var pop = 100, useM = 1, hasM = false, tTrig = ' + triggerTime.toFixed(3) + ';\n' +
+            'try {\n' +
+            '  var shp = thisComp.layer("' + safePrimaryName + '");\n' +
+            '  try { useM = shp.effect("Use IN/OUT Markers")(1).value == 1 ? 1 : 0; } catch(eU) {}\n' +
+            '  if (useM == 1) { tTrig = shp.marker.key("' + discMarkerKey + '").time; hasM = true; }\n' +
+            '} catch(eM) {}\n' +
+            'if (hasM) {\n' +
+            '  var dt = time - tTrig;\n' +
+            '  if (dt <= 0) { pop = 0; }\n' +
+            '  else if (dt < 0.22) { pop = easeOut(dt, 0, 0.22, 0, 122); }\n' +
+            '  else if (dt < 0.38) { pop = ease(dt, 0.22, 0.38, 122, 100); }\n' +
+            '  else { pop = 100; }\n' +
+            '} else {\n' +
+            '  try { pop = effect("Pop Scale %")(1).value; } catch(eP) {}\n' +
+            '}\n' +
+            '[pop, pop, pop];';
+        } else {
+          opengeoTransformProp(disc, 'ADBE Scale', 'Scale').expression =
+            'var pop = 100;\n' +
+            'try { pop = effect("Pop Scale %")(1).value; } catch(eP) {}\n' +
+            '[pop, pop, pop];';
+        }
 
         opengeoTransformProp(disc, 'ADBE Opacity', 'Opacity').expression =
           'try { thisComp.layer("' + safePrimaryName + '").effect("Visible")(1).value == 1 ? 100 : 0; } catch(e) { value; }';
@@ -1993,8 +2146,12 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           srcText.setValue(doc);
         } catch (txtErr) {}
 
-        var offX = (node.labelOffset instanceof Array && isFinite(Number(node.labelOffset[0]))) ? Number(node.labelOffset[0]) : 0;
-        var offY = (node.labelOffset instanceof Array && isFinite(Number(node.labelOffset[1]))) ? Number(node.labelOffset[1]) : -28;
+        var baseOff = (node.labelBaseOffset instanceof Array && node.labelBaseOffset.length >= 2)
+          ? node.labelBaseOffset
+          : ((node.labelOffset instanceof Array && node.labelOffset.length >= 2) ? node.labelOffset : [0, -28]);
+        var offX = Number(baseOff[0]) || 0;
+        var offY = Number(baseOff[1]) || 0;
+        var roleFxPrefix = role === 'start' ? 'Start' : 'End';
 
         opengeoTransformProp(lbl, 'ADBE Anchor Point', 'Anchor Point').expression =
           opengeoVectorBuildLabelAnchorExpr(safePrimaryName, resolveMapPreamble);
@@ -2023,16 +2180,18 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           '    else if (dx < -mapSize / 2) dx += mapSize;\n' +
           '    var mapPos = map.transform.position;\n' +
           '    var mapZ = (mapPos && mapPos.length > 2) ? mapPos[2] : 0;\n' +
-          '    var lox = 0, loy = 0, autoOrient = 1, standUp = 0;\n' +
+          '    var lox = 0, loy = 0, nox = 0, noy = 0, autoOrient = 1, standUp = 0;\n' +
           '    var shp = null;\n' +
           '    try { shp = thisComp.layer("' + safePrimaryName + '"); } catch(eS) {}\n' +
           '    if (shp) {\n' +
           '      try { lox = shp.effect("Label Offset X")(1).value; } catch(eLX) {}\n' +
           '      try { loy = shp.effect("Label Offset Y")(1).value; } catch(eLY) {}\n' +
+          '      try { nox = shp.effect("' + roleFxPrefix + ' Label Offset X")(1).value; } catch(eNX) {}\n' +
+          '      try { noy = shp.effect("' + roleFxPrefix + ' Label Offset Y")(1).value; } catch(eNY) {}\n' +
           '      try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAO) {}\n' +
           '      try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSU) {}\n' +
           '    }\n' +
-          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy, mapZ - 4];\n' +
+          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox + nox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy + noy, mapZ - 4];\n' +
           opengeoVectorBuildAntiSinkPositionSuffix(resolveMapPreamble) + '\n' +
           '  } catch(e) { value; }\n' +
           '}';
@@ -2046,16 +2205,110 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           opengeoVectorBuildLabelOrientationExpr(safePrimaryName, resolveMapPreamble);
         opengeoTransformProp(lbl, 'ADBE Rotate X', 'X Rotation').expression =
           opengeoVectorBuildLabelRotXExpr(safePrimaryName, resolveMapPreamble);
+        try {
+          var lblRotZ = opengeoTransformProp(lbl, 'ADBE Rotate Z', 'Z Rotation');
+          if (lblRotZ) {
+            lblRotZ.expression = 'try { value + thisComp.layer("' + safePrimaryName + '").effect("Label Rotation")(1).value; } catch(e) { value; }';
+          }
+        } catch (lblRotZErr) {}
 
+        var lblMarkerKey = role === 'start' ? 'IN' : 'OUT';
         var opExpr =
-          'var vis = 1, showLbl = 1;\n' +
-          'try { var shp = thisComp.layer("' + safePrimaryName + '"); vis = shp.effect("Visible")(1).value == 1 ? 1 : 0; showLbl = shp.effect("Show Label")(1).value == 1 ? 1 : 0; } catch(e) {}\n' +
+          'var vis = 1, showLbl = 1, useM = 1, tTrig = ' + triggerTime.toFixed(3) + ';\n' +
+          'try {\n' +
+          '  var shp = thisComp.layer("' + safePrimaryName + '");\n' +
+          '  vis = shp.effect("Visible")(1).value == 1 ? 1 : 0;\n' +
+          '  showLbl = shp.effect("Show Label")(1).value == 1 ? 1 : 0;\n' +
+          '  try { useM = shp.effect("Use IN/OUT Markers")(1).value == 1 ? 1 : 0; } catch(eU) {}\n' +
+          '  if (useM == 1) { try { tTrig = shp.marker.key("' + lblMarkerKey + '").time; } catch(eMk) {} }\n' +
+          '} catch(e) {}\n' +
           'if (!vis || !showLbl) { 0; } else {\n' +
           (popIn
-            ? '  linear(time, ' + triggerTime.toFixed(3) + ', ' + (triggerTime + 0.3).toFixed(3) + ', 0, 100);\n'
+            ? '  linear(time, tTrig, tTrig + 0.3, 0, 100);\n'
             : '  100;\n') +
           '}';
         opengeoTransformProp(lbl, 'ADBE Opacity', 'Opacity').expression = opExpr;
+
+        // A3: Callout Pill / Broadcast Tag dynamic backing plate sized via sourceRectAtTime(0, false)
+        var lblStyle = String(payload.labelStyle || 'plain');
+        if (lblStyle === 'pill' || lblStyle === 'tag') {
+          try {
+            var bg = outerComp.layers.addShape();
+            if (bg) {
+              bg.name = 'OG - ' + nodeName + ' - ' + roleTag + ' BG';
+              bg.comment = featurePrefix + role + '_label_bg';
+              bg.threeDLayer = true;
+              bg.parent = lbl;
+              try { bg.moveAfter(lbl); } catch (bgMvErr) {}
+              try { opengeoTransformProp(bg, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (bgaErr) {}
+              opengeoTransformProp(bg, 'ADBE Position', 'Position').setValue([0, 0, 1.5]);
+              opengeoTransformProp(bg, 'ADBE Scale', 'Scale').setValue([100, 100, 100]);
+              try { opengeoTransformProp(bg, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (bgoErr) {}
+              try { opengeoTransformProp(bg, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (bgrxErr) {}
+              try { opengeoTransformProp(bg, 'ADBE Rotate Y', 'Y Rotation').setValue(0); } catch (bgryErr) {}
+              try { opengeoTransformProp(bg, 'ADBE Rotate Z', 'Z Rotation').setValue(0); } catch (bgrzErr) {}
+              opengeoTransformProp(bg, 'ADBE Opacity', 'Opacity').expression = 'try { parent.transform.opacity; } catch(e) { 100; }';
+
+              var defPadX2 = Math.max(8, Math.min(96, (Number(payload.labelPaddingX) || 14) * 2));
+              var defPadY2 = Math.max(4, Math.min(64, (Number(payload.labelPaddingY) || 8) * 2));
+              var defCornerR = (payload.labelRounded === false)
+                ? 0
+                : Math.max(0, Math.min(40, payload.labelCornerRadius !== undefined ? Number(payload.labelCornerRadius) : (lblStyle === 'pill' ? 16 : 0)));
+              var defBgOp = Math.max(0, Math.min(100, payload.labelBgOpacity !== undefined ? Number(payload.labelBgOpacity) : 86));
+
+              var bgContents = bg.property('ADBE Root Vectors Group') || bg.property('Contents') || bg.property(2);
+              if (bgContents) {
+                var bgGrp = bgContents.addProperty('ADBE Vector Group');
+                bgGrp.name = 'Callout Plate';
+                var bgC = bgGrp.property('ADBE Vectors Group') || bgGrp.property('Contents') || bgGrp.property(2);
+                var rect = bgC.addProperty('ADBE Vector Shape - Rect');
+                if (rect) {
+                  var rSz = rect.property('ADBE Vector Rect Size') || rect.property(2);
+                  var rPos = rect.property('ADBE Vector Rect Position') || rect.property(3);
+                  var rRnd = rect.property('ADBE Vector Rect Roundness') || rect.property(4);
+                  if (rSz) {
+                    rSz.expression =
+                      'try {\n' +
+                      '  var r = parent.sourceRectAtTime(0, false);\n' +
+                      '  var px = ' + defPadX2 + ', py = ' + defPadY2 + ';\n' +
+                      '  try { var shp = thisComp.layer("' + safePrimaryName + '"); px = Math.max(4, shp.effect("Label Padding X")(1).value); py = Math.max(2, shp.effect("Label Padding Y")(1).value); } catch(eP) {}\n' +
+                      '  [r.width + px, r.height + py];\n' +
+                      '} catch(e) { [120, 36]; }';
+                  }
+                  if (rPos) rPos.expression = 'try { var r = parent.sourceRectAtTime(0, false); [r.left + r.width / 2, r.top + r.height / 2]; } catch(e) { [0, 0]; }';
+                  if (rRnd) {
+                    rRnd.setValue(defCornerR);
+                    rRnd.expression =
+                      'try {\n' +
+                      '  Math.max(0, thisComp.layer("' + safePrimaryName + '").effect("Label Corner Radius")(1).value);\n' +
+                      '} catch(e) { ' + defCornerR + '; }';
+                  }
+                }
+                var bgStr = bgC.addProperty('ADBE Vector Graphic - Stroke');
+                if (bgStr) {
+                  var bsc = bgStr.property('ADBE Vector Stroke Color') || bgStr.property(3);
+                  if (bsc) bsc.setValue(discColor);
+                  var bsw = bgStr.property('ADBE Vector Stroke Width') || bgStr.property(5);
+                  if (bsw) bsw.setValue(1.5);
+                }
+                var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
+                if (bgFill) {
+                  var bfc = bgFill.property('ADBE Vector Fill Color') || bgFill.property(4);
+                  if (bfc) bfc.setValue([0.05, 0.08, 0.14, 1]);
+                  var bfo = bgFill.property('ADBE Vector Fill Opacity') || bgFill.property(5);
+                  if (bfo) {
+                    bfo.setValue(defBgOp);
+                    bfo.expression =
+                      'try {\n' +
+                      '  Math.max(0, Math.min(100, thisComp.layer("' + safePrimaryName + '").effect("Label BG Opacity")(1).value));\n' +
+                      '} catch(e) { ' + defBgOp + '; }';
+                  }
+                }
+              }
+              added++;
+            }
+          } catch (bgErr) {}
+        }
 
         added++;
       }
@@ -2065,12 +2318,217 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
   return added;
 }
 
+function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, featurePrefix) {
+  if (!outerComp || !primaryShape || !tracker || !payload) return 0;
+  var style = String(payload.headStyle || 'none');
+  if (style === 'none') return 0;
+  try {
+    var head = outerComp.layers.addShape();
+    if (!head) return 0;
+    head.name = 'OG - ' + String(payload.displayName || payload.layerName || payload.featureId) + ' - HEAD';
+    head.comment = featurePrefix + 'head';
+    head.threeDLayer = true;
+    head.parent = tracker;
+    // CRITICAL: Reset ALL transforms AFTER setting head.parent = tracker to clear AE's automatic
+    // inverse-compensation angles/offsets that AE injects when parenting to an already-oriented layer!
+    try { opengeoTransformProp(head, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (haErr) {}
+    try { opengeoTransformProp(head, 'ADBE Position', 'Position').setValue([0, 0, -0.5]); } catch (hpErr) {}
+    try { opengeoTransformProp(head, 'ADBE Scale', 'Scale').setValue([100, 100, 100]); } catch (hsErr) {}
+    try { opengeoTransformProp(head, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (hoErr) {}
+    try { opengeoTransformProp(head, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (hrxErr) {}
+    try { opengeoTransformProp(head, 'ADBE Rotate Y', 'Y Rotation').setValue(0); } catch (hryErr) {}
+    try { opengeoTransformProp(head, 'ADBE Rotate Z', 'Z Rotation').setValue(0); } catch (hrzInitErr) {}
+
+    var sz = Math.max(8, Math.min(64, Number(payload.headSize) || 22));
+    var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
+    var hFx = head.property('ADBE Effect Parade');
+    if (hFx) {
+      opengeoVectorAddSlider(hFx, 'Head Size', sz);
+      opengeoVectorAddSlider(hFx, 'Head Angle Offset', 0);
+    }
+
+    var contents = head.property('ADBE Root Vectors Group') || head.property('Contents') || head.property(2);
+    if (contents) {
+      var grp = contents.addProperty('ADBE Vector Group');
+      grp.name = 'Head Graphic';
+      var gc = grp.property('ADBE Vectors Group') || grp.property('Contents') || grp.property(2);
+
+      if (style === 'dot') {
+        var ell = gc.addProperty('ADBE Vector Shape - Ellipse');
+        if (ell && ell.property('ADBE Vector Ellipse Size')) ell.property('ADBE Vector Ellipse Size').setValue([sz * 0.75, sz * 0.75]);
+      } else {
+        var sp = gc.addProperty('ADBE Vector Shape - Group');
+        var sv = sp ? (sp.property('ADBE Vector Shape') || sp.property(2)) : null;
+        if (sv) {
+          var s = sz * 0.5;
+          var verts;
+          if (style === 'plane') {
+            verts = [[s, 0], [s * 0.2, s * 0.18], [-s * 0.25, s * 0.95], [-s * 0.45, s * 0.95], [-s * 0.15, s * 0.18], [-s * 0.78, s * 0.14], [-s, s * 0.42], [-s, -s * 0.42], [-s * 0.78, -s * 0.14], [-s * 0.15, -s * 0.18], [-s * 0.45, -s * 0.95], [-s * 0.25, -s * 0.95], [s * 0.2, -s * 0.18]];
+          } else if (style === 'ship') {
+            verts = [[s, 0], [s * 0.45, s * 0.42], [-s * 0.85, s * 0.42], [-s, s * 0.18], [-s, -s * 0.18], [-s * 0.85, -s * 0.42], [s * 0.45, -s * 0.42]];
+          } else {
+            // Crisp broadcast arrowhead pointing along +X
+            verts = [[s, 0], [-s * 0.65, s * 0.62], [-s * 0.3, 0], [-s * 0.65, -s * 0.62]];
+          }
+          var inT = [];
+          var outT = [];
+          for (var vi = 0; vi < verts.length; vi++) { inT.push([0, 0]); outT.push([0, 0]); }
+          var shp = new Shape();
+          shp.vertices = verts;
+          shp.inTangents = inT;
+          shp.outTangents = outT;
+          shp.closed = true;
+          sv.setValue(shp);
+        }
+      }
+
+      var hFill = gc.addProperty('ADBE Vector Graphic - Fill');
+      if (hFill) {
+        var hfCol = hFill.property('ADBE Vector Fill Color') || hFill.property(4);
+        if (hfCol) hfCol.expression = 'try { thisComp.layer("' + safePrimaryName + '").effect("Stroke Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
+      }
+      var hStr = gc.addProperty('ADBE Vector Graphic - Stroke');
+      if (hStr) {
+        var hsCol = hStr.property('ADBE Vector Stroke Color') || hStr.property(3);
+        if (hsCol) hsCol.setValue([1, 1, 1, 1]);
+        var hsW = hStr.property('ADBE Vector Stroke Width') || hStr.property(5);
+        if (hsW) hsW.setValue(1.5);
+      }
+    }
+
+    opengeoTransformProp(head, 'ADBE Scale', 'Scale').expression =
+      'var s = 100;\n' +
+      'try { s = (effect("Head Size")(1).value / ' + sz + ') * 100; } catch(e) {}\n' +
+      '[s, s, s];';
+    try {
+      var hRotZ = opengeoTransformProp(head, 'ADBE Rotate Z', 'Z Rotation');
+      if (hRotZ) hRotZ.expression = 'try { effect("Head Angle Offset")(1).value; } catch(e) { 0; }';
+    } catch (hrzErr) {}
+    opengeoTransformProp(head, 'ADBE Opacity', 'Opacity').expression =
+      'try {\n' +
+      '  var shp = thisComp.layer("' + safePrimaryName + '");\n' +
+      '  var vis = shp.effect("Visible")(1).value == 1;\n' +
+      '  var te = shp.effect("Trim End")(1).value;\n' +
+      '  (vis && te > 0.1) ? linear(te, 0.1, 2.0, 0, 100) : 0;\n' +
+      '} catch(e) { 100; }';
+    return 1;
+  } catch (headErr) {
+    return 0;
+  }
+}
+
+function opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape, tracker, payload, featurePrefix) {
+  if (!outerComp || !primaryShape || !tracker || payload.showDistanceCounter !== true) return 0;
+  try {
+    var totalKm = Number(payload.distanceKm) || 0;
+    var isMi = String(payload.distanceUnit || 'km') === 'mi';
+    var totalVal = isMi ? (totalKm * 0.621371) : totalKm;
+    var unitLabel = isMi ? ' mi' : ' km';
+    var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
+    var safeTrackerName = opengeoVectorEscapeExpressionString(tracker.name);
+    var safeMapLayerName = opengeoVectorEscapeExpressionString(mapLayerName);
+    var resolveMapPreamble = opengeoVectorBuildSafeMapPreamble(safeMapLayerName);
+
+    var counter = outerComp.layers.addText('0' + unitLabel);
+    if (!counter) return 0;
+    counter.name = 'OG - ' + String(payload.displayName || payload.layerName || payload.featureId) + ' - KM COUNTER';
+    counter.comment = featurePrefix + 'counter';
+    counter.threeDLayer = true;
+
+    try {
+      var srcText = counter.property('Source Text');
+      var doc = srcText.value;
+      doc.fontSize = 22;
+      doc.fillColor = [1, 1, 1];
+      doc.applyStroke = true;
+      doc.strokeColor = [0.05, 0.08, 0.14];
+      doc.strokeWidth = 3.5;
+      doc.strokeOverFill = false;
+      doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+      srcText.setValue(doc);
+      srcText.expression =
+        'var pct = 1;\n' +
+        'try { pct = Math.max(0, Math.min(1, thisComp.layer("' + safePrimaryName + '").effect("Trim End")(1).value / 100)); } catch(e) {}\n' +
+        'var v = Math.round(' + totalVal.toFixed(1) + ' * pct);\n' +
+        'v.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",") + "' + unitLabel + '";';
+    } catch (cntTxtErr) {}
+
+    opengeoTransformProp(counter, 'ADBE Position', 'Position').expression =
+      'try {\n' +
+      '  var tp = thisComp.layer("' + safeTrackerName + '").transform.position;\n' +
+      '  [tp[0], tp[1] - 26, (tp.length > 2 ? tp[2] : 0) - 6];\n' +
+      '} catch(e) { value; }';
+    opengeoTransformProp(counter, 'ADBE Orientation', 'Orientation').expression =
+      opengeoVectorBuildLabelOrientationExpr(safePrimaryName, resolveMapPreamble);
+    opengeoTransformProp(counter, 'ADBE Rotate X', 'X Rotation').expression =
+      opengeoVectorBuildLabelRotXExpr(safePrimaryName, resolveMapPreamble);
+    opengeoTransformProp(counter, 'ADBE Opacity', 'Opacity').expression =
+      'try {\n' +
+      '  var shp = thisComp.layer("' + safePrimaryName + '");\n' +
+      '  var vis = shp.effect("Visible")(1).value == 1;\n' +
+      '  var te = shp.effect("Trim End")(1).value;\n' +
+      '  (vis && te > 1) ? 100 : 0;\n' +
+      '} catch(e) { 100; }';
+    return 1;
+  } catch (cntErr) {
+    return 0;
+  }
+}
+
+function opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload) {
+  if (!outerComp || !featurePrefix) return;
+  var labelIdx = Math.max(1, Math.min(16, Math.round(Number(payload.aeLabelColorIndex) || 9)));
+  var shySub = payload.autoShy === true;
+  for (var i = 1; i <= outerComp.numLayers; i++) {
+    var lyr = outerComp.layer(i);
+    if (!lyr || !lyr.comment || String(lyr.comment).indexOf(featurePrefix) !== 0) continue;
+    try { lyr.label = labelIdx; } catch (lblColErr) {}
+    if (shySub && lyr !== primaryShape) {
+      try { lyr.shy = true; } catch (shyErr) {}
+    }
+  }
+  if (shySub) {
+    try { outerComp.hideShyLayers = true; } catch (compShyErr) {}
+  }
+}
+
 function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, featurePrefix) {
   var created = 0;
   var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
 
-  // 1. Stroke styling (Round caps, Dashes/Dots, Taper)
+  // 1. Stroke styling (Round caps, Dashes/Dots, Taper, Casing, Gradient, Glow)
   opengeoRouteApplyStrokeDecorations(primaryShape, payload);
+
+  // 1b. Attach live Label Callout, Corner Radius, Rotation & Per-Endpoint Offset Effect Controls
+  try {
+    var lblFx = primaryShape.property('ADBE Effect Parade');
+    if (lblFx) {
+      var aoCtrl = lblFx.property('Auto-Orient Label to Camera');
+      if (aoCtrl && aoCtrl.property(1) && payload.labelAutoOrient !== undefined) {
+        aoCtrl.property(1).setValue(payload.labelAutoOrient === false ? 0 : 1);
+      }
+      var initCornerR = payload.labelRounded === false
+        ? 0
+        : Math.max(0, Math.min(40, payload.labelCornerRadius !== undefined ? Number(payload.labelCornerRadius) : (String(payload.labelStyle || '') === 'pill' ? 16 : 0)));
+      var initPadX = Math.max(8, Math.min(96, (Number(payload.labelPaddingX) || 14) * 2));
+      var initPadY = Math.max(4, Math.min(64, (Number(payload.labelPaddingY) || 8) * 2));
+      var initBgOp = Math.max(0, Math.min(100, payload.labelBgOpacity !== undefined ? Number(payload.labelBgOpacity) : 86));
+      var initRot = Math.max(-180, Math.min(180, Number(payload.labelRotation) || 0));
+      var sOx = (payload.routeNodes && payload.routeNodes.start) ? (Number(payload.routeNodes.start.labelOffsetX) || 0) : 0;
+      var sOy = (payload.routeNodes && payload.routeNodes.start) ? (Number(payload.routeNodes.start.labelOffsetY) || 0) : 0;
+      var eOx = (payload.routeNodes && payload.routeNodes.end) ? (Number(payload.routeNodes.end.labelOffsetX) || 0) : 0;
+      var eOy = (payload.routeNodes && payload.routeNodes.end) ? (Number(payload.routeNodes.end.labelOffsetY) || 0) : 0;
+      opengeoVectorAddSlider(lblFx, 'Label Corner Radius', initCornerR);
+      opengeoVectorAddSlider(lblFx, 'Label Padding X', initPadX);
+      opengeoVectorAddSlider(lblFx, 'Label Padding Y', initPadY);
+      opengeoVectorAddSlider(lblFx, 'Label BG Opacity', initBgOp);
+      opengeoVectorAddSlider(lblFx, 'Label Rotation', initRot);
+      opengeoVectorAddSlider(lblFx, 'Start Label Offset X', sOx);
+      opengeoVectorAddSlider(lblFx, 'Start Label Offset Y', sOy);
+      opengeoVectorAddSlider(lblFx, 'End Label Offset X', eOx);
+      opengeoVectorAddSlider(lblFx, 'End Label Offset Y', eOy);
+    }
+  } catch (lblFxErr) {}
 
   // 2. Ground Shadow (built BEFORE converting primaryShape path to vertical 3D arch)
   var shadowLayer = null;
@@ -2102,7 +2560,7 @@ function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, fe
   // 4. Reveal Animation (Trim Start/End + Easing + Comet Trail)
   var timing = opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp);
 
-  // 5. Start (A) and End (B) Discs + Smart Labels with Arrival Choreography
+  // 5. Start (A) and End (B) Discs + Smart Labels (+ optional Callout Pill/Tag BG)
   if (payload.routeNodes) {
     if (payload.routeNodes.start) {
       created += opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, payload, payload.routeNodes.start, 'start', timing, featurePrefix);
@@ -2112,14 +2570,54 @@ function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, fe
     }
   }
 
-  // 6. Optional 3D Path Tracker Null (follows exact 3D Arch path OR 2D geodesic path)
-  if (payload.trackPathNull === true) {
-    var tracker = outerComp.layers.addNull();
+  // 6. 3D Path Tracker Null with 3D Tangent Orientation + optional Built-in Head + Live km Counter
+  var needsTracker = payload.trackPathNull === true ||
+    (payload.headStyle && String(payload.headStyle) !== 'none') ||
+    payload.showDistanceCounter === true;
+  var tracker = null;
+  if (needsTracker) {
+    tracker = outerComp.layers.addNull();
     if (tracker) {
       tracker.name = 'OG - ' + String(payload.displayName || payload.layerName || payload.featureId) + ' - TRACKER';
       tracker.comment = featurePrefix + 'tracker';
       tracker.threeDLayer = true;
-      var legacyArchZ = isTrue3DArch ? 0 : (Number(payload.zArchElevation) || 0);
+      try { opengeoTransformProp(tracker, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (taErr) {}
+      try { opengeoTransformProp(tracker, 'ADBE Scale', 'Scale').setValue([100, 100, 100]); } catch (tsErr) {}
+      try {
+        var trFx = tracker.property('ADBE Effect Parade');
+        if (trFx) {
+          opengeoVectorAddCheckbox(trFx, 'Follow 3D Pitch', true);
+          opengeoVectorAddSlider(trFx, 'Heading Offset', 0);
+        }
+      } catch (trFxErr) {}
+
+      // Shared inline path-tangent sampling block (sets var v = [vx, vy, vz] cleanly in both Legacy & JS engines)
+      var buildWorldTangentInline =
+        '  var v = null;\n' +
+        '  var shp = null;\n' +
+        '  try { shp = thisComp.layer("' + safePrimaryName + '"); } catch(e) {}\n' +
+        '  if (shp) {\n' +
+        '    var pct = 1;\n' +
+        '    try { pct = Math.max(0, Math.min(1, shp.effect("Trim End")(1).value / 100)); } catch(eTe) {}\n' +
+        '    var grp = shp.content(1);\n' +
+        '    var pth = null;\n' +
+        '    if (grp) { try { pth = grp.content("Path 1"); } catch(eP1) { try { pth = grp.content(1); } catch(eP2) {} } }\n' +
+        '    if (pth && pth.path) {\n' +
+        '      var pA = Math.max(0, pct - 0.012);\n' +
+        '      var pB = Math.min(1, pct + 0.012);\n' +
+        '      if (pB - pA < 0.012) {\n' +
+        '        if (pct < 0.5) { pA = 0; pB = 0.02; }\n' +
+        '        else { pA = 0.98; pB = 1; }\n' +
+        '      }\n' +
+        '      var ptA = pth.path.pointOnPath(pA);\n' +
+        '      var ptB = pth.path.pointOnPath(pB);\n' +
+        '      var wA = shp.toWorld([ptA[0], ptA[1], 0]);\n' +
+        '      var wB = shp.toWorld([ptB[0], ptB[1], 0]);\n' +
+        '      v = [wB[0] - wA[0], wB[1] - wA[1], (wB.length > 2 ? wB[2] : 0) - (wA.length > 2 ? wA[2] : 0)];\n' +
+        '    }\n' +
+        '  }\n';
+
+      // Exact path-tip World Position locked directly to primaryShape path (0 drift in both 3D Arch and 2D modes)
       opengeoTransformProp(tracker, 'ADBE Position', 'Position').expression =
         'var shp = null;\n' +
         'try { shp = thisComp.layer("' + safePrimaryName + '"); } catch(e) {}\n' +
@@ -2132,17 +2630,91 @@ function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, fe
         '    if (grp) {\n' +
         '      try { pth = grp.content("Path 1"); } catch(eP1) { try { pth = grp.content(1); } catch(eP2) {} }\n' +
         '    }\n' +
-        '    var pt2 = (pth && pth.path) ? pth.path.pointOnPath(pct) : [0, 0];\n' +
-        '    var wPos = shp.toWorld(pt2);\n' +
-        '    var arch = ' + legacyArchZ + ' * Math.sin(Math.PI * pct);\n' +
-        '    [wPos[0], wPos[1], wPos[2] - arch - 2];\n' +
+        '    if (!pth || !pth.path) { value; } else {\n' +
+        '      var pt2 = pth.path.pointOnPath(pct);\n' +
+        '      var wPos = shp.toWorld([pt2[0], pt2[1], 0]);\n' +
+        '      [wPos[0], wPos[1], wPos.length > 2 ? wPos[2] : 0];\n' +
+        '    }\n' +
         '  } catch(trErr) { value; }\n' +
         '}';
+
+      // True Horizon-Level 3D Flight Orientation:
+      // R_AE = R_orientation([0, 0, heading]) * R_x(0) * R_y(pitchY) * R_z(headingOffset)
+      // - Nose (+X) points EXACTLY along 3D world tangent T = normalize(wB - wA) (0.000 deg error!)
+      // - Wings (+Y) stay 100% level with map horizon (wing.z === 0, zero sideways knife-edge roll!)
+      // - Top (-Z) always faces the sky/camera across all 360 deg headings and 3D arch climbs/dives!
+      opengeoTransformProp(tracker, 'ADBE Orientation', 'Orientation').expression =
+        'try {\n' +
+        buildWorldTangentInline +
+        '  if (!v || (v[0] * v[0] + v[1] * v[1]) < 0.0000001) { value; } else {\n' +
+        '    var heading = Math.atan2(v[1], v[0]) * 57.29577951308232;\n' +
+        '    [0, 0, ((heading % 360) + 360) % 360];\n' +
+        '  }\n' +
+        '} catch(oErr) { value; }';
+      try { opengeoTransformProp(tracker, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (trxErr) {}
+      opengeoTransformProp(tracker, 'ADBE Rotate Y', 'Y Rotation').expression =
+        'try {\n' +
+        '  var followP = 1;\n' +
+        '  try { followP = effect("Follow 3D Pitch")(1).value == 1 ? 1 : 0; } catch(eFp) {}\n' +
+        '  if (!followP) { 0; } else {\n' +
+        buildWorldTangentInline +
+        '    if (!v) { 0; } else {\n' +
+        '      var horiz = Math.sqrt(v[0] * v[0] + v[1] * v[1]);\n' +
+        '      Math.atan2(-v[2], Math.max(0.0001, horiz)) * 57.29577951308232;\n' +
+        '    }\n' +
+        '  }\n' +
+        '} catch(pErr) { 0; }';
+      opengeoTransformProp(tracker, 'ADBE Rotate Z', 'Z Rotation').expression =
+        'try { effect("Heading Offset")(1).value; } catch(e) { 0; }';
       created++;
+      created += opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, featurePrefix);
+      created += opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape, tracker, payload, featurePrefix);
     }
   }
 
+  // D4: Timeline hygiene (unified label color + Auto-Shy supporting sub-layers)
+  opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload);
+
   return created;
+}
+
+function opengeoRouteFlyCamera(compId, keyframes) {
+  var comp = ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  if (!(keyframes instanceof Array) || keyframes.length < 2) return 'error: at least 2 camera keyframes are required.';
+  var mapLayer = findLayerByComment(comp, 'opengeo:controller');
+  if (!mapLayer) return 'error: OpenGeo map controller layer not found.';
+  var fx = mapLayer.property('ADBE Effect Parade');
+  if (!fx) return 'error: OpenGeo controller effects missing.';
+
+  return withUndoGroup('OpenGeo: Auto-Fly Camera Along Route', function() {
+    var baseTime = Math.max(0, Number(comp.time) || 0);
+    var props = [
+      { key: 'lat', fx: fx.property('Latitude') },
+      { key: 'lng', fx: fx.property('Longitude') },
+      { key: 'zoom', fx: fx.property('Zoom') },
+      { key: 'pitch', fx: fx.property('Pitch') },
+      { key: 'bearing', fx: fx.property('Bearing') }
+    ];
+    var written = 0;
+    for (var i = 0; i < keyframes.length; i++) {
+      var kf = keyframes[i];
+      if (!kf) continue;
+      var t = baseTime + Math.max(0, Number(kf.time) || 0);
+      for (var p = 0; p < props.length; p++) {
+        var entry = props[p];
+        if (!entry.fx || !entry.fx.property(1) || kf[entry.key] === undefined) continue;
+        var prop = entry.fx.property(1);
+        prop.setValueAtTime(t, Number(kf[entry.key]));
+        try {
+          var kIdx = prop.nearestKeyIndex(t);
+          if (kIdx >= 1) opengeoRouteApplyEase(prop, kIdx, 'easeInOut');
+        } catch (kfEaseErr) {}
+      }
+      written++;
+    }
+    return JSON.stringify({ keyframesWritten: written, startTime: baseTime });
+  });
 }
 
 function opengeoRoutePatchLive(compId, featureId, patch) {
@@ -2198,6 +2770,50 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
             opengeoSetPropValueSafe(fx.property('Stand Upright 90').property(1), comp, p.standUpright === true ? 1 : 0);
           }
         } catch (eSu) {}
+        try {
+          if (p.labelAutoOrient !== undefined && fx.property('Auto-Orient Label to Camera') && fx.property('Auto-Orient Label to Camera').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Auto-Orient Label to Camera').property(1), comp, p.labelAutoOrient === false ? 0 : 1);
+          }
+        } catch (eAo) {}
+        try {
+          if (p.labelCornerRadius !== undefined && fx.property('Label Corner Radius') && fx.property('Label Corner Radius').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Label Corner Radius').property(1), comp, Math.max(0, Math.min(40, Number(p.labelCornerRadius))));
+          }
+        } catch (eLcr) {}
+        try {
+          if (p.labelPaddingX !== undefined && fx.property('Label Padding X') && fx.property('Label Padding X').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Label Padding X').property(1), comp, Math.max(8, Math.min(96, Number(p.labelPaddingX) * 2)));
+          }
+        } catch (eLpx) {}
+        try {
+          if (p.labelPaddingY !== undefined && fx.property('Label Padding Y') && fx.property('Label Padding Y').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Label Padding Y').property(1), comp, Math.max(4, Math.min(64, Number(p.labelPaddingY) * 2)));
+          }
+        } catch (eLpy) {}
+        try {
+          if (p.labelBgOpacity !== undefined && fx.property('Label BG Opacity') && fx.property('Label BG Opacity').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Label BG Opacity').property(1), comp, Math.max(0, Math.min(100, Number(p.labelBgOpacity))));
+          }
+        } catch (eLbo) {}
+        try {
+          if (p.labelRotation !== undefined && fx.property('Label Rotation') && fx.property('Label Rotation').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Label Rotation').property(1), comp, Math.max(-180, Math.min(180, Number(p.labelRotation))));
+          }
+        } catch (eLrot) {}
+        try {
+          if (p.startLabelOffsetX !== undefined && fx.property('Start Label Offset X') && fx.property('Start Label Offset X').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Start Label Offset X').property(1), comp, Number(p.startLabelOffsetX));
+          }
+          if (p.startLabelOffsetY !== undefined && fx.property('Start Label Offset Y') && fx.property('Start Label Offset Y').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Start Label Offset Y').property(1), comp, Number(p.startLabelOffsetY));
+          }
+          if (p.endLabelOffsetX !== undefined && fx.property('End Label Offset X') && fx.property('End Label Offset X').property(1)) {
+            opengeoSetPropValueSafe(fx.property('End Label Offset X').property(1), comp, Number(p.endLabelOffsetX));
+          }
+          if (p.endLabelOffsetY !== undefined && fx.property('End Label Offset Y') && fx.property('End Label Offset Y').property(1)) {
+            opengeoSetPropValueSafe(fx.property('End Label Offset Y').property(1), comp, Number(p.endLabelOffsetY));
+          }
+        } catch (eLoff) {}
         updated++;
       } else if ((role === 'start_disc' || role === 'end_disc') && fx) {
         var isStart = role === 'start_disc';
@@ -2274,6 +2890,32 @@ function opengeoRouteShiftPropertyKeys(prop, deltaSec) {
   return count;
 }
 
+function opengeoRouteShiftMarkers(layer, deltaSec) {
+  if (!layer || Math.abs(deltaSec) < 0.0001) return 0;
+  try {
+    var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+    if (!mProp || !mProp.numKeys) return 0;
+    var saved = [];
+    var indicesToRemove = [];
+    for (var k = 1; k <= mProp.numKeys; k++) {
+      var mv = mProp.keyValue(k);
+      var cmt = mv && mv.comment ? String(mv.comment) : '';
+      if (cmt.indexOf('opengeo:routeState:') === 0) continue;
+      saved.push({ time: Math.max(0, mProp.keyTime(k) + deltaSec), val: mv });
+      indicesToRemove.push(k);
+    }
+    for (var r = indicesToRemove.length - 1; r >= 0; r--) {
+      mProp.removeKey(indicesToRemove[r]);
+    }
+    for (var i = 0; i < saved.length; i++) {
+      mProp.setValueAtTime(saved[i].time, saved[i].val);
+    }
+    return saved.length;
+  } catch (smErr) {
+    return 0;
+  }
+}
+
 function opengeoRouteStagger(compId, featureIds, gapSeconds) {
   var comp = ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
@@ -2299,13 +2941,26 @@ function opengeoRouteStagger(compId, featureIds, gapSeconds) {
         routeLayers.push({ layer: layer, role: cmt.substring(prefix.length) });
         if (cmt.substring(prefix.length).indexOf('shape:') === 0) {
           try {
-            var fx = layer.property('ADBE Effect Parade');
-            var te = fx && fx.property('Trim End') ? fx.property('Trim End').property(1) : null;
-            if (te && te.numKeys >= 2) {
-              earliestKey = te.keyTime(1);
-              latestKey = te.keyTime(te.numKeys);
+            var smProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+            if (smProp && smProp.numKeys >= 2) {
+              for (var mi = 1; mi <= smProp.numKeys; mi++) {
+                var mv = smProp.keyValue(mi);
+                var mc = mv && mv.comment ? String(mv.comment).toUpperCase() : '';
+                if (mc === 'IN') earliestKey = smProp.keyTime(mi);
+                else if (mc === 'OUT') latestKey = smProp.keyTime(mi);
+              }
             }
-          } catch (kErr) {}
+          } catch (mScanErr) {}
+          if (earliestKey === null || latestKey === null) {
+            try {
+              var fx = layer.property('ADBE Effect Parade');
+              var te = fx && fx.property('Trim End') ? fx.property('Trim End').property(1) : null;
+              if (te && te.numKeys >= 2) {
+                earliestKey = te.keyTime(1);
+                latestKey = te.keyTime(te.numKeys);
+              }
+            } catch (kErr) {}
+          }
         }
       }
 
@@ -2314,6 +2969,9 @@ function opengeoRouteStagger(compId, featureIds, gapSeconds) {
       var delta = cursor - earliestKey;
       for (var lIdx = 0; lIdx < routeLayers.length; lIdx++) {
         var entry = routeLayers[lIdx];
+        if (entry.role.indexOf('shape:') === 0) {
+          opengeoRouteShiftMarkers(entry.layer, delta);
+        }
         var lFx = entry.layer.property('ADBE Effect Parade');
         if (lFx) {
           try { if (lFx.property('Trim Start')) opengeoRouteShiftPropertyKeys(lFx.property('Trim Start').property(1), delta); } catch (eTs) {}

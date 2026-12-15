@@ -1,0 +1,64 @@
+  <!-- Modal: Live Vector Style Inspector (UPG-C1) -->
+  <div class="geojson-modal-overlay" id="vector-style-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="style-modal-title">
+    <div class="geojson-modal-panel" style="width: min(370px, calc(100vw - 16px));">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge"><i data-lucide="sliders-horizontal"></i></div>
+          <div class="geojson-modal-heading">
+            <h3 id="style-modal-title">Vector Style Inspector</h3>
+            <span id="style-modal-layer-name">Layer Styling</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="style-modal-close" title="Close style inspector" aria-label="Close style inspector">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="geojson-modal-body" style="padding: 14px 16px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-fill-color" style="display:block;font-size:11px;margin-bottom:4px;">Fill Color</label>
+            <input type="color" id="style-fill-color" value="#10b981" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-fill-opacity" style="display:block;font-size:11px;margin-bottom:4px;">Fill Opacity (%)</label>
+            <input type="number" id="style-fill-opacity" min="0" max="100" value="75" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-stroke-color" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Color</label>
+            <input type="color" id="style-stroke-color" value="#ffffff" style="width:100%;height:28px;">
+          </div>
+          <div>
+            <label class="geojson-field-label" for="style-stroke-width" style="display:block;font-size:11px;margin-bottom:4px;">Stroke Width (px)</label>
+            <input type="number" id="style-stroke-width" min="0" max="24" step="0.5" value="3" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+          <div>
+            <label class="geojson-field-label" for="style-altitude-z" style="display:block;font-size:11px;margin-bottom:4px;">Altitude (Z Offset)</label>
+            <input type="number" id="style-altitude-z" min="-5000" max="5000" step="10" value="0" style="width:100%;padding:5px 8px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:12px;border-radius:4px;">
+          </div>
+          <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding-bottom:4px;">
+            <label class="geojson-checkbox-label"><input type="checkbox" id="style-show-label" checked><span>Show 3D Label</span></label>
+            <label class="geojson-checkbox-label" title="Stand 3D label vertically at 90° facing the camera from every angle"><input type="checkbox" id="style-stand-upright"><span>Stand Upright (90°)</span></label>
+          </div>
+        </div>
+        <div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label class="geojson-checkbox-label"><input type="checkbox" id="style-animate-reveal"><span>Animate Trim Reveal</span></label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span style="font-size:10px;color:var(--text-dim);">Duration (s):</span>
+            <input type="number" id="style-reveal-duration" min="0.2" max="30" step="0.5" value="2" style="width:58px;padding:3px 6px;background:rgba(0,0,0,0.3);border:1px solid var(--border-color);color:#fff;font-size:11px;border-radius:4px;">
+          </div>
+        </div>
+      </div>
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Updates AE Effect Controls &amp; Preview</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="style-modal-cancel" title="Cancel style changes" aria-label="Cancel style changes">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="style-modal-apply" title="Apply style updates to preview and After Effects" aria-label="Apply style updates to preview and After Effects">Apply Style</button>
+        </div>
+      </div>
+    </div>
+  </div>

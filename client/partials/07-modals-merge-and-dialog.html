@@ -1,0 +1,92 @@
+  <!-- Modal: Merge Vector Maps into Unified Bloc -->
+  <div class="geojson-modal-overlay" id="merge-vector-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="merge-modal-title">
+    <div class="geojson-modal-panel merge-vector-panel">
+      <div class="geojson-modal-accent"></div>
+      <div class="geojson-modal-header">
+        <div class="geojson-modal-title-group">
+          <div class="geojson-modal-icon-badge">
+            <i data-lucide="merge"></i>
+          </div>
+          <div class="geojson-modal-heading">
+            <h3 id="merge-modal-title">Merge Vector Maps</h3>
+            <span>Non-destructive: creates a brand-new unified bloc in After Effects</span>
+          </div>
+        </div>
+        <button type="button" class="geojson-modal-close-btn" id="merge-modal-close-btn" title="Close merge dialog" aria-label="Close merge dialog">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="geojson-modal-body" style="padding: 16px; overflow-y: auto;">
+        <div class="merge-notice-box">
+          <i data-lucide="shield-check"></i>
+          <span><strong>Source Preservation:</strong> Original vector maps remain 100% intact in OpenGeo and After Effects. A new unified vector layer is created without deleting sources.</span>
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 12px;">
+          <label class="geojson-field-label" for="merge-bloc-name-input" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">New Unified Bloc Name</label>
+          <input type="text" id="merge-bloc-name-input" class="geojson-text-input" placeholder="e.g. Arab Maghreb Bloc" title="Name for the newly merged vector layer" aria-label="Name for the newly merged vector layer" style="width: 100%; box-sizing: border-box; padding: 7px 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; font-size: 12px; border-radius: 4px;">
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 12px;">
+          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Selected Source Maps (<span id="merge-selected-count-badge">0</span>)</label>
+          <div class="merge-selected-chips" id="merge-selected-chips"></div>
+        </div>
+
+        <div class="geojson-field-group" style="margin-bottom: 14px;">
+          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Bloc Fill Color</label>
+          <div class="geojson-palette-swatches" id="merge-color-palette" style="display: flex; gap: 8px;"></div>
+        </div>
+
+        <div class="geojson-advanced-options" style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <label class="geojson-checkbox-label" title="Unify all selected maps into a single continuous shape (Path 1) without detached micro-islands">
+            <input type="checkbox" id="merge-single-shape-check" checked title="Create a single unified shape" aria-label="Create a single unified shape">
+            <span>Single Shape: Unified landmass outline (1 path)</span>
+          </label>
+          <label class="geojson-checkbox-label" title="Automatically calculate central label position and create 3D text in AE">
+            <input type="checkbox" id="merge-create-labels-check" checked title="Create 3D text label in After Effects" aria-label="Create 3D text label in After Effects">
+            <span>Create 3D visual text label at center</span>
+          </label>
+          <label class="geojson-checkbox-label" title="Optimize and smooth internal borders">
+            <input type="checkbox" id="merge-auto-simplify-check" checked title="Simplify borders to prevent heavy AE shape paths" aria-label="Simplify borders to prevent heavy AE shape paths">
+            <span>Smooth and eliminate internal sliver borders</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="geojson-modal-footer">
+        <span class="geojson-footer-status">Ready to merge</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="merge-cancel-btn" title="Cancel merge" aria-label="Cancel merge">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="merge-confirm-btn" title="Merge selected maps and draw new layer in After Effects" aria-label="Merge selected maps and draw new layer in After Effects">
+            <i data-lucide="merge"></i>
+            <span id="merge-confirm-btn-text">Merge &amp; Draw in AE</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="opengeo-dialog" class="opengeo-dialog-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="opengeo-dialog-title">
+    <div class="opengeo-dialog-panel">
+      <div class="opengeo-dialog-accent"></div>
+      <div class="opengeo-dialog-header">
+        <div class="opengeo-dialog-symbol" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+        </div>
+        <div class="opengeo-dialog-heading">
+          <strong id="opengeo-dialog-title">Confirm action</strong>
+          <span>OpenGeo</span>
+        </div>
+        <button id="opengeo-dialog-close" class="opengeo-dialog-icon-btn" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <div class="opengeo-dialog-content">
+        <p id="opengeo-dialog-message"></p>
+        <input id="opengeo-dialog-input" class="opengeo-dialog-input" type="text" autocomplete="off">
+      </div>
+      <div class="opengeo-dialog-actions">
+        <button id="opengeo-dialog-cancel" class="opengeo-dialog-btn secondary" type="button" title="Cancel action" aria-label="Cancel action">Cancel</button>
+        <button id="opengeo-dialog-confirm" class="opengeo-dialog-btn primary" type="button" title="Confirm action" aria-label="Confirm action">Confirm</button>
+      </div>
+    </div>
+  </div>

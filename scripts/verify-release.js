@@ -36,6 +36,7 @@ function walk(directory, predicate) {
 }
 
 console.log('[OpenGeo] Running release verification...');
+runNode(['scripts/build-html.js', '--check']);
 runNode(['scripts/verify-vector-data-reproducibility.js']);
 runNode(['scripts/verify-vector-geometry.js']);
 runNode(['scripts/runtime-data-contract.js']);

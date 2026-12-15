@@ -1,0 +1,108 @@
+  <div class="settings-overlay" id="spatial-pin-modal" role="dialog" aria-modal="true" style="display: none;">
+    <div class="settings-panel spatial-pin-panel" style="width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 24px rgba(0,0,0,0.6);">
+      <div class="settings-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <i data-lucide="map-pin" style="width: 16px; height: 16px; color: var(--text-accent);"></i>
+          <strong>Add Spatial Pin</strong>
+        </div>
+        <button class="settings-close" id="pin-modal-close" type="button" title="Close spatial pin dialog" aria-label="Close spatial pin dialog" style="display: flex; align-items: center; justify-content: center;">
+          <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+        </button>
+      </div>
+      <div class="settings-body" style="padding: 14px 16px;">
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+            <label class="settings-label" for="pin-name-input" style="margin: 0;">Pin Name / Label</label>
+            <span id="pin-coords-badge" style="font-size: 10px; color: var(--text-dim);">0.0000°, 0.0000°</span>
+          </div>
+          <input type="text" class="search-input" id="pin-name-input" value="Spatial Pin" maxlength="80" placeholder="e.g. Landmark, Capital, Point of Interest" title="Spatial pin layer name" style="width: 100%; padding: 5px 8px;">
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Attach Components</label>
+          <div class="pin-options-grid">
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-graphic" checked>
+              <span class="pin-check-text">
+                <strong>Vector Marker</strong>
+                <small>3D geometric marker with center core dot</small>
+              </span>
+            </label>
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-label" checked>
+              <span class="pin-check-text">
+                <strong>Text Label</strong>
+                <small>3D editable text layer offset above pin</small>
+              </span>
+            </label>
+            <label class="pin-check-row">
+              <input type="checkbox" id="pin-opt-selected">
+              <span class="pin-check-text">
+                <strong>Attach Selected AE Layers</strong>
+                <small>Parent active AE layer selection to this geo coordinate</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Zoom Scaling Behavior</label>
+          <div class="pin-radio-grid">
+            <label class="pin-radio-row">
+              <input type="radio" name="pin-scale-mode" value="maintain" checked>
+              <span class="pin-radio-text">
+                <strong>Maintain Screen Size</strong>
+                <small>Always legible & constant on screen at any zoom</small>
+              </span>
+            </label>
+            <label class="pin-radio-row">
+              <input type="radio" name="pin-scale-mode" value="world">
+              <span class="pin-radio-text">
+                <strong>Scale with Map Zoom</strong>
+                <small>Expands and shrinks proportionally with map</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+          <div>
+            <label class="settings-label" style="margin: 0;">3D Camera Billboarding</label>
+            <small style="display: block; font-size: 10px; color: var(--text-dim); margin-top: 2px;">Face active 3D camera dynamically</small>
+          </div>
+          <label class="pin-toggle-switch">
+            <input type="checkbox" id="pin-opt-orient">
+            <span class="pin-toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+          <div>
+            <label class="settings-label" for="pin-altitude-input" style="margin: 0;">Altitude (Z Elevation)</label>
+            <small style="display: block; font-size: 10px; color: var(--text-dim); margin-top: 2px;">3D height above map surface in AE units</small>
+          </div>
+          <input type="number" class="search-input" id="pin-altitude-input" value="0" min="-5000" max="5000" step="10" style="width: 82px; padding: 4px 6px; text-align: right;">
+        </div>
+
+        <div class="settings-group" style="margin-bottom: 12px;">
+          <label class="settings-label" style="margin-bottom: 6px;">Marker Color</label>
+          <div class="pin-color-palette" id="pin-color-palette">
+            <button type="button" class="pin-color-pill active" data-color="#1473e6" style="background: #1473e6;" title="Blue pin marker" aria-label="Blue pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#e74c3c" style="background: #e74c3c;" title="Red pin marker" aria-label="Red pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#2ecc71" style="background: #2ecc71;" title="Emerald green pin marker" aria-label="Emerald green pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#f39c12" style="background: #f39c12;" title="Gold pin marker" aria-label="Gold pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#9b59b6" style="background: #9b59b6;" title="Purple pin marker" aria-label="Purple pin marker"></button>
+            <button type="button" class="pin-color-pill" data-color="#ffffff" style="background: #ffffff;" title="White pin marker" aria-label="White pin marker"></button>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end;">
+          <button class="bottom-btn" id="pin-modal-cancel" type="button" title="Cancel spatial pin creation" aria-label="Cancel spatial pin creation">Cancel</button>
+          <button class="bottom-btn finalize-btn" id="pin-modal-create" type="button" title="Create 3D Spatial Pin in After Effects" aria-label="Create 3D Spatial Pin in After Effects" style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="plus" style="width: 13px; height: 13px;"></i>
+            Create Pin
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>

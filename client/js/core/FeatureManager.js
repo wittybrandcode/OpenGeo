@@ -287,6 +287,16 @@ class FeatureManager {
             }
             if (Number.isFinite(live.archTilt)) rs.archTilt = live.archTilt;
             if (Number.isFinite(live.strokeWidth) && live.strokeWidth > 0) rs.strokeWidth = live.strokeWidth;
+            if (Number.isFinite(live.labelCornerRadius)) {
+              rs.labelCornerRadius = live.labelCornerRadius;
+              rs.labelRounded = live.labelCornerRadius > 0;
+            }
+            if (Number.isFinite(live.labelRotation)) rs.labelRotation = live.labelRotation;
+            if (typeof live.labelAutoOrient === 'boolean') rs.labelAutoOrient = live.labelAutoOrient;
+            if (Number.isFinite(live.startLabelOffsetX)) rs.startLabelOffsetX = live.startLabelOffsetX;
+            if (Number.isFinite(live.startLabelOffsetY)) rs.startLabelOffsetY = live.startLabelOffsetY;
+            if (Number.isFinite(live.endLabelOffsetX)) rs.endLabelOffsetX = live.endLabelOffsetX;
+            if (Number.isFinite(live.endLabelOffsetY)) rs.endLabelOffsetY = live.endLabelOffsetY;
             const recoveredPayload = GeoRouteMath.buildRoutePayload(rs);
             this.registry.attachPreview(host.id, recoveredPayload, { silent: true });
           } catch (_recErr) {}
@@ -421,6 +431,16 @@ class FeatureManager {
             strokeColor: payload.strokeColor,
             strokeWidth: payload.strokeWidth,
             standUpright: payload.standUpright,
+            labelAutoOrient: payload.labelAutoOrient,
+            labelCornerRadius: payload.labelRounded === false ? 0 : payload.labelCornerRadius,
+            labelPaddingX: payload.labelPaddingX,
+            labelPaddingY: payload.labelPaddingY,
+            labelBgOpacity: payload.labelBgOpacity,
+            labelRotation: payload.labelRotation,
+            startLabelOffsetX: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.labelOffsetX : 0,
+            startLabelOffsetY: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.labelOffsetY : 0,
+            endLabelOffsetX: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.labelOffsetX : 0,
+            endLabelOffsetY: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.labelOffsetY : 0,
             showStartDisc: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.showDisc : true,
             startDiscSize: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discSize : 18,
             startDiscColor: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discColor : undefined,
@@ -472,6 +492,42 @@ class FeatureManager {
     const compId = this.app && this.app.activeCompId;
     if (!compId || !this.app.aeBridge || !Array.isArray(featureIds) || !featureIds.length) return null;
     return this.app.aeBridge.invoke('route.stagger', { compId, featureIds, gapSeconds });
+  }
+
+  async flyCameraAlongRoute(routeState, options = {}) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge) {
+      throw new Error('Create or open an OpenGeo composition first.');
+    }
+    if (typeof GeoRouteMath === 'undefined' || typeof GeoRouteMath.computeCameraFlyoverKeyframes !== 'function') {
+      throw new Error('GeoRouteMath camera flyover engine unavailable.');
+    }
+    const keyframes = GeoRouteMath.computeCameraFlyoverKeyframes(routeState, options);
+    if (!keyframes.length) {
+      throw new Error('Invalid route coordinates for camera flyover.');
+    }
+    return this.app.aeBridge.invoke('route.flyCamera', { compId, keyframes });
+  }
+
+  async drawBatchRoutes(payloads, staggerGapSeconds = 0.25) {
+    if (!Array.isArray(payloads) || !payloads.length) return [];
+    const createdIds = [];
+    for (let i = 0; i < payloads.length; i++) {
+      const payload = payloads[i];
+      if (!payload) continue;
+      if (this.app && this.app.activeCompId) {
+        await this.drawPayloadInAE(payload, 'route');
+      } else {
+        await this.registerPreview(payload, 'route');
+      }
+      if (payload.featureId) createdIds.push(payload.featureId);
+    }
+    if (this.app && this.app.activeCompId && createdIds.length >= 2 && staggerGapSeconds >= 0) {
+      try {
+        await this.staggerRoutes(createdIds, staggerGapSeconds);
+      } catch (_staggerErr) {}
+    }
+    return createdIds;
   }
 
   registerPin(pinSpec = {}) {
