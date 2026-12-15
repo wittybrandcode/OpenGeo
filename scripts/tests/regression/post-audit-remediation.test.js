@@ -2398,6 +2398,362 @@ async function test(name, fn) {
     assert.strictEqual(buildJsSrc.includes("'client/index.template.html'"), true, 'build.js must exclude build-only index.template.html from ZXP');
   });
 
+  // =========================================================================
+  // 36. Ground Path & Vehicle Studio (GeoPathMath, pathHost, RoadRoutingService, Bottom-Bar UI)
+  // =========================================================================
+  await test('Ground Path & Vehicle Studio end-to-end math, AE vehicle rig VM, OSRM policy & bottom-bar UI', async () => {
+    const GeoPathMath = require(path.join(root, 'client/js/core/geometry/GeoPathMath.js'));
+    const NetworkPolicy = require(path.join(root, 'client/js/core/NetworkPolicy.js'));
+    const RoadRoutingService = require(path.join(root, 'client/js/core/routing/RoadRoutingService.js'));
+    const htmlCompiler = require(path.join(root, 'scripts/build-html.js'));
+
+    // 1. GeoPathMath smoothing, exact stop pct, and stop-preserving <= 3500 budget
+    const baseNodes = [
+      { lat: 36.7538, lng: 3.0588, name: 'Algiers', isStop: true, pauseSec: 0, color: '#10b981' },
+      { lat: 36.42, lng: 2.22, name: '', isStop: false },
+      { lat: 36.1653, lng: 1.3345, name: 'Chlef', isStop: true, pauseSec: 0.8, color: '#38bdf8' },
+      { lat: 35.6971, lng: -0.6308, name: 'Oran', isStop: true, pauseSec: 0, color: '#f59e0b' }
+    ];
+    const geom = GeoPathMath.buildPathGeometry(baseNodes, { smoothing: 50, maxPoints: 3500 });
+    assert.ok(geom.ring.length > baseNodes.length, 'Chaikin corner smoothing must subdivide polyline');
+    assert.ok(geom.totalDistanceKm > 300 && geom.totalDistanceKm < 550, `Expected ~360-450km Algiers-Chlef-Oran, got ${geom.totalDistanceKm}`);
+    assert.strictEqual(geom.stops.length, 3, 'All 3 stops must be tracked');
+    assert.strictEqual(geom.stops[0].pct, 0, 'Start stop pct must be 0');
+    assert.ok(Number.isFinite(geom.stops[0].worldX) && Number.isFinite(geom.stops[0].worldY), 'Stop must expose worldX/worldY for canvas & overlay labels');
+    assert.strictEqual(geom.stops[0].nodeIndex, 0, 'Stop must expose nodeIndex for label drag & list mapping');
+    assert.ok(geom.stops[1].pct > 0.3 && geom.stops[1].pct < 0.7, 'Mid stop pct must match arc length ratio');
+    assert.strictEqual(geom.stops[2].pct, 1, 'End stop pct must be 1');
+
+    // Oversized 4200-vertex input must decimate <= 3500 while preserving explicit stops
+    const hugeNodes = [];
+    for (let i = 0; i < 4200; i++) {
+      hugeNodes.push({
+        lat: 35 + Math.sin(i * 0.02) * 0.8,
+        lng: -1 + (i / 4200) * 5,
+        isStop: i === 0 || i === 2100 || i === 4199,
+        name: i === 2100 ? 'MidHub' : ''
+      });
+    }
+    const hugeGeom = GeoPathMath.buildPathGeometry(hugeNodes, { smoothing: 0, maxPoints: 3500 });
+    assert.ok(hugeGeom.ring.length <= 3500, `AE point budget must stay <= 3500, got ${hugeGeom.ring.length}`);
+    assert.strictEqual(hugeGeom.stops.length, 3, 'Stop-preserving simplification must keep all 3 stops');
+    assert.strictEqual(hugeGeom.stops[1].name, 'MidHub');
+
+    // 2. GeoJSON (LineString, MultiLineString stitch, FeatureCollection+Point), GPX, KML & Export
+    const fcInput = JSON.stringify({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { name: 'Coastal Highway' },
+          geometry: {
+            type: 'MultiLineString',
+            coordinates: [
+              [[3.05, 36.75], [2.2, 36.5]],
+              [[2.2, 36.5], [1.33, 36.16], [-0.63, 35.69]]
+            ]
+          }
+        },
+        {
+          type: 'Feature',
+          properties: { name: 'Tipaza', pauseSec: 1.2 },
+          geometry: { type: 'Point', coordinates: [2.21, 36.51] }
+        }
+      ]
+    });
+    const parsedFc = GeoPathMath.parsePathImportText(fcInput, 'coastal.geojson');
+    assert.strictEqual(parsedFc.format, 'geojson');
+    assert.strictEqual(parsedFc.name, 'Coastal Highway');
+    assert.strictEqual(parsedFc.nodes.length, 4, 'MultiLineString stitch must merge duplicate join vertex');
+    assert.ok(parsedFc.nodes.some(n => n.isStop && n.name === 'Tipaza' && n.pauseSec === 1.2), 'GeoJSON Point must auto-attach as Stop checkpoint');
+
+    const gpxText = '<gpx><trk><name>Desert Rally</name><trkseg><trkpt lat="32.0" lon="3.0"/><trkpt lat="31.5" lon="3.8"/><trkpt lat="30.9" lon="4.5"/></trkseg></trk><wpt lat="31.51" lon="3.81"><name>Oasis</name></wpt></gpx>';
+    const parsedGpx = GeoPathMath.parsePathImportText(gpxText, 'rally.gpx');
+    assert.strictEqual(parsedGpx.format, 'gpx');
+    assert.strictEqual(parsedGpx.nodes.length, 3);
+    assert.ok(parsedGpx.nodes.some(n => n.isStop && n.name === 'Oasis'), 'GPX <wpt> must attach as Stop');
+
+    const kmlText = '<kml><Document><Placemark><name>Rail Line</name><LineString><coordinates>2.35,48.85,0 4.83,45.76,0 5.37,43.29,0</coordinates></LineString></Placemark></Document></kml>';
+    const parsedKml = GeoPathMath.parsePathImportText(kmlText, 'rail.kml');
+    assert.strictEqual(parsedKml.format, 'kml');
+    assert.strictEqual(parsedKml.nodes.length, 3);
+
+    const exportedFc = GeoPathMath.exportPathToGeoJSON(baseNodes, { name: 'Algiers to Oran', vehicleStyle: 'car' });
+    assert.strictEqual(exportedFc.type, 'FeatureCollection');
+    assert.strictEqual(exportedFc.features[0].geometry.type, 'LineString');
+    assert.strictEqual(exportedFc.features.length, 4, 'Export must contain 1 LineString + 3 Stop Point features');
+
+    // Payload + Presets + Chase Camera keyframes
+    assert.ok(GeoPathMath.PRESETS.roadTrip && GeoPathMath.PRESETS.newsTrack && GeoPathMath.PRESETS.maritime && GeoPathMath.PRESETS.minimal);
+    const payload = GeoPathMath.buildPathPayload({
+      featureId: 'path-test-1',
+      name: 'Algiers to Oran',
+      nodes: baseNodes,
+      lineStyle: 'double-road',
+      vehicleStyle: 'car',
+      revealDuration: 6
+    });
+    assert.strictEqual(payload.dataset, 'ground-path');
+    assert.strictEqual(payload.pathStops.length, 3);
+    const chaseKeys = GeoPathMath.computeChaseCameraKeyframes({ nodes: baseNodes, revealDuration: 6 }, { startTime: 0, duration: 6 });
+    assert.strictEqual(chaseKeys.length, 3, 'Chase camera must produce keyframes for Start, Stop, End');
+    assert.strictEqual(chaseKeys[0].time, 0);
+    assert.strictEqual(chaseKeys[chaseKeys.length - 1].time, 6);
+
+    // 3. host/modules/pathHost.jsx ES3 validation + live VM execution of Look-Ahead Vehicle Tracker & Side-Flip
+    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const hostIndexSrc = fs.readFileSync(path.join(root, 'host/index.jsx'), 'utf8');
+    const bridgeDispSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
+    assert.strictEqual(hostIndexSrc.includes('#include "modules/pathHost.jsx"'), true, 'host/index.jsx must include pathHost.jsx');
+    for (const cmd of ["'path.patchLive'", "'path.select'", "'path.stagger'", "'path.flyCamera'"]) {
+      assert.strictEqual(bridgeDispSrc.includes(cmd), true, `bridgeDispatcher must register ${cmd}`);
+    }
+    assert.strictEqual(pathHostSrc.includes('opengeoPathPatchLive'), true);
+    assert.strictEqual(pathHostSrc.includes('opengeoPathCreateVehicleRig'), true);
+    assert.strictEqual(pathHostSrc.includes('VEHICLE TRACKER'), true);
+    assert.strictEqual(pathHostSrc.includes('BASE GUIDE'), true);
+    assert.strictEqual(pathHostSrc.includes('Use IN/OUT Markers'), true);
+    assert.strictEqual(pathHostSrc.includes('veh.parent = tracker;'), true, 'Vehicle graphic must parent to VEHICLE TRACKER');
+    // Verify zero-compensation reset immediately follows veh.parent = tracker
+    const parentPos = pathHostSrc.indexOf('veh.parent = tracker;');
+    const afterParent = pathHostSrc.slice(parentPos, parentPos + 700);
+    assert.strictEqual(afterParent.includes("'Orientation').setValue([0, 0, 0])"), true, 'Vehicle parenting must reset Orientation to [0,0,0]');
+    assert.strictEqual(afterParent.includes("'Position').setValue([0, 0, -0.5])"), true, 'Vehicle parenting must reset Position to [0,0,-0.5]');
+
+    // Execute pathHost.jsx in ES3 VM & verify Look-Ahead Orientation (top-down) + Side-Flip Scale expressions!
+    const vectorHostSrcForPath = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const pathHostVm = {
+      $: {}, Math, isFinite, Number, String, Array, JSON,
+      opengeoTransformProp(layer, matchName, fallbackName) {
+        return layer._tfProp(fallbackName || matchName);
+      },
+      Shape: function MockShape() { this.vertices = []; this.closed = false; }
+    };
+    vm.createContext(pathHostVm);
+    vm.runInContext(vectorHostSrcForPath, pathHostVm);
+    vm.runInContext(pathHostSrc, pathHostVm);
+    assert.strictEqual(typeof pathHostVm.opengeoPathSetupRig, 'function');
+    assert.strictEqual(typeof pathHostVm.opengeoPathPatchLive, 'function');
+
+    const runMockVehicleRig = (oriMode) => {
+      const captured = {};
+      const makeProp = (name) => {
+        const p = {
+          name,
+          expression: '',
+          setValue(v) { p._val = v; },
+          property(sub) { return makeProp(name + '.' + sub); },
+          addProperty(sub) { return makeProp(name + '.' + sub); }
+        };
+        captured[name] = p;
+        return p;
+      };
+      const mockTracker = {
+        name: '', threeDLayer: false, label: 0, comment: '', shy: false,
+        _tfProp(k) { const key = 'tracker.' + k.toLowerCase(); return captured[key] || makeProp(key); },
+        property(n) { return makeProp('t.' + n); },
+        moveBefore() {}
+      };
+      const mockVeh = {
+        name: '', threeDLayer: false, label: 0, comment: '', parent: null,
+        _tfProp(k) { const key = 'veh.' + k.toLowerCase(); return captured[key] || makeProp(key); },
+        property(n) { return makeProp('v.' + n); },
+        moveBefore() {}
+      };
+      const mockComp = {
+        layers: {
+          addNull() { return mockTracker; },
+          addShape() { return mockVeh; }
+        }
+      };
+      pathHostVm.opengeoPathCreateVehicleRig(
+        mockComp, 'OpenGeo Map', { name: 'PathShape' },
+        { featureId: 'path-test-1', displayName: 'TestPath', vehicleStyle: 'car', vehicleSize: 26, vehicleColor: [1, 1, 1, 1], orientationMode: oriMode, turnSmoothing: 60, trackPathNull: true },
+        'opengeo:feature:path-test-1:'
+      );
+      return captured;
+    };
+
+    const topDownExprs = runMockVehicleRig('top-down');
+    const sideFlipExprs = runMockVehicleRig('side-flip');
+    assert.ok(topDownExprs['tracker.position'].expression.length > 50, 'Tracker Position expression must be set');
+    assert.ok(topDownExprs['tracker.orientation'].expression.length > 50, 'Top-Down Tracker Orientation expression must be set');
+    assert.ok(sideFlipExprs['veh.scale'].expression.length > 50, 'Side-flip vehicle Scale expression must be set');
+
+    // Run extracted Look-Ahead Orientation & Side-Flip Scale expressions in VM on Eastbound (+X) vs Westbound (-X) paths!
+    const runVehicleExpr = (dirX, pct) => {
+      const shpMock = {
+        effect: (name) => () => (name === 'Trim End' ? { value: pct * 100 } : { value: 0 }),
+        content: () => ({ content: () => ({ path: { pointOnPath: (t) => [dirX * t * 400, 0] } }) }),
+        toWorld: (pt) => [pt[0], pt[1], 0]
+      };
+      const evalCtx = {
+        Math, isFinite, Number, value: [100, 100, 100],
+        effect: (name) => () => {
+          if (name === 'Turn Smoothing %') return { value: 50 };
+          if (name === 'Vehicle Size') return { value: 26 };
+          return { value: 0 };
+        },
+        thisComp: { layer: () => shpMock }
+      };
+      vm.createContext(evalCtx);
+      const ori = vm.runInContext(topDownExprs['tracker.orientation'].expression, evalCtx);
+      const scl = vm.runInContext(sideFlipExprs['veh.scale'].expression, evalCtx);
+      return { ori, scl };
+    };
+    const east = runVehicleExpr(1, 0.5);
+    const west = runVehicleExpr(-1, 0.5);
+    assert.ok(Math.abs(east.ori[2] - 0) < 1e-6, `Eastbound Look-Ahead orientation must be 0 deg, got ${east.ori[2]}`);
+    assert.ok(Math.abs(west.ori[2] - 180) < 1e-6, `Westbound Look-Ahead orientation must be 180 deg, got ${west.ori[2]}`);
+    assert.strictEqual(east.scl[0], 100, 'Side-flip Eastbound scale X must be +100');
+    assert.strictEqual(west.scl[0], -100, 'Side-flip Westbound scale X must mirror to -100');
+
+    // 4. RoadRoutingService SSRF guard, cache hit & offline fallback
+    const badHttpSvc = new RoadRoutingService({ baseUrl: 'http://router.project-osrm.org/route/v1', networkPolicy: NetworkPolicy });
+    const badHttpRes = await badHttpSvc.snapPathToRoads(baseNodes);
+    assert.strictEqual(badHttpRes.ok, false, 'RoadRoutingService must reject non-HTTPS URLs');
+    const badLocalSvc = new RoadRoutingService({ baseUrl: 'https://127.0.0.1/route/v1', networkPolicy: NetworkPolicy });
+    const badLocalRes = await badLocalSvc.snapPathToRoads(baseNodes);
+    assert.strictEqual(badLocalRes.ok, false, 'RoadRoutingService must reject private/loopback SSRF URLs');
+
+    let fetchCount = 0;
+    const mockSvc = new RoadRoutingService({
+      networkPolicy: NetworkPolicy,
+      fetchImpl: async (url) => {
+        fetchCount++;
+        return {
+          ok: true,
+          status: 200,
+          url,
+          text: async () => JSON.stringify({
+            code: 'Ok',
+            routes: [{
+              distance: 412000,
+              duration: 15600,
+              geometry: {
+                type: 'LineString',
+                coordinates: [[3.0588, 36.7538], [2.2, 36.4], [1.3345, 36.1653], [0.3, 35.9], [-0.6308, 35.6971]]
+              }
+            }]
+          })
+        };
+      }
+    });
+    const r1 = await mockSvc.snapPathToRoads(baseNodes, { profile: 'driving' });
+    assert.strictEqual(r1.ok, true, 'Mock OSRM snap must succeed');
+    assert.strictEqual(r1.cached, false);
+    assert.strictEqual(r1.nodes.length, 5);
+    assert.ok(r1.nodes.some(n => n.isStop && n.name === 'Chlef' && n.pauseSec === 0.8), 'Road snap must preserve intermediate Stop metadata');
+    const r2 = await mockSvc.snapPathToRoads(baseNodes, { profile: 'driving' });
+    assert.strictEqual(r2.ok, true);
+    assert.strictEqual(r2.cached, true, 'Second identical road snap must hit LRU cache');
+    assert.strictEqual(fetchCount, 1, 'LRU cache must prevent duplicate network call');
+
+    const offlineSvc = new RoadRoutingService({
+      networkPolicy: NetworkPolicy,
+      fetchImpl: async () => { throw new Error('ENOTFOUND offline'); }
+    });
+    const offRes = await offlineSvc.snapPathToRoads(baseNodes);
+    assert.strictEqual(offRes.ok, false, 'Offline snap must gracefully return ok=false without throwing');
+
+    // 5. Bottom Systems Bar button placement (#group-data) + HTML partial parity + PathStudioModal Undo/Redo
+    const htmlVerify = htmlCompiler.verifyHtml();
+    assert.strictEqual(htmlVerify.ok, true, `HTML partials must stay byte-exact: ${htmlVerify.reason || ''}`);
+    assert.strictEqual(htmlVerify.includedFiles.length, 8, 'Expected 8 modular HTML partials including 08-modal-path-studio.html');
+    const shellHtml = fs.readFileSync(path.join(root, 'client/partials/01-app-shell.html'), 'utf8');
+    const groupDataIdx = shellHtml.indexOf('id="group-data"');
+    const pathBtnIdx = shellHtml.indexOf('id="path-studio-btn"');
+    const arcBtnIdx = shellHtml.indexOf('id="route-arc-btn"');
+    assert.ok(groupDataIdx > 0 && pathBtnIdx > arcBtnIdx, '#path-studio-btn must live in Bottom Systems Bar (#group-data) right after #route-arc-btn');
+
+    const PathStudioModal = loadBrowserClass('client/js/ui/path-studio/PathStudioModal.js', 'PathStudioModal', {
+      GeoPathMath,
+      PathCanvasEditor: undefined,
+      PathStopListView: undefined
+    });
+    const modal = new PathStudioModal({ mapState: { latitude: 36, longitude: 2, zoom: 6 } });
+    assert.strictEqual(modal.state.nodes.length, 3);
+    modal.appendNode(35.2, -1.1, 'Tlemcen', true);
+    assert.strictEqual(modal.state.nodes.length, 4);
+    modal.undo();
+    assert.strictEqual(modal.state.nodes.length, 3, 'Undo must restore previous nodes snapshot');
+    modal.redo();
+    assert.strictEqual(modal.state.nodes.length, 4, 'Redo must re-apply undone snapshot');
+    modal.reversePath();
+    assert.strictEqual(modal.state.nodes[0].name, 'Tlemcen', 'Reverse must invert travel direction');
+    modal.applyPreset('maritime');
+    assert.strictEqual(modal.state.vehicleStyle, 'ship', 'Maritime preset must switch vehicle to ship');
+
+    // 5b. Cubic Bezier handles: explicit curve bending, De Casteljau midpoint split, Smooth/Sharp toggle & reverse handle swap
+    const bezNodes = [
+      { lat: 36.75, lng: 3.05, name: 'A', isStop: true, handleMode: 'smooth', outHandle: [0, -600] },
+      { lat: 36.75, lng: 6.05, name: 'B', isStop: true, handleMode: 'smooth', inHandle: [0, -600] }
+    ];
+    const bezGeom = GeoPathMath.buildPathGeometry(bezNodes, { smoothing: 35 });
+    assert.ok(bezGeom.ring.length >= 10, 'Explicit Bezier handles must tessellate smooth cubic curve');
+    assert.ok(Array.isArray(bezGeom.handles) && bezGeom.handles.length === 2);
+    assert.ok(Array.isArray(bezGeom.segmentMidpoints) && bezGeom.segmentMidpoints.length === 1);
+    const straightMidY = (bezGeom.projected[0][1] + bezGeom.projected[1][1]) / 2;
+    assert.ok(bezGeom.segmentMidpoints[0][1] < straightMidY - 200, 'Bezier out/in handles must arch curve midpoint upward');
+    const splitInfo = GeoPathMath.splitBezierAtMidpoint(bezNodes, 0, 35);
+    assert.strictEqual(splitInfo.hasCurve, true);
+    assert.ok(Array.isArray(splitInfo.midInHandle) && Array.isArray(splitInfo.midOutHandle), 'De Casteljau split must produce smooth midpoint handles');
+
+    modal.state.nodes = bezNodes.map(n => Object.assign({}, n));
+    const insertedIdx = modal.splitSegmentAtMidpoint(0);
+    assert.strictEqual(insertedIdx, 1, 'splitSegmentAtMidpoint must insert node at index 1');
+    assert.strictEqual(modal.state.nodes.length, 3);
+    modal.toggleNodeBezierMode(1);
+    assert.strictEqual(modal.state.nodes[1].handleMode, 'corner', 'Double-click toggle must convert smooth node to sharp corner');
+    modal.toggleNodeBezierMode(1);
+    assert.strictEqual(modal.state.nodes[1].handleMode, 'auto', 'Second toggle must restore smooth auto handles');
+    modal.state.nodes[0].outHandle = [120, -40];
+    modal.state.nodes[0].inHandle = null;
+    modal.reversePath();
+    assert.deepStrictEqual(modal.state.nodes[modal.state.nodes.length - 1].inHandle, [120, -40], 'reversePath must swap outHandle into inHandle');
+
+    // 5c. Point Type (Via / Pass / Stop) & Marker Shapes (circle, square, location, diamond, pulse, target)
+    modal.setNodePointType(1, 'via');
+    assert.strictEqual(modal.state.nodes[1].isStop, false);
+    assert.strictEqual(modal.state.nodes[1].pauseSec, 0);
+    modal.setNodePointType(1, 'pass');
+    assert.strictEqual(modal.state.nodes[1].isStop, true);
+    assert.strictEqual(modal.state.nodes[1].pointType, 'pass');
+    assert.strictEqual(modal.state.nodes[1].pauseSec, 0, 'Pass-through waypoint must not pause vehicle');
+    modal.setNodePointType(1, 'stop');
+    assert.strictEqual(modal.state.nodes[1].pointType, 'stop');
+    assert.ok(modal.state.nodes[1].pauseSec > 0, 'Stop checkpoint must auto-enable dwell pause');
+    const shapedNorm = GeoPathMath.normalizeNodes([
+      { lat: 36.7, lng: 3.0, discStyle: 'square' },
+      { lat: 36.2, lng: 1.3, pointType: 'pass', discStyle: 'diamond' },
+      { lat: 35.7, lng: -0.6, discStyle: 'location' }
+    ]);
+    assert.strictEqual(shapedNorm[0].discStyle, 'square');
+    assert.strictEqual(shapedNorm[1].pointType, 'pass');
+    assert.strictEqual(shapedNorm[1].discStyle, 'diamond');
+    assert.strictEqual(shapedNorm[2].discStyle, 'location');
+    assert.strictEqual(pathHostSrc.includes("discStyle === 'location'"), true, 'pathHost must build native AE Location Pin vector shape');
+    assert.strictEqual(pathHostSrc.includes("discStyle === 'square'"), true, 'pathHost must build native AE Square vector shape');
+    modal.dispose();
+
+    // 6. CEP --enable-nodejs dual-export regression guard: BOTH module.exports AND window must bind simultaneously
+    const cepDualFiles = [
+      ['client/js/core/geometry/GeoPathMath.js', 'GeoPathMath'],
+      ['client/js/core/routing/RoadRoutingService.js', 'RoadRoutingService'],
+      ['client/js/ui/path-studio/PathStopListView.js', 'PathStopListView'],
+      ['client/js/ui/path-studio/PathCanvasEditor.js', 'PathCanvasEditor'],
+      ['client/js/ui/path-studio/PathStudioModal.js', 'PathStudioModal']
+    ];
+    for (const [relFile, globalName] of cepDualFiles) {
+      const cepCtx = { window: {}, module: { exports: {} } };
+      cepCtx.globalThis = cepCtx.window;
+      vm.createContext(cepCtx);
+      vm.runInContext(fs.readFileSync(path.join(root, relFile), 'utf8'), cepCtx);
+      assert.strictEqual(typeof cepCtx.window[globalName], 'function', `${relFile} must bind window.${globalName} even when CEP --enable-nodejs exposes module.exports`);
+      assert.strictEqual(typeof cepCtx.module.exports, 'function', `${relFile} must also export via module.exports`);
+    }
+  });
+
   console.log('====================================');
   console.log(`Post-Audit Regression Tests: ${passed} passed, ${failed} failed`);
   console.log('====================================');

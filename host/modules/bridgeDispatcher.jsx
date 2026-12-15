@@ -54,6 +54,10 @@ var opengeoBridgeHandlers = {
   'route.select': { kind: 'json', run: function(args) { return opengeoRouteSelectLayers(args.compId, args.featureId); } },
   'route.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
   'route.flyCamera': { kind: 'json', run: function(args) { return opengeoRouteFlyCamera(args.compId, args.keyframes); } },
+  'path.patchLive': { kind: 'json', run: function(args) { return opengeoPathPatchLive(args.compId, args.featureId, args.patch); } },
+  'path.select': { kind: 'json', run: function(args) { return opengeoRouteSelectLayers(args.compId, args.featureId); } },
+  'path.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
+  'path.flyCamera': { kind: 'json', run: function(args) { return opengeoRouteFlyCamera(args.compId, args.keyframes); } },
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
   'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
   'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } }

@@ -36,7 +36,7 @@ class FeatureManager {
   }
 
   _shouldPersistPayload(type, sourceId) {
-    if (type === 'geojson' || type === 'route' || type === 'pin' || type === 'unmanaged') return true;
+    if (type === 'geojson' || type === 'route' || type === 'path' || type === 'pin' || type === 'unmanaged') return true;
     return type === 'country' && /-(studio10m|ultra-osm)$/i.test(String(sourceId || ''));
   }
 
@@ -266,9 +266,11 @@ class FeatureManager {
               ? 'continent'
               : (host.id.indexOf('route-') === 0
                   ? 'route'
-                  : (host.id.indexOf('pin-') === 0
-                      ? 'pin'
-                      : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged'))));
+                  : (host.id.indexOf('path-') === 0
+                      ? 'path'
+                      : (host.id.indexOf('pin-') === 0
+                          ? 'pin'
+                          : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged')))));
         const sourceId = type === 'country'
           ? host.id.substring('country-'.length)
           : (type === 'continent' ? host.id.substring('continent-'.length) : '');
@@ -300,6 +302,28 @@ class FeatureManager {
             const recoveredPayload = GeoRouteMath.buildRoutePayload(rs);
             this.registry.attachPreview(host.id, recoveredPayload, { silent: true });
           } catch (_recErr) {}
+        }
+      }
+      if (host.pathMeta && host.pathMeta.pathState && typeof GeoPathMath !== 'undefined' && typeof GeoPathMath.buildPathPayload === 'function') {
+        const existingPathItem = this.registry.get(host.id);
+        if (existingPathItem && !existingPathItem.previewPayload) {
+          try {
+            const ps = Object.assign({}, host.pathMeta.pathState, { featureId: host.id });
+            const liveP = host.pathMeta.liveEffects || {};
+            if (Number.isFinite(liveP.strokeWidth) && liveP.strokeWidth > 0) ps.strokeWidth = liveP.strokeWidth;
+            if (liveP.strokeColorHex) ps.color = liveP.strokeColorHex;
+            if (Number.isFinite(liveP.labelCornerRadius)) {
+              ps.labelCornerRadius = liveP.labelCornerRadius;
+              ps.labelRounded = liveP.labelCornerRadius > 0;
+            }
+            if (Number.isFinite(liveP.labelRotation)) ps.labelRotation = liveP.labelRotation;
+            if (typeof liveP.labelAutoOrient === 'boolean') ps.labelAutoOrient = liveP.labelAutoOrient;
+            if (typeof liveP.standUpright === 'boolean') ps.standUpright = liveP.standUpright;
+            if (Number.isFinite(liveP.turnSmoothing)) ps.turnSmoothing = liveP.turnSmoothing;
+            if (Number.isFinite(liveP.vehicleAngleOffset)) ps.vehicleAngleOffset = liveP.vehicleAngleOffset;
+            const recoveredPath = GeoPathMath.buildPathPayload(ps);
+            this.registry.attachPreview(host.id, recoveredPath, { silent: true });
+          } catch (_recPathErr) {}
         }
       }
     }
@@ -528,6 +552,85 @@ class FeatureManager {
       } catch (_staggerErr) {}
     }
     return createdIds;
+  }
+
+  async patchPathLive(id, payload) {
+    return this._queueFeatureOperation(id, async () => {
+      this._assertFeatureMutationAllowed();
+      const item = this.registry.get(id);
+      if (!item || !payload) return false;
+      const compId = this.app.activeCompId;
+      if (item.hostPresent && compId && this.app.aeBridge) {
+        await this.app.aeBridge.invoke('path.patchLive', {
+          compId,
+          featureId: id,
+          patch: {
+            strokeColor: payload.strokeColor,
+            strokeWidth: payload.strokeWidth,
+            turnSmoothing: payload.turnSmoothing,
+            vehicleAngleOffset: payload.vehicleAngleOffset,
+            vehicleSize: payload.vehicleSize,
+            standUpright: payload.standUpright,
+            labelAutoOrient: payload.labelAutoOrient,
+            labelCornerRadius: payload.labelRounded === false ? 0 : payload.labelCornerRadius,
+            labelPaddingX: payload.labelPaddingX,
+            labelPaddingY: payload.labelPaddingY,
+            labelBgOpacity: payload.labelBgOpacity,
+            labelRotation: payload.labelRotation,
+            pathState: payload.pathState
+          }
+        });
+      }
+      if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
+      this.registry.attachPreview(id, payload, { silent: false });
+      this.app._schedulePreviewRender();
+      this.app._scheduleMetadataSave();
+      return true;
+    });
+  }
+
+  async duplicatePath(id) {
+    const item = this.registry.get(id);
+    if (!item || item.type !== 'path' || typeof GeoPathMath === 'undefined') return null;
+    const baseState = (item.previewPayload && item.previewPayload.pathState)
+      ? JSON.parse(JSON.stringify(item.previewPayload.pathState))
+      : null;
+    if (!baseState) return null;
+    const copyName = `${baseState.name || item.name || 'Road Route'} (Copy)`.slice(0, 80);
+    const uniqueId = `path-copy-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+    const payload = GeoPathMath.buildPathPayload(Object.assign({}, baseState, {
+      featureId: uniqueId,
+      name: copyName
+    }));
+    if (this.app.activeCompId) {
+      await this.drawPayloadInAE(payload, 'path');
+    } else {
+      await this.registerPreview(payload, 'path');
+    }
+    return payload;
+  }
+
+  async selectPathInAE(id) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge) return null;
+    return this.app.aeBridge.invoke('path.select', { compId, featureId: id });
+  }
+
+  async staggerPaths(featureIds, gapSeconds = 0.5) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge || !Array.isArray(featureIds) || !featureIds.length) return null;
+    return this.app.aeBridge.invoke('path.stagger', { compId, featureIds, gapSeconds });
+  }
+
+  async flyCameraAlongPath(keyframes) {
+    const compId = this.app && this.app.activeCompId;
+    if (!compId || !this.app.aeBridge) {
+      throw new Error('Create or open an OpenGeo composition first.');
+    }
+    if (!Array.isArray(keyframes) || !keyframes.length) {
+      throw new Error('Invalid ground path coordinates for Chase Camera.');
+    }
+    return this.app.aeBridge.invoke('path.flyCamera', { compId, keyframes });
   }
 
   registerPin(pinSpec = {}) {

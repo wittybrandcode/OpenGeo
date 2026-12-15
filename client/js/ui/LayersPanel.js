@@ -273,6 +273,14 @@ class LayersPanel {
           this.app.toolbarController.openRouteArcStudioForFeature(item.id);
         }
       });
+    } else if (item.type === 'path') {
+      editGeoJSON = this._button('route', 'Open in Ground Path Studio to edit stops & vehicle');
+      editGeoJSON.classList.add('feature-layer-studio');
+      editGeoJSON.addEventListener('click', () => {
+        if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openPathStudioForFeature === 'function') {
+          this.app.toolbarController.openPathStudioForFeature(item.id);
+        }
+      });
     }
 
     // Edit Style (UPG-C1)

@@ -16,5 +16,6 @@
 #include "modules/vector/vectorPathBuilder.jsx"
 #include "modules/vector/vectorStyleEngine.jsx"
 #include "modules/vectorHost.jsx"
+#include "modules/pathHost.jsx"
 #include "modules/projectMapsHost.jsx"
 #include "modules/bridgeDispatcher.jsx"

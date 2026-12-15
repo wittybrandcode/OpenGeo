@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
@@ -302,6 +302,10 @@
         <button class="bottom-btn" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
           <i data-lucide="navigation"></i>
           <span>Arc</span>
+        </button>
+        <button class="bottom-btn" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
+          <i data-lucide="route"></i>
+          <span>Path</span>
         </button>
         <button class="bottom-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
           <i data-lucide="list-tree"></i>
@@ -1603,6 +1607,402 @@
     </div>
   </div>
 
+  <!-- Modal: Ground Path & Vehicle Studio (Interactive Multi-Stop Pen/GeoJSON Path + Moving Vehicle Rig) -->
+  <div class="geojson-modal-overlay" id="path-studio-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="path-modal-title">
+    <div class="geojson-modal-panel route-studio-panel path-studio-panel">
+      <div class="route-studio-topbar">
+        <div class="route-studio-title-group">
+          <div class="route-studio-badge path-studio-badge"><i data-lucide="route"></i></div>
+          <h3 class="route-studio-title" id="path-modal-title">Ground Path Studio</h3>
+          <span class="route-studio-metrics path-studio-metrics" id="path-metrics-badge">0 km • 2 pts</span>
+          <select id="path-active-select" class="route-studio-switcher" style="display: none;" title="Switch existing ground path to edit" aria-label="Switch existing ground path to edit"></select>
+        </div>
+        <div class="route-studio-topbar-actions">
+          <button type="button" class="route-topbar-btn active" id="path-manager-toggle-btn" title="Show or hide Composition Paths Manager">
+            <i data-lucide="layers"></i>
+            <span id="path-manager-count-label">Paths (0)</span>
+          </button>
+          <button type="button" class="route-topbar-btn" id="path-scan-comp-btn" title="Scan active After Effects composition for existing ground paths">
+            <i data-lucide="refresh-cw"></i>
+            <span>Scan Comp</span>
+          </button>
+          <button type="button" class="route-topbar-btn" id="path-import-file-btn" title="Import GeoJSON, GPX or KML route file">
+            <i data-lucide="file-up"></i>
+            <span>Import</span>
+          </button>
+          <input type="file" id="path-import-file-input" accept=".geojson,.json,.gpx,.kml" style="display: none;">
+          <button type="button" class="route-topbar-btn" id="path-export-geojson-btn" title="Export current path and stops as GeoJSON">
+            <i data-lucide="file-down"></i>
+            <span>Export</span>
+          </button>
+          <button type="button" class="route-topbar-btn" id="path-fly-camera-btn" title="Auto-keyframe AE chase camera along this ground path">
+            <i data-lucide="video"></i>
+            <span>Chase Cam</span>
+          </button>
+          <button type="button" class="geojson-tiny-btn" id="path-new-btn" style="display: none;" title="Create a new ground path">+ New</button>
+          <button type="button" class="geojson-modal-close-btn" id="path-modal-close" title="Close Ground Path Studio" aria-label="Close Ground Path Studio">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="route-studio-workspace">
+        <!-- Far Left: Comp Paths Manager Drawer -->
+        <aside class="route-manager-drawer" id="path-manager-drawer" aria-label="Composition Ground Paths Manager">
+          <div class="route-manager-head">
+            <span class="route-manager-head-title">Comp Paths</span>
+            <div class="route-manager-head-actions">
+              <button type="button" class="geojson-tiny-btn" id="path-manager-new-btn" title="Create a brand-new ground path">+ New</button>
+              <button type="button" class="geojson-tiny-btn" id="path-stagger-btn" style="display: none;" title="Sequence all composition ground paths one after another">Stagger</button>
+            </div>
+          </div>
+          <div class="route-manager-list" id="path-manager-list"></div>
+        </aside>
+
+        <!-- Center: Interactive Multi-Point Path Canvas -->
+        <div class="route-map-pane" id="path-modal-map-pane">
+          <canvas class="route-map-canvas" id="path-modal-map-canvas"></canvas>
+
+          <div class="route-map-toolbar">
+            <div class="route-map-toolbar-group" role="group" aria-label="Path drawing tools">
+              <button type="button" class="route-pick-btn active-edit" id="path-mode-edit" title="Drag nodes, midpoint handles, or stop labels; right-click node to remove">
+                <i data-lucide="mouse-pointer-2"></i>
+                <span>Edit</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-mode-draw" title="Click map to append new path vertices (Pen mode)">
+                <i data-lucide="pen-tool"></i>
+                <span>Draw</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-mode-stop" title="Click any node to toggle it as a labeled Stop checkpoint">
+                <span class="route-pick-dot stop"></span>
+                <span>Stop</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-mode-pan" title="Pan map without editing path">
+                <i data-lucide="hand"></i>
+              </button>
+              <span class="path-toolbar-sep" aria-hidden="true"></span>
+              <button type="button" class="route-pick-btn" id="path-undo-btn" title="Undo last path edit (Ctrl+Z)" disabled>
+                <i data-lucide="undo-2"></i>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-redo-btn" title="Redo path edit (Ctrl+Y)" disabled>
+                <i data-lucide="redo-2"></i>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-reverse-btn" title="Reverse path travel direction">
+                <i data-lucide="arrow-left-right"></i>
+              </button>
+              <button type="button" class="route-pick-btn path-snap-roads-btn" id="path-snap-roads-btn" title="Snap waypoints to real road network via OSRM HTTPS">
+                <i data-lucide="navigation-2"></i>
+                <span>Snap Roads</span>
+              </button>
+              <button type="button" class="route-pick-btn" id="path-fit-btn" title="Fit map viewport to entire ground path">
+                <i data-lucide="maximize-2"></i>
+              </button>
+              <button type="button" class="route-pick-btn active-bezier" id="path-toggle-bezier-btn" title="Show or hide Cubic Bezier tangent handles (Drag knob to curve, Alt+Drag to break, Double-click node to toggle sharp/smooth)">
+                <i data-lucide="spline"></i>
+                <span>Bezier</span>
+              </button>
+              <button type="button" class="route-pick-btn active-ghosts" id="path-toggle-ghosts-btn" title="Show or hide other composition routes and paths for magnetic snapping">
+                <i data-lucide="git-compare"></i>
+                <span>Refs</span>
+              </button>
+            </div>
+
+            <div class="route-map-search-wrap">
+              <i data-lucide="search"></i>
+              <input type="text" id="path-map-search-input" class="route-map-search-input" placeholder="Search city, place or paste URL..." autocomplete="off">
+              <div class="route-map-search-results" id="path-map-search-results"></div>
+            </div>
+          </div>
+
+          <div class="route-map-bottom-bar">
+            <div class="route-map-bottom-left">
+              <div class="route-playback-bar" id="path-playback-bar">
+                <button type="button" class="route-play-btn" id="path-play-btn" title="Play or pause moving vehicle preview along the path" aria-label="Play or pause vehicle preview">▶</button>
+                <input type="range" id="path-scrub-input" class="route-scrub-input" min="0" max="100" step="1" value="100" title="Scrub vehicle progress along the path">
+                <span class="route-scrub-val" id="path-scrub-val">100%</span>
+              </div>
+              <div class="route-map-hint-badge" id="path-map-hint-badge">Draw: Click map to add points • Drag nodes or + midpoints • Right-click node to delete</div>
+            </div>
+            <div class="route-map-zoom-stack">
+              <button type="button" class="route-map-zoom-btn" id="path-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+              <button type="button" class="route-map-zoom-btn" id="path-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Simplified 3-Tab Ground Path Inspector -->
+        <div class="route-inspector-sidebar">
+          <div class="route-inspector-top">
+            <div class="route-presets-grid" id="path-presets-bar" role="group" aria-label="Ground path style presets">
+              <button type="button" class="route-preset-btn active" data-path-preset="roadTrip" title="Road Trip: Double Road with Car, Dwell Pause and Callout Boxes">Road Trip</button>
+              <button type="button" class="route-preset-btn" data-path-preset="newsTrack" title="News Track: High-contrast Glow Route with Arrow and News Tags">News Track</button>
+              <button type="button" class="route-preset-btn" data-path-preset="maritime" title="Maritime: Dashed Ocean Corridor with Ship and Gradient">Maritime</button>
+              <button type="button" class="route-preset-btn" data-path-preset="minimal" title="Minimal: Clean Dashed Vector Path with Dot Tracker">Minimal</button>
+            </div>
+            <div class="route-studio-tabs" id="path-inspector-tabs" role="tablist" aria-label="Ground path inspector sections">
+              <button type="button" class="route-tab-btn active" data-path-tab="path" role="tab" aria-selected="true" title="Edit path name, stops, smoothing and road snapping">Path</button>
+              <button type="button" class="route-tab-btn" data-path-tab="style" role="tab" aria-selected="false" title="Edit road styling, vehicle model and stop label boxes">Style</button>
+              <button type="button" class="route-tab-btn" data-path-tab="motion" role="tab" aria-selected="false" title="Edit reveal timing, stop dwell pauses, HUD and AE rig">Motion</button>
+            </div>
+          </div>
+
+          <div class="route-inspector-body">
+            <!-- ==================== TAB 1: PATH ==================== -->
+            <div class="route-tab-pane active" data-path-pane="path">
+              <div class="route-section">
+                <div class="route-field">
+                  <label for="path-name-input">Path Name</label>
+                  <input type="text" id="path-name-input" class="route-input" value="Road Route" maxlength="80" placeholder="e.g. Algiers to Oran">
+                </div>
+              </div>
+
+              <!-- Stops & Waypoints Timeline -->
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="map-pin"></i>Stops &amp; Checkpoints</span>
+                  <div class="path-stops-head-actions">
+                    <button type="button" class="geojson-tiny-btn" id="path-add-stop-center-btn" title="Add a stop at the current map center">+ Center</button>
+                    <button type="button" class="geojson-tiny-btn" id="path-clear-nodes-btn" title="Reset path back to 2 clean endpoints">Reset</button>
+                  </div>
+                </div>
+                <div class="path-stops-list" id="path-stops-list"></div>
+              </div>
+
+              <!-- Geometry & Road Routing -->
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="spline"></i>Geometry &amp; Roads</span>
+                </div>
+                <div class="route-field" style="margin-bottom: 8px;">
+                  <div class="route-slider-head">
+                    <label for="path-smoothing-input">Corner Smoothing</label>
+                    <span class="route-range-val" id="path-smoothing-val">35%</span>
+                  </div>
+                  <div class="route-range-row">
+                    <input type="range" id="path-smoothing-input" class="route-slider" min="0" max="100" step="5" value="35">
+                  </div>
+                </div>
+                <div class="route-field-row">
+                  <div class="route-field">
+                    <label for="path-routing-profile">Road Profile</label>
+                    <select id="path-routing-profile" class="route-select">
+                      <option value="driving" selected>Driving (Car)</option>
+                      <option value="cycling">Cycling</option>
+                      <option value="walking">Walking</option>
+                    </select>
+                  </div>
+                  <div class="route-field" style="justify-content: flex-end;">
+                    <label class="route-pill-toggle" title="Keep a faint full-route base guide track visible ahead of the vehicle"><input type="checkbox" id="path-guide-check" checked><span>Base Guide</span></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==================== TAB 2: STYLE ==================== -->
+            <div class="route-tab-pane" data-path-pane="style">
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="pen-tool"></i>Road &amp; Path Stroke</span>
+                </div>
+                <div class="route-field-row cols-color">
+                  <div class="route-field">
+                    <label for="path-color-input">Color</label>
+                    <input type="color" id="path-color-input" class="route-color-input" value="#f59e0b">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-width-input">Width</label>
+                    <input type="number" id="path-width-input" class="route-input" min="1" max="32" value="6">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-line-style">Style</label>
+                    <select id="path-line-style" class="route-select">
+                      <option value="double-road" selected>Double Road</option>
+                      <option value="solid">Solid</option>
+                      <option value="dashed">Dashed</option>
+                      <option value="dotted">Dotted</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="route-pills-row">
+                  <label class="route-pill-toggle" title="Add dark high-contrast outline behind road stroke"><input type="checkbox" id="path-casing-check" checked><span>Casing</span></label>
+                  <label class="route-pill-toggle" title="Add native After Effects glow effect"><input type="checkbox" id="path-glow-check"><span>Glow</span></label>
+                  <label class="route-pill-toggle" title="Color gradient from Start to End"><input type="checkbox" id="path-gradient-check"><span>Gradient</span></label>
+                </div>
+              </div>
+
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="car"></i>Vehicle &amp; Heading</span>
+                </div>
+                <div class="route-field-row cols-color">
+                  <div class="route-field">
+                    <label for="path-vehicle-color">Color</label>
+                    <input type="color" id="path-vehicle-color" class="route-color-input" value="#ffffff">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-vehicle-style">Vehicle</label>
+                    <select id="path-vehicle-style" class="route-select">
+                      <option value="car" selected>Car</option>
+                      <option value="truck">Truck</option>
+                      <option value="bus">Bus</option>
+                      <option value="train">Train</option>
+                      <option value="ship">Ship</option>
+                      <option value="arrow">Arrow</option>
+                      <option value="pin">Pin</option>
+                      <option value="dot">Dot</option>
+                      <option value="none">None</option>
+                    </select>
+                  </div>
+                  <div class="route-field">
+                    <label for="path-vehicle-size">Size</label>
+                    <input type="number" id="path-vehicle-size" class="route-input" min="8" max="96" value="26">
+                  </div>
+                </div>
+                <div class="route-field-row">
+                  <div class="route-field">
+                    <label for="path-orientation-mode">Heading Mode</label>
+                    <select id="path-orientation-mode" class="route-select">
+                      <option value="top-down" selected>Top-Down Rotate</option>
+                      <option value="side-flip">Side-View Auto-Flip</option>
+                      <option value="upright">Always Upright</option>
+                    </select>
+                  </div>
+                  <div class="route-field">
+                    <label for="path-vehicle-angle">Angle Offset (°)</label>
+                    <input type="number" id="path-vehicle-angle" class="route-input" min="-180" max="180" step="15" value="0">
+                  </div>
+                </div>
+                <div class="route-field" style="margin-bottom: 0;">
+                  <div class="route-slider-head">
+                    <label for="path-turn-smooth-input">Look-Ahead Turn Smooth</label>
+                    <span class="route-range-val" id="path-turn-smooth-val">60%</span>
+                  </div>
+                  <div class="route-range-row">
+                    <input type="range" id="path-turn-smooth-input" class="route-slider" min="0" max="100" step="5" value="60">
+                  </div>
+                </div>
+              </div>
+
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="type"></i>Stop Callout Labels</span>
+                </div>
+                <div class="route-field-row">
+                  <div class="route-field">
+                    <label for="path-label-style">Box Style</label>
+                    <select id="path-label-style" class="route-select">
+                      <option value="plain">Plain Text</option>
+                      <option value="pill" selected>Callout Box</option>
+                      <option value="tag">News Tag</option>
+                    </select>
+                  </div>
+                  <div class="route-field">
+                    <label for="path-label-rotation-input">Angle (°)</label>
+                    <input type="number" id="path-label-rotation-input" class="route-input" min="-180" max="180" step="5" value="0">
+                  </div>
+                </div>
+                <div class="route-field" style="margin-bottom: 8px;">
+                  <div class="route-slider-head">
+                    <label for="path-label-radius-input">Corner Radius</label>
+                    <span class="route-range-val" id="path-label-radius-val">10px</span>
+                  </div>
+                  <div class="route-range-row">
+                    <input type="range" id="path-label-radius-input" class="route-slider" min="0" max="40" step="1" value="10">
+                    <label class="route-pill-toggle mini" title="Enable rounded corners or uncheck for sharp 0px corners"><input type="checkbox" id="path-label-rounded-check" checked><span>Round</span></label>
+                  </div>
+                </div>
+                <div class="route-field-row cols-3">
+                  <div class="route-field">
+                    <label for="path-label-pad-x">Pad X</label>
+                    <input type="number" id="path-label-pad-x" class="route-input" min="4" max="48" step="1" value="14">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-label-pad-y">Pad Y</label>
+                    <input type="number" id="path-label-pad-y" class="route-input" min="2" max="32" step="1" value="7">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-label-bg-opacity">BG %</label>
+                    <input type="number" id="path-label-bg-opacity" class="route-input" min="0" max="100" step="5" value="88">
+                  </div>
+                </div>
+                <div class="route-pills-row">
+                  <label class="route-pill-toggle" title="Auto-face stop labels toward the 3D camera"><input type="checkbox" id="path-label-auto-orient-check" checked><span>Auto-Orient</span></label>
+                  <label class="route-pill-toggle" title="Stand stop labels upright 90 degrees off the map"><input type="checkbox" id="path-upright-check"><span>Stand 90°</span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==================== TAB 3: MOTION ==================== -->
+            <div class="route-tab-pane" data-path-pane="motion">
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="play"></i>Travel Timing &amp; Stops</span>
+                </div>
+                <div class="route-field-row cols-3">
+                  <div class="route-field">
+                    <label for="path-reveal-input">Duration (s)</label>
+                    <input type="number" id="path-reveal-input" class="route-input" min="0.5" max="60" step="0.5" value="5.0">
+                  </div>
+                  <div class="route-field">
+                    <label for="path-easing-select">Easing</label>
+                    <select id="path-easing-select" class="route-select">
+                      <option value="easeInOut" selected>Easy Ease</option>
+                      <option value="easeOut">Ease Out</option>
+                      <option value="linear">Linear</option>
+                    </select>
+                  </div>
+                  <div class="route-field">
+                    <label for="path-trail-select">Trail</label>
+                    <select id="path-trail-select" class="route-select">
+                      <option value="draw" selected>Draw On</option>
+                      <option value="comet">Comet</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="route-pills-row">
+                  <label class="route-pill-toggle" title="Animate path reveal with IN, STOP and OUT markers"><input type="checkbox" id="path-animate-check" checked><span>Animate Reveal</span></label>
+                  <label class="route-pill-toggle" title="Pop in each stop disc and callout label when the vehicle arrives"><input type="checkbox" id="path-animate-stops-check" checked><span>Stop Pop-In</span></label>
+                  <label class="route-pill-toggle" title="Pause vehicle briefly at intermediate stops using their Pause (s) duration"><input type="checkbox" id="path-dwell-check" checked><span>Dwell Pause</span></label>
+                </div>
+              </div>
+
+              <div class="route-section">
+                <div class="route-section-head">
+                  <span class="route-section-title"><i data-lucide="sliders"></i>HUD &amp; AE Rig</span>
+                </div>
+                <div class="route-field-row">
+                  <div class="route-field">
+                    <label for="path-dist-unit">Distance Unit</label>
+                    <select id="path-dist-unit" class="route-select">
+                      <option value="km" selected>Kilometers (km)</option>
+                      <option value="mi">Miles (mi)</option>
+                    </select>
+                  </div>
+                  <div class="route-field" style="justify-content: flex-end;">
+                    <label class="route-pill-toggle" title="Show live animated distance counter in After Effects"><input type="checkbox" id="path-counter-check" checked><span>Live Distance HUD</span></label>
+                  </div>
+                </div>
+                <div class="route-pills-row">
+                  <label class="route-pill-toggle" title="Create VEHICLE TRACKER 3D Null so you can parent any custom car/icon layer"><input type="checkbox" id="path-tracker-check" checked><span>Vehicle Tracker Null</span></label>
+                  <label class="route-pill-toggle" title="Auto-shy helper layers in AE timeline"><input type="checkbox" id="path-auto-shy-check" checked><span>Auto-Shy Layers</span></label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="route-studio-footer">
+        <span class="route-footer-summary" id="path-footer-summary">Ground Path • Double Road • Car Vehicle</span>
+        <div class="geojson-footer-actions">
+          <button type="button" class="geojson-btn geojson-btn-secondary" id="path-modal-cancel" title="Cancel ground path creation" aria-label="Cancel ground path creation">Cancel</button>
+          <button type="button" class="geojson-btn geojson-btn-primary" id="path-modal-create" title="Draw Ground Path and Vehicle Rig on map and in After Effects" aria-label="Draw Ground Path in After Effects">Draw Ground Path</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
   <script src="lib/lucide.min.js"></script>
   <script src="lib/CSInterface.js"></script>
   <script src="lib/turf.min.js"></script>
@@ -1630,6 +2030,8 @@
   <script src="js/core/geometry/TileMath.js?v=1"></script>
   <script src="js/core/geometry/PolylineMath.js?v=2"></script>
   <script src="js/core/geometry/GeoRouteMath.js?v=5"></script>
+  <script src="js/core/geometry/GeoPathMath.js?v=5"></script>
+  <script src="js/core/routing/RoadRoutingService.js?v=2"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
   <script src="js/tiles/PlacementExpander.js?v=2"></script>
@@ -1646,7 +2048,7 @@
   <script src="js/core/GeoJSONEngine.js?v=2"></script>
   <script src="js/core/GeoJSONValidator.js?v=2"></script>
   <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
-  <script src="js/overlays/FeatureOverlayLayer.js?v=5"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=7"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
@@ -1661,12 +2063,15 @@
   <script src="js/ui/TooltipManager.js?v=2"></script>
   <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
-  <script src="js/ui/LayersPanel.js?v=6"></script>
+  <script src="js/ui/LayersPanel.js?v=7"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=15"></script>
+  <script src="js/ui/ToolbarController.js?v=16"></script>
   <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
   <script src="js/ui/RouteArcModal.js?v=7"></script>
+  <script src="js/ui/path-studio/PathStopListView.js?v=3"></script>
+  <script src="js/ui/path-studio/PathCanvasEditor.js?v=6"></script>
+  <script src="js/ui/path-studio/PathStudioModal.js?v=7"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
@@ -1696,7 +2101,7 @@
   <script src="js/core/SyncManager.js?v=11"></script>
   <script src="js/core/FinalizeController.js?v=16"></script>
   <script src="js/core/VectorMapManager.js?v=15"></script>
-  <script src="js/core/FeatureManager.js?v=9"></script>
-  <script src="js/app.js?v=24"></script>
+  <script src="js/core/FeatureManager.js?v=11"></script>
+  <script src="js/app.js?v=25"></script>
 </body>
 </html>

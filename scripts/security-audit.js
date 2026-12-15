@@ -66,17 +66,25 @@ function auditSecurity() {
   if (xhrOwners.sort().join('|') !== expectedXhrOwners.sort().join('|')) {
     failures.push(`XHR ownership changed without a network-policy review: ${xhrOwners.join(', ')}`);
   }
-  const expectedFetchOwners = ['client/js/map/UniversalGeoParser.js', 'client/js/ui/LocationHudController.js'];
+  const expectedFetchOwners = [
+    'client/js/core/routing/RoadRoutingService.js',
+    'client/js/map/UniversalGeoParser.js',
+    'client/js/ui/LocationHudController.js'
+  ];
   if (fetchOwners.sort().join('|') !== expectedFetchOwners.sort().join('|')) {
     failures.push(`fetch() ownership changed without a network-policy review: ${fetchOwners.join(', ')}`);
   }
   const geoParser = fs.readFileSync(path.join(clientDir, 'js', 'map', 'UniversalGeoParser.js'), 'utf8');
   const locationHud = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'LocationHudController.js'), 'utf8');
+  const roadRouting = fs.readFileSync(path.join(clientDir, 'js', 'core', 'routing', 'RoadRoutingService.js'), 'utf8');
   if (!/NetworkPolicy/.test(geoParser) || !/validateFinalUrl/.test(geoParser) || !/AbortController/.test(geoParser)) {
     failures.push('UniversalGeoParser fetch() must enforce NetworkPolicy, redirect validation, and AbortController timeout.');
   }
   if (!/NetworkPolicy/.test(locationHud) || !/AbortController/.test(locationHud)) {
     failures.push('LocationHudController fetch() must enforce NetworkPolicy and AbortController timeout.');
+  }
+  if (!/NetworkPolicy/.test(roadRouting) || !/validateHttpsUrl/.test(roadRouting) || !/validateFinalUrl/.test(roadRouting) || !/AbortController/.test(roadRouting)) {
+    failures.push('RoadRoutingService fetch() must enforce NetworkPolicy, HTTPS/redirect validation, and AbortController timeout.');
   }
   const tileTransport = fs.readFileSync(path.join(clientDir, 'js', 'tiles', 'TileTransport.js'), 'utf8');
   const searchPanel = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'SearchPanel.js'), 'utf8');

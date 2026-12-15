@@ -1,0 +1,312 @@
+/* ==========================================================================
+   Ground Path & Vehicle Studio Modal
+   Reuses Route Studio layout tokens while adding Path-specific controls
+   ========================================================================== */
+
+#path-studio-modal {
+  padding: 0 !important;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.path-studio-badge {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+}
+
+.path-studio-metrics {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+
+.path-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.route-pick-btn.active-draw {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.route-pick-btn.active-edit {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.route-pick-btn.active-stop {
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(139, 92, 246, 0.65);
+}
+
+.route-pick-btn.active-bezier {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.route-pick-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.path-snap-roads-btn.is-loading {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.path-stops-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Stops Timeline List */
+.path-stops-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 295px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.path-stop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #38bdf8;
+  border-radius: 3px;
+}
+
+.path-stop-card.role-start {
+  border-left-color: #10b981;
+}
+
+.path-stop-card.role-end {
+  border-left-color: #f59e0b;
+}
+
+.path-stop-card.role-pass {
+  border-left-color: #38bdf8;
+}
+
+.path-stop-card.role-stop {
+  border-left-color: #a78bfa;
+}
+
+.path-stop-card.role-via {
+  border-left-color: rgba(148, 163, 184, 0.45);
+  opacity: 0.88;
+}
+
+/* Smooth 3-way Point Type Segmented Switcher (Via | Pass | Stop) */
+.path-type-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 2px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+}
+
+.path-type-pill {
+  height: 20px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-muted, #94a3b8);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.path-type-pill:hover {
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.path-type-pill.active.type-via {
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(148, 163, 184, 0.5);
+}
+
+.path-type-pill.active.type-pass {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.path-type-pill.active.type-stop {
+  color: #ddd6fe;
+  background: rgba(139, 92, 246, 0.25);
+  border-color: rgba(139, 92, 246, 0.65);
+}
+
+/* Point Marker Shape + Size + Visibility Row */
+.path-stop-shape-row {
+  display: grid;
+  grid-template-columns: 1fr 44px 32px 30px;
+  gap: 4px;
+  align-items: center;
+}
+
+.path-shape-select {
+  height: 22px !important;
+  font-size: 10px !important;
+  padding: 0 4px !important;
+}
+
+.path-stop-size-input {
+  width: 100%;
+  height: 22px;
+  padding: 0 3px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-primary, #f3f4f6);
+  background: var(--bg-input, #101010);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+.path-mini-toggle {
+  height: 22px;
+  padding: 0 3px;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-muted, #64748b);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.path-mini-toggle.active {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.path-stop-card.selected {
+  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.path-stop-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.path-stop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.path-stop-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.path-stop-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.path-stop-icon-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary, #94a3b8);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.path-stop-icon-btn:hover:not(:disabled) {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.path-stop-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.path-stop-icon-btn.danger:hover:not(:disabled) {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.path-stop-row-edit {
+  display: grid;
+  grid-template-columns: 26px 1fr 56px;
+  gap: 5px;
+  align-items: center;
+}
+
+.path-stop-row-edit.no-pause {
+  grid-template-columns: 26px 1fr;
+}
+
+.path-stop-pause-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.path-stop-pause-input {
+  width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--text-primary, #f3f4f6);
+  background: var(--bg-input, #101010);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+.path-stop-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: var(--text-muted, #64748b);
+  font-family: var(--font-family-mono, monospace);
+}
+

@@ -163,6 +163,10 @@ function opengeoVectorCreateController(outerComp, mapLayerName, payload, feature
       try {
         marker.comment = 'opengeo:routeState:' + JSON.stringify(payload.routeState);
       } catch (rsErr) {}
+    } else if (payload.pathState && typeof payload.pathState === 'object') {
+      try {
+        marker.comment = 'opengeo:pathState:' + JSON.stringify(payload.pathState);
+      } catch (psErr) {}
     }
     opengeoProp(controller, 'ADBE Marker', 'Marker').setValueAtTime(0, marker);
   } catch (markerError) {
@@ -805,8 +809,15 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
         opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payload, featurePrefix, visibilityLayerName);
       }
 
-      // Route Arcs: True 3D Arch, Ground Shadow, Stroke Styles, Reveal Choreography, Start/End Discs & Labels, 3D Tracker
-      if (payload.dataset === 'geodesic-route' || payload.animateReveal === true || Number(payload.zArchElevation) > 0 || payload.trackPathNull === true || payload.routeNodes) {
+      // Ground Paths & Vehicles (pathHost.jsx) OR Route Arcs (vectorHost.jsx)
+      if (payload.dataset === 'ground-path' && typeof opengeoPathSetupRig === 'function') {
+        try {
+          var pathPrimaryShape = visibilityLayerName ? outerComp.layer(visibilityLayerName) : null;
+          if (pathPrimaryShape) {
+            createdLayers += opengeoPathSetupRig(outerComp, mapLayerName, pathPrimaryShape, payload, featurePrefix);
+          }
+        } catch (pathFxErr) { /* path rig setup fallback */ }
+      } else if (payload.dataset === 'geodesic-route' || payload.animateReveal === true || Number(payload.zArchElevation) > 0 || payload.trackPathNull === true || payload.routeNodes) {
         try {
           var primaryShape = visibilityLayerName ? outerComp.layer(visibilityLayerName) : null;
           if (primaryShape) {
@@ -818,7 +829,7 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
       var labels = prepared.labels;
       for (var labelIndex = 0; labelIndex < labels.length; labelIndex++) {
         var lblObj = labels[labelIndex];
-        if (lblObj && lblObj.handledByRouteRig === true) continue;
+        if (lblObj && (lblObj.handledByRouteRig === true || lblObj.handledByPathRig === true)) continue;
         var matchedShapeName = visibilityLayerName;
         var lblTargetName = lblObj && lblObj.name ? String(lblObj.name).toLowerCase() : '';
         for (var sl = 0; sl < shapeLayers.length; sl++) {
@@ -1208,15 +1219,19 @@ function opengeoFeatureList(compId) {
       features[id].name = String(layer.name || id).replace(/^OG [\u2022\-] /, '').replace(/ [\u2022\-] CTRL$/, '');
       features[id].controllerId = layer.index;
       try { features[id].legacyControllerVisible = layer.property('ADBE Effect Parade').property('Visible').property(1).value === 1; } catch (visibilityError) { /* legacy controller lookup fallback */ }
-      if (id.indexOf('route-') === 0) {
-        if (!features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
+      if (id.indexOf('route-') === 0 || id.indexOf('path-') === 0) {
+        var isPathId = id.indexOf('path-') === 0;
+        if (isPathId && !features[id].pathMeta) features[id].pathMeta = { pathState: null, liveEffects: {} };
+        if (!isPathId && !features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
         try {
           var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
           if (mProp && mProp.numKeys >= 1) {
             var mVal = mProp.keyValue(1);
             var mCmt = mVal && mVal.comment ? String(mVal.comment) : '';
-            if (mCmt.indexOf('opengeo:routeState:') === 0) {
+            if (mCmt.indexOf('opengeo:routeState:') === 0 && features[id].routeMeta) {
               features[id].routeMeta.routeState = JSON.parse(mCmt.substring('opengeo:routeState:'.length));
+            } else if (mCmt.indexOf('opengeo:pathState:') === 0 && features[id].pathMeta) {
+              features[id].pathMeta.pathState = JSON.parse(mCmt.substring('opengeo:pathState:'.length));
             }
           }
         } catch (rsParseErr) {}
@@ -1278,6 +1293,28 @@ function opengeoFeatureList(compId) {
             if (eOyEff && eOyEff.property(1)) features[id].routeMeta.liveEffects.endLabelOffsetY = Number(eOyEff.property(1).value);
           }
         } catch (rfxErr) {}
+      } else if (id.indexOf('path-') === 0) {
+        if (!features[id].pathMeta) features[id].pathMeta = { pathState: null, liveEffects: {} };
+        try {
+          var pFx = layer.property('ADBE Effect Parade');
+          if (pFx) {
+            var pSwEff = pFx.property('Stroke Width');
+            if (pSwEff && pSwEff.property(1)) features[id].pathMeta.liveEffects.strokeWidth = Number(pSwEff.property(1).value);
+            var pScEff = pFx.property('Stroke Color');
+            if (pScEff && pScEff.property(1)) {
+              features[id].pathMeta.liveEffects.strokeColor = pScEff.property(1).value;
+              features[id].pathMeta.liveEffects.strokeColorHex = opengeoRouteRgbToHex(pScEff.property(1).value, '#f59e0b');
+            }
+            var pRadEff = pFx.property('Label Corner Radius');
+            if (pRadEff && pRadEff.property(1)) features[id].pathMeta.liveEffects.labelCornerRadius = Number(pRadEff.property(1).value);
+            var pRotEff = pFx.property('Label Rotation');
+            if (pRotEff && pRotEff.property(1)) features[id].pathMeta.liveEffects.labelRotation = Number(pRotEff.property(1).value);
+            var pAoEff = pFx.property('Auto-Orient Label to Camera');
+            if (pAoEff && pAoEff.property(1)) features[id].pathMeta.liveEffects.labelAutoOrient = Number(pAoEff.property(1).value) === 1;
+            var pUpEff = pFx.property('Stand Upright 90');
+            if (pUpEff && pUpEff.property(1)) features[id].pathMeta.liveEffects.standUpright = Number(pUpEff.property(1).value) === 1;
+          }
+        } catch (pfxErr) {}
       }
     } else if (id.indexOf('route-') === 0) {
       if (!features[id].routeMeta) features[id].routeMeta = { routeState: null, liveEffects: {} };
@@ -1285,6 +1322,20 @@ function opengeoFeatureList(compId) {
       else if (role === 'tracker') features[id].routeMeta.hasTracker = true;
       else if (role === 'start_disc') features[id].routeMeta.startDisc = opengeoRouteExtractDiscMeta(layer, role);
       else if (role === 'end_disc') features[id].routeMeta.endDisc = opengeoRouteExtractDiscMeta(layer, role);
+    } else if (id.indexOf('path-') === 0) {
+      if (!features[id].pathMeta) features[id].pathMeta = { pathState: null, liveEffects: {} };
+      if (role === 'tracker') {
+        features[id].pathMeta.hasTracker = true;
+        try {
+          var trFx = layer.property('ADBE Effect Parade');
+          if (trFx) {
+            var smEff = trFx.property('Turn Smoothing %');
+            if (smEff && smEff.property(1)) features[id].pathMeta.liveEffects.turnSmoothing = Number(smEff.property(1).value);
+            var hdEff = trFx.property('Heading Offset');
+            if (hdEff && hdEff.property(1)) features[id].pathMeta.liveEffects.vehicleAngleOffset = Number(hdEff.property(1).value);
+          }
+        } catch (ptxErr) {}
+      }
     }
   }
   var result = [];

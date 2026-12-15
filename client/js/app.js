@@ -147,6 +147,8 @@ class App {
     this.projectMapsPanel = new ProjectMapsPanel(this);
     this.geoJSONImportModal = typeof GeoJSONImportModal !== 'undefined' ? new GeoJSONImportModal(this) : null;
     this.routeArcModal = typeof RouteArcModal !== 'undefined' ? new RouteArcModal(this) : null;
+    this.roadRoutingService = typeof RoadRoutingService !== 'undefined' ? new RoadRoutingService() : null;
+    this.pathStudioModal = typeof PathStudioModal !== 'undefined' ? new PathStudioModal(this) : null;
     this.tooltipManager = typeof TooltipManager !== 'undefined' ? (window.globalTooltipManager || new TooltipManager()) : null;
     if (this.tooltipManager) this.tooltipManager.init();
     
@@ -260,6 +262,7 @@ class App {
     if (this.toolbarController) this.toolbarController.dispose();
     if (this.geoJSONImportModal && typeof this.geoJSONImportModal.dispose === 'function') this.geoJSONImportModal.dispose();
     if (this.routeArcModal && typeof this.routeArcModal.dispose === 'function') this.routeArcModal.dispose();
+    if (this.pathStudioModal && typeof this.pathStudioModal.dispose === 'function') this.pathStudioModal.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
     if (this.tooltipManager && typeof this.tooltipManager.dispose === 'function') this.tooltipManager.dispose();

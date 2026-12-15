@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
   <!-- @include partials/01-app-shell.html -->
@@ -21,6 +21,8 @@
   <!-- @include partials/06-modal-route-arc-studio.html -->
 
   <!-- @include partials/07-modals-merge-and-dialog.html -->
+
+  <!-- @include partials/08-modal-path-studio.html -->
 
   <script src="lib/lucide.min.js"></script>
   <script src="lib/CSInterface.js"></script>
@@ -49,6 +51,8 @@
   <script src="js/core/geometry/TileMath.js?v=1"></script>
   <script src="js/core/geometry/PolylineMath.js?v=2"></script>
   <script src="js/core/geometry/GeoRouteMath.js?v=5"></script>
+  <script src="js/core/geometry/GeoPathMath.js?v=5"></script>
+  <script src="js/core/routing/RoadRoutingService.js?v=2"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
   <script src="js/tiles/PlacementExpander.js?v=2"></script>
@@ -65,7 +69,7 @@
   <script src="js/core/GeoJSONEngine.js?v=2"></script>
   <script src="js/core/GeoJSONValidator.js?v=2"></script>
   <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
-  <script src="js/overlays/FeatureOverlayLayer.js?v=5"></script>
+  <script src="js/overlays/FeatureOverlayLayer.js?v=7"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
@@ -80,12 +84,15 @@
   <script src="js/ui/TooltipManager.js?v=2"></script>
   <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
-  <script src="js/ui/LayersPanel.js?v=6"></script>
+  <script src="js/ui/LayersPanel.js?v=7"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=15"></script>
+  <script src="js/ui/ToolbarController.js?v=16"></script>
   <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
   <script src="js/ui/RouteArcModal.js?v=7"></script>
+  <script src="js/ui/path-studio/PathStopListView.js?v=3"></script>
+  <script src="js/ui/path-studio/PathCanvasEditor.js?v=6"></script>
+  <script src="js/ui/path-studio/PathStudioModal.js?v=7"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
@@ -115,7 +122,7 @@
   <script src="js/core/SyncManager.js?v=11"></script>
   <script src="js/core/FinalizeController.js?v=16"></script>
   <script src="js/core/VectorMapManager.js?v=15"></script>
-  <script src="js/core/FeatureManager.js?v=9"></script>
-  <script src="js/app.js?v=24"></script>
+  <script src="js/core/FeatureManager.js?v=11"></script>
+  <script src="js/app.js?v=25"></script>
 </body>
 </html>

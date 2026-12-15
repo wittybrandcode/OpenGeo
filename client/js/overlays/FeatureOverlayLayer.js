@@ -94,7 +94,8 @@ class FeatureOverlayLayer {
         }
         if (featStrokeOpacity !== 0 || isSelected) {
           const isRoute = !closed && payload.dataset === 'geodesic-route';
-          const baseLineW = Math.max(1.25, Math.min(8, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
+          const isGroundPath = !closed && payload.dataset === 'ground-path';
+          const baseLineW = Math.max(1.25, Math.min(10, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
           ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(featStrokeOpacity === undefined ? 100 : featStrokeOpacity) / 100));
           if (!closed && typeof ctx.setLineDash === 'function') {
             ctx.lineCap = 'round';
@@ -102,20 +103,24 @@ class FeatureOverlayLayer {
             if (payload.lineStyle === 'dashed') ctx.setLineDash([10, 7]);
             else if (payload.lineStyle === 'dotted') ctx.setLineDash([2, 7]);
           }
-          // Optional Dark Casing Stroke (A4)
-          if (isRoute && payload.casingEnabled && !isSelected) {
-            ctx.strokeStyle = 'rgba(10, 14, 22, 0.9)';
-            ctx.lineWidth = baseLineW + 3.2;
+          // Optional Dark Casing Stroke (Route or Ground Path)
+          if ((isRoute || isGroundPath) && (payload.casingEnabled || payload.lineStyle === 'double-road') && !isSelected) {
+            ctx.strokeStyle = payload.lineStyle === 'double-road' ? 'rgba(30, 41, 59, 0.95)' : 'rgba(10, 14, 22, 0.9)';
+            ctx.lineWidth = baseLineW + 3.6;
             ctx.stroke();
           }
-          // Optional Gradient A -> B (A2)
-          if (isRoute && payload.gradientStroke && !isSelected && typeof ctx.createLinearGradient === 'function' && screenRings.length && screenRings[0].length >= 2) {
+          // Optional Gradient A -> B
+          if ((isRoute || isGroundPath) && payload.gradientStroke && !isSelected && typeof ctx.createLinearGradient === 'function' && screenRings.length && screenRings[0].length >= 2) {
             const r0 = screenRings[0];
             const firstPt = r0[0];
             const lastPt = r0[r0.length - 1];
             const grad = ctx.createLinearGradient(firstPt.x, firstPt.y, lastPt.x, lastPt.y);
-            const startHex = (payload.routeNodes && payload.routeNodes.start && payload.routeNodes.start.discColorHex) || '#10b981';
-            const endHex = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke;
+            const startHex = (payload.routeNodes && payload.routeNodes.start && payload.routeNodes.start.discColorHex)
+              || (Array.isArray(payload.pathStops) && payload.pathStops[0] && payload.pathStops[0].color)
+              || '#10b981';
+            const endHex = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex)
+              || (Array.isArray(payload.pathStops) && payload.pathStops.length && payload.pathStops[payload.pathStops.length - 1].color)
+              || featStroke;
             grad.addColorStop(0, startHex);
             grad.addColorStop(0.5, featStroke);
             grad.addColorStop(1, endHex);
@@ -124,13 +129,23 @@ class FeatureOverlayLayer {
             ctx.strokeStyle = isSelected ? '#38bdf8' : featStroke;
           }
           ctx.lineWidth = baseLineW;
-          if (isRoute && payload.glowEnabled && !isSelected) {
+          if ((isRoute || isGroundPath) && payload.glowEnabled && !isSelected) {
             ctx.shadowColor = featStroke;
             ctx.shadowBlur = 10;
           }
           ctx.stroke();
 
-          // Optional Route Head Marker (A1) at tip of open route
+          // Center dashed road divider for Ground Path double-road
+          if (isGroundPath && payload.lineStyle === 'double-road' && !isSelected && typeof ctx.setLineDash === 'function') {
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = Math.max(1, baseLineW * 0.24);
+            ctx.setLineDash([7, 7]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Optional Route Head Marker or Ground Path Vehicle at tip of open route
           if (isRoute && payload.headStyle && payload.headStyle !== 'none' && screenRings.length && screenRings[0].length >= 2) {
             const r0 = screenRings[0];
             const tip = r0[r0.length - 1];
@@ -138,6 +153,12 @@ class FeatureOverlayLayer {
             const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
             const headColor = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke;
             this._renderRouteHead(ctx, tip.x, tip.y, ang, payload.headStyle, payload.headSize || 20, headColor);
+          } else if (isGroundPath && payload.vehicleStyle && payload.vehicleStyle !== 'none' && screenRings.length && screenRings[0].length >= 2) {
+            const r0 = screenRings[0];
+            const tip = r0[r0.length - 1];
+            const prev = r0[Math.max(0, r0.length - 3)];
+            const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
+            this._renderRouteHead(ctx, tip.x, tip.y, ang, payload.vehicleStyle, payload.vehicleSize || 24, payload.vehicleColorHex || '#ffffff');
           }
         }
         ctx.restore();
@@ -146,8 +167,105 @@ class FeatureOverlayLayer {
     if (payload.routeNodes) {
       this._renderRouteNodes(ctx, payload, vw, vh);
     }
-    if (payload.showLabel !== false && Array.isArray(payload.labels) && payload.labels.length > 0 && !payload.routeNodes) {
+    if (Array.isArray(payload.pathStops) && payload.pathStops.length > 0) {
+      this._renderPathStops(ctx, payload, vw, vh);
+    }
+    if (payload.showLabel !== false && Array.isArray(payload.labels) && payload.labels.length > 0 && !payload.routeNodes && !(Array.isArray(payload.pathStops) && payload.pathStops.length > 0)) {
       this._renderLabels(ctx, payload, vw, vh);
+    }
+  }
+
+  _renderPathStops(ctx, payload, vw, vh) {
+    if (!payload || !Array.isArray(payload.pathStops) || typeof MercatorProjection === 'undefined') return;
+    const baseWorld = 262144;
+    const halfWorld = baseWorld / 2;
+    const displayWorld = MercatorProjection.getWorldSize(this.viewport.zoom, this.viewport.tileSize);
+    const scale = displayWorld / baseWorld;
+    const center = MercatorProjection.latLngToWorldPoint(this.viewport.centerLat, this.viewport.centerLng, 10, 256);
+    const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: vw, maxY: vh };
+
+    for (let i = 0; i < payload.pathStops.length; i++) {
+      const st = payload.pathStops[i];
+      if (!st || !Number.isFinite(st.worldX) || !Number.isFinite(st.worldY)) continue;
+      const canonicalX = ((st.worldX % baseWorld) + baseWorld) % baseWorld;
+      let dx = canonicalX - center.x;
+      if (dx > halfWorld) dx -= baseWorld;
+      else if (dx < -halfWorld) dx += baseWorld;
+      const sx = this.viewport.width / 2 + dx * scale;
+      const sy = this.viewport.height / 2 + (st.worldY - center.y) * scale;
+      if (vw > 0 && vh > 0 && (sx < vr.minX - 80 || sx > vr.maxX + 80 || sy < vr.minY - 60 || sy > vr.maxY + 60)) continue;
+
+      const color = st.color || st.discColorHex || '#38bdf8';
+      const shape = String(st.discStyle || (st.role === 'end' ? 'location' : 'circle')).toLowerCase();
+      if (st.showDisc !== false) {
+        const r = Math.max(4, Math.min(12, ((Number(st.discSize) || 16) * 0.34)));
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        if (shape === 'square') {
+          ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+          ctx.strokeRect(sx - r, sy - r, r * 2, r * 2);
+        } else if (shape === 'diamond') {
+          const d = r * 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - d);
+          ctx.lineTo(sx + d, sy);
+          ctx.lineTo(sx, sy + d);
+          ctx.lineTo(sx - d, sy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (shape === 'location') {
+          const pr = r * 1.1;
+          const cy = sy - pr * 1.7;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - pr * 0.85, cy + pr * 0.45);
+          ctx.arc(sx, cy, pr, Math.PI * 0.85, Math.PI * 0.15, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sx, cy, pr * 0.36, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          if (shape === 'pulse' || shape === 'target') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r * 1.65, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.6;
+          }
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (st.showLabel !== false && st.name && typeof ctx.fillText === 'function') {
+        ctx.save();
+        ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const tw = typeof ctx.measureText === 'function' ? ctx.measureText(st.name).width : st.name.length * 6.5;
+        const tx = sx + (Number(st.labelOffsetX) || 0);
+        const ty = sy + (Number(st.labelOffsetY) || 0) - 16;
+        const boxW = tw + 12;
+        const boxH = 18;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(tx - boxW / 2, ty - boxH / 2, boxW, boxH);
+        ctx.strokeRect(tx - boxW / 2, ty - boxH / 2, boxW, boxH);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.name, tx, ty + 0.5);
+        ctx.restore();
+      }
     }
   }
 

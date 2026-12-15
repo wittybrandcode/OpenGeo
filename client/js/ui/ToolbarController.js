@@ -27,6 +27,7 @@ class ToolbarController {
     this._bindCompositionSettings();
     this._bindSpatialPinModal();
     this._bindRouteArcModal();
+    this._bindPathStudioModal();
     this._bindActions();
     this._bindGeoJSONImport();
     this._bindModalDismissShortcuts();
@@ -37,7 +38,8 @@ class ToolbarController {
       'comp-settings-modal',
       'provider-settings-modal',
       'spatial-pin-modal',
-      'route-arc-modal'
+      'route-arc-modal',
+      'path-studio-modal'
     ];
     const hideModal = (modal) => {
       if (!modal) return;
@@ -479,12 +481,28 @@ class ToolbarController {
     }
   }
 
+  openPathStudioForFeature(featureId) {
+    if (this.app && this.app.pathStudioModal && typeof this.app.pathStudioModal.openForEdit === 'function') {
+      this.app.pathStudioModal.openForEdit(featureId);
+    }
+  }
+
   _bindRouteArcModal() {
     const openBtn = document.getElementById('route-arc-btn');
     if (!openBtn) return;
     this._listen(openBtn, 'click', () => {
       if (this.app && this.app.routeArcModal && typeof this.app.routeArcModal.open === 'function') {
         this.app.routeArcModal.open();
+      }
+    });
+  }
+
+  _bindPathStudioModal() {
+    const openBtn = document.getElementById('path-studio-btn');
+    if (!openBtn) return;
+    this._listen(openBtn, 'click', () => {
+      if (this.app && this.app.pathStudioModal && typeof this.app.pathStudioModal.open === 'function') {
+        this.app.pathStudioModal.open();
       }
     });
   }
