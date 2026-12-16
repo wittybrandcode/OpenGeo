@@ -33,6 +33,7 @@ const suites = [
   { name: 'GeoJSON Elevation & Bloc Merge Suite', script: 'scripts/tests/vector/geojson-elevation.test.js' },
   { name: 'AE Sync Camera Math Regression Suite', script: 'scripts/ae-sync-camera-regression.js' },
   { name: 'Tile Pipeline Baseline Architecture Suite', script: 'scripts/tests/tile-pipeline/verify-red-baseline.js' },
+  { name: 'Per-System Vertical Isolation Suites (All 13 Systems)', script: 'scripts/test-system.js', args: ['--isolation-only'] },
   { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' }
 ];
 
@@ -46,7 +47,8 @@ const summary = [];
 for (const suite of suites) {
   console.log(`▶ Executing Suite: ${suite.name} (${suite.script})...`);
   const start = Date.now();
-  const result = spawnSync(process.execPath, [path.join(projectRoot, suite.script)], {
+  const extraArgs = Array.isArray(suite.args) ? suite.args : [];
+  const result = spawnSync(process.execPath, [path.join(projectRoot, suite.script), ...extraArgs], {
     cwd: projectRoot,
     encoding: 'utf8',
     env: process.env

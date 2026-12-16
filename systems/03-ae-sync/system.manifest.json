@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "03-ae-sync",
+  "name": "After Effects Live Sync, Metadata & Composition Rig",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "02-tile-pipeline"
+  ],
+  "cssPrefix": "sync-",
+  "globals": [
+    "MapSession",
+    "ApplicationCoordinator",
+    "CompositionController",
+    "MetadataManager",
+    "AESyncEngine",
+    "SyncStateMachine",
+    "SyncManager"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [],
+    "scripts": [
+      "js/core/MapSession.js",
+      "js/core/ApplicationCoordinator.js",
+      "js/core/CompositionController.js",
+      "js/ae/MetadataManager.js",
+      "js/ae/AESyncEngine.js",
+      "js/core/fsm/SyncStateMachine.js",
+      "js/core/SyncManager.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/metadataSync.jsx",
+      "modules/compositionAssets.jsx",
+      "modules/compositionRig.jsx",
+      "modules/compositionResult.jsx",
+      "modules/compositionTransaction.jsx",
+      "modules/compBuilder.jsx"
+    ],
+    "commands": [
+      "camera.getActive",
+      "camera.update",
+      "metadata.get",
+      "metadata.set",
+      "composition.build",
+      "composition.prepare",
+      "composition.commit",
+      "composition.rollback",
+      "composition.getRevision",
+      "keyframe.add",
+      "keyframe.clear"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/03-ae-sync/tests/ae-sync.isolation.test.js",
+    "scripts/ae-sync-camera-regression.js"
+  ]
+}

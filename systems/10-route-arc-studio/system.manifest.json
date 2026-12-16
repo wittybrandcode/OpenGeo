@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "id": "10-route-arc-studio",
+  "name": "Route Arc Studio (3D Geodesic Flight Arcs)",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "route-",
+  "domRootId": "route-arc-modal",
+  "globals": [
+    "GeoRouteMath",
+    "RouteDomBinder",
+    "RouteManagerView",
+    "RouteCanvasRenderer",
+    "RouteArcModal"
+  ],
+  "client": {
+    "partials": [
+      "partials/06-modal-route-arc-studio.html"
+    ],
+    "styles": [
+      "modules/15-route-modal.css"
+    ],
+    "scripts": [
+      "js/core/geometry/GeoRouteMath.js",
+      "js/ui/route-studio/RouteDomBinder.js",
+      "js/ui/route-studio/RouteManagerView.js",
+      "js/ui/route-studio/RouteCanvasRenderer.js",
+      "js/ui/RouteArcModal.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/route/routeEndpointsHost.jsx",
+      "modules/route/routeRigHost.jsx"
+    ],
+    "commands": [
+      "route.patchLive",
+      "route.select",
+      "route.stagger",
+      "route.flyCamera"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/10-route-arc-studio/tests/route-arc-studio.isolation.test.js"
+  ]
+}

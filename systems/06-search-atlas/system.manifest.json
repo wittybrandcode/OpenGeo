@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "06-search-atlas",
+  "name": "Place Search, Universal Geo Parser & Vector Country Atlas",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "search-",
+  "globals": [
+    "VectorPreviewLayer",
+    "MarkerLayer",
+    "CountryHighlightLayer",
+    "GeographyIdentityResolver",
+    "UniversalGeoParser",
+    "SearchPanel",
+    "ChunkedFileReader",
+    "GeometryMemoryCache",
+    "GeoDataRepository",
+    "OsmBoundaryService",
+    "CartographyPolicy",
+    "VectorMapManager"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [
+      "modules/05-search.css"
+    ],
+    "scripts": [
+      "js/overlays/VectorPreviewLayer.js",
+      "js/overlays/MarkerLayer.js",
+      "js/overlays/CountryHighlightLayer.js",
+      "js/core/GeographyIdentityResolver.js",
+      "js/map/UniversalGeoParser.js",
+      "js/ui/SearchPanel.js",
+      "js/core/repository/ChunkedFileReader.js",
+      "js/core/repository/GeometryMemoryCache.js",
+      "js/core/GeoDataRepository.js",
+      "js/core/OsmBoundaryService.js",
+      "js/core/CartographyPolicy.js",
+      "js/core/VectorMapManager.js"
+    ]
+  },
+  "host": {
+    "includes": [],
+    "commands": []
+  },
+  "capabilities": {
+    "networkFetch": [
+      "client/js/map/UniversalGeoParser.js"
+    ],
+    "networkXhr": [
+      "client/js/ui/SearchPanel.js"
+    ]
+  },
+  "tests": [
+    "systems/06-search-atlas/tests/search-atlas.isolation.test.js",
+    "scripts/tests/map/universal-geo-parser.test.js",
+    "scripts/tests/vector/vector-studio-quality.test.js",
+    "scripts/tests/vector/vector-ultra-osm.test.js",
+    "scripts/tests/vector/live-country-highlight.test.js"
+  ]
+}

@@ -1,9 +1,14 @@
 /** Renders registered AE vector features over both raster and vector previews. */
 class FeatureOverlayLayer {
-  constructor(viewport, registry) {
+  constructor(viewport, registry, typeRegistry = null) {
     this.viewport = viewport;
     this.registry = registry;
+    this.typeRegistry = typeRegistry;
     this.selectedFeatureId = null;
+  }
+
+  setTypeRegistry(typeRegistry) {
+    this.typeRegistry = typeRegistry || null;
   }
 
   setSelectedFeatureId(id) {
@@ -24,6 +29,13 @@ class FeatureOverlayLayer {
   }
 
   _renderPayload(ctx, payload, item) {
+    if (this.typeRegistry && item) {
+      const adapter = this.typeRegistry.get(item.type) || (payload.dataset ? this.typeRegistry.resolveByDataset(payload.dataset) : null);
+      if (adapter && typeof adapter.renderOverlay === 'function') {
+        const handled = adapter.renderOverlay(ctx, this.viewport, payload, item, this);
+        if (handled === true) return;
+      }
+    }
     const layers = payload.layers || [];
     const defaultStroke = this._cssColor(payload.strokeColor, '#ffffff', 1);
     const defaultFill = this._cssColor(payload.fillColor || payload.strokeColor, '#10b981', 1);

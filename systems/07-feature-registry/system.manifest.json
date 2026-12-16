@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "id": "07-feature-registry",
+  "name": "Feature Registry, Overlay Bus, Layers Drawer & Vector Core",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "03-ae-sync"
+  ],
+  "cssPrefix": "feature-",
+  "globals": [
+    "FeatureRegistry",
+    "FeatureTypeRegistry",
+    "GeoJSONEngine",
+    "FeatureManager",
+    "FeatureOverlayLayer",
+    "LayersPanel"
+  ],
+  "client": {
+    "partials": [
+      "partials/05-modal-vector-style.html"
+    ],
+    "styles": [
+      "modules/07-drawers.css"
+    ],
+    "scripts": [
+      "js/core/FeatureRegistry.js",
+      "js/core/FeatureTypeRegistry.js",
+      "js/core/GeoJSONEngine.js",
+      "js/overlays/FeatureOverlayLayer.js",
+      "js/ui/LayersPanel.js",
+      "js/core/FeatureManager.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/vector/vectorPathBuilder.jsx",
+      "modules/vector/vectorStyleEngine.jsx",
+      "modules/vector/vectorRigTimeline.jsx",
+      "modules/vectorHost.jsx"
+    ],
+    "commands": [
+      "vector.import",
+      "feature.list",
+      "feature.normalizeControls",
+      "feature.visibility",
+      "feature.updateStyle",
+      "feature.delete"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/07-feature-registry/tests/feature-registry.isolation.test.js",
+    "scripts/tests/vector/vector-rigging.test.js",
+    "scripts/tests/vector/continents-and-transforms.test.js"
+  ]
+}

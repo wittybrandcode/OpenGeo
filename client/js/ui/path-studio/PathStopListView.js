@@ -195,7 +195,7 @@
 
           const colorInput = document.createElement('input');
           colorInput.type = 'color';
-          colorInput.className = 'route-color-input';
+          colorInput.className = 'og-studio-color-input';
           colorInput.value = node.color || (isFirst ? '#10b981' : (isLast ? '#f59e0b' : '#38bdf8'));
           colorInput.title = 'Point marker and label accent color';
           colorInput.addEventListener('click', e => e.stopPropagation());
@@ -206,7 +206,7 @@
 
           const nameInput = document.createElement('input');
           nameInput.type = 'text';
-          nameInput.className = 'route-input';
+          nameInput.className = 'og-studio-input';
           nameInput.maxLength = 60;
           nameInput.value = node.name || '';
           nameInput.placeholder = isFirst ? 'Start name' : (isLast ? 'Destination name' : (pType === 'pass' ? `Waypoint ${idx}` : `Stop ${idx}`));
@@ -240,7 +240,7 @@
           shapeRow.className = 'path-stop-shape-row';
 
           const shapeSelect = document.createElement('select');
-          shapeSelect.className = 'route-select path-shape-select';
+          shapeSelect.className = 'og-studio-select path-shape-select';
           shapeSelect.title = 'Point marker shape (Circle, Square, Location Pin, Diamond, Pulse, Target)';
           const curShape = normalizeShapeValue(node.discStyle || (isLast ? 'location' : 'circle'));
           for (let s = 0; s < MARKER_SHAPES.length; s++) {

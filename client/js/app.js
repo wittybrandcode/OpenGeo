@@ -32,8 +32,14 @@ class App {
     // projection/layout implementation while legacy modules are migrated.
     this.session = new MapSession(this.config, this.prefs);
     this.featureRegistry = new FeatureRegistry();
+    this.featureTypeRegistry = typeof FeatureTypeRegistry !== 'undefined' ? new FeatureTypeRegistry() : null;
     this.session.attachFeatureRegistry(this.featureRegistry);
     this.mapState = this.session.mapState;
+    this._systemContextManager = typeof SystemContext !== 'undefined' ? new SystemContext(this) : null;
+    this.systemContext = this._systemContextManager ? this._systemContextManager.createFacade() : null;
+    if (this._systemContextManager && typeof UniversalGeoParser !== 'undefined' && typeof UniversalGeoParser.parse === 'function') {
+      this._systemContextManager.setGeoParser((query) => UniversalGeoParser.parse(query));
+    }
     
     this.viewport = new Viewport(this.session, {
       tileSize: tileSize
@@ -69,7 +75,7 @@ class App {
       ? new CountryHighlightLayer(this.viewport, this.geoDataRepository) : null;
     this.geoJSONValidator = typeof GeoJSONValidator !== 'undefined' ? new GeoJSONValidator() : null;
     this.geoJSONLayer = new GeoJSONLayer(this.viewport, this.geoJSONValidator);
-    this.featureOverlayLayer = new FeatureOverlayLayer(this.viewport, this.featureRegistry);
+    this.featureOverlayLayer = new FeatureOverlayLayer(this.viewport, this.featureRegistry, this.featureTypeRegistry);
     this.previewController = new PreviewController(this, this.previewMode);
     this.operationPresenter = new OperationPresenter(globalEventBus, this.lifecycle);
     this.toolbarController = new ToolbarController(this);
@@ -149,6 +155,7 @@ class App {
     this.routeArcModal = typeof RouteArcModal !== 'undefined' ? new RouteArcModal(this) : null;
     this.roadRoutingService = typeof RoadRoutingService !== 'undefined' ? new RoadRoutingService() : null;
     this.pathStudioModal = typeof PathStudioModal !== 'undefined' ? new PathStudioModal(this) : null;
+    this._registerFeatureAdapters();
     this.tooltipManager = typeof TooltipManager !== 'undefined' ? (window.globalTooltipManager || new TooltipManager()) : null;
     if (this.tooltipManager) this.tooltipManager.init();
     
@@ -296,17 +303,110 @@ class App {
     this.previewController.scheduleRender(tiles);
   }
 
+  _registerFeatureAdapters() {
+    if (this._systemContextManager) {
+      if (this.geoJSONImportModal) this._systemContextManager.registerStudio('geojson', this.geoJSONImportModal);
+      if (this.routeArcModal) this._systemContextManager.registerStudio('route', this.routeArcModal);
+      if (this.pathStudioModal) this._systemContextManager.registerStudio('path', this.pathStudioModal);
+      if (this.searchPanel && typeof this.searchPanel.searchLocal === 'function') {
+        this._systemContextManager.setPlaceSearch((q, limit) => this.searchPanel.searchLocal(q, limit));
+      }
+    }
+    if (!this.featureTypeRegistry) return;
+    this.featureTypeRegistry.register({
+      type: 'geojson',
+      layersIcon: 'map',
+      layersTooltip: 'Open in GeoJSON Studio to edit regions',
+      openEditor: (featureId, appRef) => {
+        if (appRef && appRef.toolbarController && typeof appRef.toolbarController.openGeoJSONStudioForFeature === 'function') {
+          appRef.toolbarController.openGeoJSONStudioForFeature(featureId);
+        }
+      }
+    });
+    this.featureTypeRegistry.register({
+      type: 'route',
+      layersIcon: 'navigation',
+      layersTooltip: 'Open in Route Arc Studio to edit endpoints & arch',
+      openEditor: (featureId, appRef) => {
+        if (appRef && appRef.toolbarController && typeof appRef.toolbarController.openRouteArcStudioForFeature === 'function') {
+          appRef.toolbarController.openRouteArcStudioForFeature(featureId);
+        }
+      },
+      hydrateFromHost: (host) => {
+        if (!host || !host.routeMeta || !host.routeMeta.routeState || typeof GeoRouteMath === 'undefined' || typeof GeoRouteMath.buildRoutePayload !== 'function') {
+          return null;
+        }
+        const rs = Object.assign({}, host.routeMeta.routeState);
+        const live = host.routeMeta.liveEffects || {};
+        if (Number.isFinite(live.curvature)) {
+          if (rs.arcMode === 'arch3d') rs.archCurvature = live.curvature;
+          else rs.curveBend = live.curvature;
+        }
+        if (Number.isFinite(live.archTilt)) rs.archTilt = live.archTilt;
+        if (Number.isFinite(live.strokeWidth) && live.strokeWidth > 0) rs.strokeWidth = live.strokeWidth;
+        if (Number.isFinite(live.labelCornerRadius)) {
+          rs.labelCornerRadius = live.labelCornerRadius;
+          rs.labelRounded = live.labelCornerRadius > 0;
+        }
+        if (Number.isFinite(live.labelRotation)) rs.labelRotation = live.labelRotation;
+        if (typeof live.labelAutoOrient === 'boolean') rs.labelAutoOrient = live.labelAutoOrient;
+        if (Number.isFinite(live.startLabelOffsetX)) rs.startLabelOffsetX = live.startLabelOffsetX;
+        if (Number.isFinite(live.startLabelOffsetY)) rs.startLabelOffsetY = live.startLabelOffsetY;
+        if (Number.isFinite(live.endLabelOffsetX)) rs.endLabelOffsetX = live.endLabelOffsetX;
+        if (Number.isFinite(live.endLabelOffsetY)) rs.endLabelOffsetY = live.endLabelOffsetY;
+        return GeoRouteMath.buildRoutePayload(rs);
+      }
+    });
+    this.featureTypeRegistry.register({
+      type: 'path',
+      layersIcon: 'route',
+      layersTooltip: 'Open in Ground Path Studio to edit stops & vehicle',
+      openEditor: (featureId, appRef) => {
+        if (appRef && appRef.toolbarController && typeof appRef.toolbarController.openPathStudioForFeature === 'function') {
+          appRef.toolbarController.openPathStudioForFeature(featureId);
+        }
+      },
+      hydrateFromHost: (host) => {
+        if (!host || !host.pathMeta || !host.pathMeta.pathState || typeof GeoPathMath === 'undefined' || typeof GeoPathMath.buildPathPayload !== 'function') {
+          return null;
+        }
+        const ps = Object.assign({}, host.pathMeta.pathState, { featureId: host.id });
+        const liveP = host.pathMeta.liveEffects || {};
+        if (Number.isFinite(liveP.strokeWidth) && liveP.strokeWidth > 0) ps.strokeWidth = liveP.strokeWidth;
+        if (liveP.strokeColorHex) ps.color = liveP.strokeColorHex;
+        if (Number.isFinite(liveP.labelCornerRadius)) {
+          ps.labelCornerRadius = liveP.labelCornerRadius;
+          ps.labelRounded = liveP.labelCornerRadius > 0;
+        }
+        if (Number.isFinite(liveP.labelRotation)) ps.labelRotation = liveP.labelRotation;
+        if (typeof liveP.labelAutoOrient === 'boolean') ps.labelAutoOrient = liveP.labelAutoOrient;
+        if (typeof liveP.standUpright === 'boolean') ps.standUpright = liveP.standUpright;
+        if (Number.isFinite(liveP.turnSmoothing)) ps.turnSmoothing = liveP.turnSmoothing;
+        if (Number.isFinite(liveP.vehicleAngleOffset)) ps.vehicleAngleOffset = liveP.vehicleAngleOffset;
+        return GeoPathMath.buildPathPayload(ps);
+      }
+    });
+  }
+
   _setPreviewMode(mode, options = {}) {
     return this.previewController.setMode(mode, options);
   }
 
-  _getTileUrls(source, x, y, z) {
+  setPreviewMode(mode, options = {}) {
+    return this.previewController.setMode(mode, options);
+  }
+
+  getTileUrls(source, x, y, z) {
     const urls = [];
     const mainUrl = this._buildTileUrl(source, x, y, z);
     if (mainUrl) urls.push({ source: source, url: mainUrl });
     // No cross-provider fallback — source isolation enforced.
     // Missing tiles are handled by parent-tile scaling in TileManager.
     return urls;
+  }
+
+  _getTileUrls(source, x, y, z) {
+    return this.getTileUrls(source, x, y, z);
   }
 
   _buildTileUrl(source, x, y, z) {

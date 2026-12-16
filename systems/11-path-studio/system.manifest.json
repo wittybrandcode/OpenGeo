@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "11-path-studio",
+  "name": "Ground Path & Vehicle Studio (Bezier, Stops, OSRM)",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "ps-",
+  "domRootId": "path-studio-modal",
+  "globals": [
+    "GeoPathMath",
+    "RoadRoutingService",
+    "PathStopListView",
+    "PathCanvasEditor",
+    "PathStudioModal"
+  ],
+  "client": {
+    "partials": [
+      "partials/08-modal-path-studio.html"
+    ],
+    "styles": [
+      "modules/16-path-studio.css"
+    ],
+    "scripts": [
+      "js/core/geometry/GeoPathMath.js",
+      "js/core/routing/RoadRoutingService.js",
+      "js/ui/path-studio/PathStopListView.js",
+      "js/ui/path-studio/PathCanvasEditor.js",
+      "js/ui/path-studio/PathStudioModal.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/pathHost.jsx"
+    ],
+    "commands": [
+      "path.patchLive",
+      "path.select",
+      "path.stagger",
+      "path.flyCamera"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [
+      "client/js/core/routing/RoadRoutingService.js"
+    ],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/11-path-studio/tests/path-studio.isolation.test.js"
+  ]
+}

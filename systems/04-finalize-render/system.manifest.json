@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "04-finalize-render",
+  "name": "4K Finalize Transaction & Timeline Trajectory Scanner",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "02-tile-pipeline",
+    "03-ae-sync"
+  ],
+  "cssPrefix": "finalize-",
+  "globals": [
+    "FinalizeStateMachine",
+    "FinalizeTimelineScanner",
+    "FinalizeTransactionManager",
+    "FinalizeController"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [],
+    "scripts": [
+      "js/core/fsm/FinalizeStateMachine.js",
+      "js/core/FinalizeTimelineScanner.js",
+      "js/core/FinalizeTransactionManager.js",
+      "js/core/FinalizeController.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/trajectoryScanner.jsx"
+    ],
+    "commands": [
+      "trajectory.scan",
+      "trajectory.syncEasing"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/04-finalize-render/tests/finalize-render.isolation.test.js",
+    "scripts/tests/fsm/fsm-lifecycle.test.js",
+    "scripts/tests/finalize/finalize-decomposition.test.js"
+  ]
+}

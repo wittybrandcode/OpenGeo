@@ -1,6 +1,7 @@
 /* ==========================================================================
    Ground Path & Vehicle Studio Modal
-   Reuses Route Studio layout tokens while adding Path-specific controls
+   Uses shared Ring 0 `.og-studio-*` primitives + isolated `.path-*` styles.
+   Zero dependency on peer studio stylesheets (Rule B-03).
    ========================================================================== */
 
 #path-studio-modal {
@@ -29,33 +30,28 @@
   flex-shrink: 0;
 }
 
-.route-pick-btn.active-draw {
+#path-studio-modal .og-studio-tool-btn.active-draw {
   color: #7dd3fc;
   background: rgba(56, 189, 248, 0.2);
   border-color: rgba(56, 189, 248, 0.65);
 }
 
-.route-pick-btn.active-edit {
+#path-studio-modal .og-studio-tool-btn.active-edit {
   color: #fde68a;
   background: rgba(245, 158, 11, 0.2);
   border-color: rgba(245, 158, 11, 0.65);
 }
 
-.route-pick-btn.active-stop {
+#path-studio-modal .og-studio-tool-btn.active-stop {
   color: #c4b5fd;
   background: rgba(139, 92, 246, 0.22);
   border-color: rgba(139, 92, 246, 0.65);
 }
 
-.route-pick-btn.active-bezier {
+#path-studio-modal .og-studio-tool-btn.active-bezier {
   color: #38bdf8;
   background: rgba(56, 189, 248, 0.2);
   border-color: rgba(56, 189, 248, 0.65);
-}
-
-.route-pick-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
 }
 
 .path-snap-roads-btn.is-loading {

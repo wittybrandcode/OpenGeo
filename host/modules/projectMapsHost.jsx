@@ -1,5 +1,5 @@
 // ============================================================================
-// OpenGeo Project Maps — read-only project index and explicit map activation
+// OpenGeo Project Maps - read-only project index and explicit map activation
 // ============================================================================
 
 var $ = typeof $ !== 'undefined' ? $ : {};

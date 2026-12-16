@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "id": "02-tile-pipeline",
+  "name": "Unified Tile Pipeline & 4K MegaTile Engine",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport"
+  ],
+  "cssPrefix": "download-",
+  "globals": [
+    "TileAddress",
+    "PlacementExpander",
+    "CoverageContract",
+    "CachePolicy",
+    "CoveragePlanner",
+    "MemoryCache",
+    "TileTransport",
+    "TileDownloader",
+    "TileManager",
+    "EngineSyncBridge",
+    "TilePipelineSession",
+    "OpenGeoEngine",
+    "DownloadSession",
+    "MegaTileArtifactStore",
+    "MegaTileStitcher",
+    "TilePlanner"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [
+      "modules/11-download-hud.css"
+    ],
+    "scripts": [
+      "js/tiles/TileAddress.js",
+      "js/tiles/PlacementExpander.js",
+      "js/tiles/CoverageContract.js",
+      "js/tiles/CachePolicy.js",
+      "js/tiles/CoveragePlanner.js",
+      "js/tiles/MemoryCache.js",
+      "js/tiles/TileTransport.js",
+      "js/tiles/TileDownloader.js",
+      "js/tiles/TileManager.js",
+      "js/engine/pipeline/EngineSyncBridge.js",
+      "js/engine/pipeline/TilePipelineSession.js",
+      "js/engine/OpenGeoEngine.js",
+      "js/engine/DownloadSession.js",
+      "js/engine/MegaTileArtifactStore.js",
+      "js/engine/MegaTileStitcher.js",
+      "js/engine/TilePlanner.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/compositionTiles.jsx"
+    ],
+    "commands": []
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": [
+      "client/js/tiles/TileTransport.js"
+    ]
+  },
+  "tests": [
+    "systems/02-tile-pipeline/tests/tile-pipeline.isolation.test.js",
+    "scripts/tests/tile-pipeline/fault-injection.test.js",
+    "scripts/tests/tile-pipeline/tile-blending.test.js",
+    "scripts/tests/ui/download-telemetry.test.js"
+  ]
+}

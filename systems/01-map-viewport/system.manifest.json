@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "id": "01-map-viewport",
+  "name": "Map Viewport, 3D Camera & Projection Engine",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel"
+  ],
+  "cssPrefix": "map-",
+  "globals": [
+    "MapState",
+    "MercatorMath",
+    "FrustumMath",
+    "TileMath",
+    "PolylineMath",
+    "MercatorProjection",
+    "ViewportTransform",
+    "ViewportAnchor",
+    "Viewport",
+    "TileGrid",
+    "MapRenderer",
+    "InputHandler",
+    "LocationHudController",
+    "PreviewController"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [
+      "modules/04-map.css"
+    ],
+    "scripts": [
+      "js/MapState.js",
+      "js/core/PreviewController.js",
+      "js/core/geometry/MercatorMath.js",
+      "js/core/geometry/FrustumMath.js",
+      "js/core/geometry/TileMath.js",
+      "js/core/geometry/PolylineMath.js",
+      "js/map/MercatorProjection.js",
+      "js/map/core/ViewportTransform.js",
+      "js/map/core/ViewportAnchor.js",
+      "js/map/Viewport.js",
+      "js/map/TileGrid.js",
+      "js/map/MapRenderer.js",
+      "js/ui/InputHandler.js",
+      "js/ui/LocationHudController.js"
+    ]
+  },
+  "host": {
+    "includes": [],
+    "commands": []
+  },
+  "capabilities": {
+    "networkFetch": [
+      "client/js/ui/LocationHudController.js"
+    ],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/01-map-viewport/tests/map-viewport.isolation.test.js",
+    "scripts/tests/geometry/pure-math.test.js",
+    "scripts/tests/map/viewport-resize.test.js",
+    "scripts/tests/map/pitch-3d.test.js",
+    "scripts/tests/map/navigation-drift.test.js"
+  ]
+}

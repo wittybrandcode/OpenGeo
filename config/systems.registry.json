@@ -1,0 +1,779 @@
+{
+  "format": 1,
+  "version": "1.0.0",
+  "rings": {
+    "0": "Platform Kernel (Zero domain knowledge)",
+    "1": "Core Engine & Extension Points (May depend on Ring 0 & Ring 1)",
+    "2": "Feature Studios & Independent Systems (May depend ONLY on Ring 0 & Ring 1; ZERO peer coupling)"
+  },
+  "fileSizePolicy": {
+    "defaultMaxLines": 900,
+    "legacyCeilings": {
+      "host/modules/vectorHost.jsx": 1420,
+      "client/js/ui/path-studio/PathStudioModal.js": 1700,
+      "client/js/ui/path-studio/PathCanvasEditor.js": 1520,
+      "client/js/core/FeatureManager.js": 1400,
+      "client/css/modules/14-geojson-modal.css": 1300,
+      "client/js/core/geometry/GeoPathMath.js": 1300,
+      "client/js/core/VectorMapManager.js": 1250,
+      "client/css/modules/15-route-modal.css": 1220,
+      "client/js/core/FinalizeController.js": 1200,
+      "host/modules/pathHost.jsx": 1120,
+      "client/js/core/geometry/GeoRouteMath.js": 1050,
+      "client/js/core/GeoJSONEngine.js": 1020
+    }
+  },
+  "legacyPrivateAppAllowlist": [
+    "client/js/app.js",
+    "client/js/core/ApplicationCoordinator.js",
+    "client/js/core/CompositionController.js",
+    "client/js/core/FeatureManager.js",
+    "client/js/core/FinalizeController.js",
+    "client/js/core/PreviewController.js",
+    "client/js/core/SyncManager.js",
+    "client/js/core/VectorMapManager.js",
+    "client/js/engine/TilePlanner.js"
+  ],
+  "systems": [
+    {
+      "id": "00-platform-kernel",
+      "name": "Platform Kernel & Shared UI Primitives",
+      "ring": 0,
+      "dependsOn": [],
+      "cssPrefix": "og-",
+      "globals": [
+        "NodeRuntime",
+        "StoragePathService",
+        "EventBus",
+        "OpenGeoEvents",
+        "OpenGeoEventContracts",
+        "StateContracts",
+        "SecurityPolicy",
+        "NetworkPolicy",
+        "VersionMigrations",
+        "PreferencesStore",
+        "StateHydrator",
+        "OperationLogger",
+        "OperationSnapshot",
+        "ApplicationLifecycle",
+        "SystemContext",
+        "JobManager",
+        "AEBridge",
+        "DialogManager",
+        "Toast",
+        "TooltipManager",
+        "OperationPresenter",
+        "ToolbarController"
+      ],
+      "client": {
+        "partials": [
+          "partials/01-app-shell.html",
+          "partials/07-modals-merge-and-dialog.html"
+        ],
+        "styles": [
+          "modules/01-tokens.css",
+          "modules/02-base.css",
+          "modules/03-layout.css",
+          "modules/06-bottom-bar.css",
+          "modules/10-dialogs.css",
+          "modules/12-feedback.css",
+          "modules/13-responsive.css",
+          "modules/13b-studio-shell.css",
+          "modules/13c-studio-controls.css"
+        ],
+        "scripts": [
+          "lib/lucide.min.js",
+          "lib/CSInterface.js",
+          "lib/turf.min.js",
+          "js/core/NodeRuntime.js",
+          "js/core/StoragePathService.js",
+          "js/config.js",
+          "js/events/EventBus.js",
+          "js/events/EventContracts.js",
+          "js/core/StateContracts.js",
+          "js/core/SecurityPolicy.js",
+          "js/core/NetworkPolicy.js",
+          "js/core/VersionMigrations.js",
+          "js/core/PreferencesStore.js",
+          "js/core/StateHydrator.js",
+          "js/core/OperationLogger.js",
+          "js/core/OperationSnapshot.js",
+          "js/core/ApplicationLifecycle.js",
+          "js/core/SystemContext.js",
+          "js/core/JobManager.js",
+          "js/core/AEBridge.js",
+          "js/ui/Toast.js",
+          "js/ui/TooltipManager.js",
+          "js/ui/OperationPresenter.js",
+          "js/ui/DialogManager.js",
+          "js/ui/ToolbarController.js",
+          "js/app.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/json2.jsx",
+          "modules/helpers.jsx",
+          "modules/bridgeDispatcher.jsx"
+        ],
+        "commands": [
+          "project.getState"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/00-platform-kernel/tests/platform-kernel.isolation.test.js",
+        "scripts/tests/ui/tooltip-manager.test.js"
+      ]
+    },
+    {
+      "id": "01-map-viewport",
+      "name": "Map Viewport, 3D Camera & Projection Engine",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel"
+      ],
+      "cssPrefix": "map-",
+      "globals": [
+        "MapState",
+        "MercatorMath",
+        "FrustumMath",
+        "TileMath",
+        "PolylineMath",
+        "MercatorProjection",
+        "ViewportTransform",
+        "ViewportAnchor",
+        "Viewport",
+        "TileGrid",
+        "MapRenderer",
+        "InputHandler",
+        "LocationHudController",
+        "PreviewController"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [
+          "modules/04-map.css"
+        ],
+        "scripts": [
+          "js/MapState.js",
+          "js/core/PreviewController.js",
+          "js/core/geometry/MercatorMath.js",
+          "js/core/geometry/FrustumMath.js",
+          "js/core/geometry/TileMath.js",
+          "js/core/geometry/PolylineMath.js",
+          "js/map/MercatorProjection.js",
+          "js/map/core/ViewportTransform.js",
+          "js/map/core/ViewportAnchor.js",
+          "js/map/Viewport.js",
+          "js/map/TileGrid.js",
+          "js/map/MapRenderer.js",
+          "js/ui/InputHandler.js",
+          "js/ui/LocationHudController.js"
+        ]
+      },
+      "host": {
+        "includes": [],
+        "commands": []
+      },
+      "capabilities": {
+        "networkFetch": [
+          "client/js/ui/LocationHudController.js"
+        ],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/01-map-viewport/tests/map-viewport.isolation.test.js",
+        "scripts/tests/geometry/pure-math.test.js",
+        "scripts/tests/map/viewport-resize.test.js",
+        "scripts/tests/map/pitch-3d.test.js",
+        "scripts/tests/map/navigation-drift.test.js"
+      ]
+    },
+    {
+      "id": "02-tile-pipeline",
+      "name": "Unified Tile Pipeline & 4K MegaTile Engine",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport"
+      ],
+      "cssPrefix": "download-",
+      "globals": [
+        "TileAddress",
+        "PlacementExpander",
+        "CoverageContract",
+        "CachePolicy",
+        "CoveragePlanner",
+        "MemoryCache",
+        "TileTransport",
+        "TileDownloader",
+        "TileManager",
+        "EngineSyncBridge",
+        "TilePipelineSession",
+        "OpenGeoEngine",
+        "DownloadSession",
+        "MegaTileArtifactStore",
+        "MegaTileStitcher",
+        "TilePlanner"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [
+          "modules/11-download-hud.css"
+        ],
+        "scripts": [
+          "js/tiles/TileAddress.js",
+          "js/tiles/PlacementExpander.js",
+          "js/tiles/CoverageContract.js",
+          "js/tiles/CachePolicy.js",
+          "js/tiles/CoveragePlanner.js",
+          "js/tiles/MemoryCache.js",
+          "js/tiles/TileTransport.js",
+          "js/tiles/TileDownloader.js",
+          "js/tiles/TileManager.js",
+          "js/engine/pipeline/EngineSyncBridge.js",
+          "js/engine/pipeline/TilePipelineSession.js",
+          "js/engine/OpenGeoEngine.js",
+          "js/engine/DownloadSession.js",
+          "js/engine/MegaTileArtifactStore.js",
+          "js/engine/MegaTileStitcher.js",
+          "js/engine/TilePlanner.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/compositionTiles.jsx"
+        ],
+        "commands": []
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": [
+          "client/js/tiles/TileTransport.js"
+        ]
+      },
+      "tests": [
+        "systems/02-tile-pipeline/tests/tile-pipeline.isolation.test.js",
+        "scripts/tests/tile-pipeline/fault-injection.test.js",
+        "scripts/tests/tile-pipeline/tile-blending.test.js",
+        "scripts/tests/ui/download-telemetry.test.js"
+      ]
+    },
+    {
+      "id": "03-ae-sync",
+      "name": "After Effects Live Sync, Metadata & Composition Rig",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "02-tile-pipeline"
+      ],
+      "cssPrefix": "sync-",
+      "globals": [
+        "MapSession",
+        "ApplicationCoordinator",
+        "CompositionController",
+        "MetadataManager",
+        "AESyncEngine",
+        "SyncStateMachine",
+        "SyncManager"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [],
+        "scripts": [
+          "js/core/MapSession.js",
+          "js/core/ApplicationCoordinator.js",
+          "js/core/CompositionController.js",
+          "js/ae/MetadataManager.js",
+          "js/ae/AESyncEngine.js",
+          "js/core/fsm/SyncStateMachine.js",
+          "js/core/SyncManager.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/metadataSync.jsx",
+          "modules/compositionAssets.jsx",
+          "modules/compositionRig.jsx",
+          "modules/compositionResult.jsx",
+          "modules/compositionTransaction.jsx",
+          "modules/compBuilder.jsx"
+        ],
+        "commands": [
+          "camera.getActive",
+          "camera.update",
+          "metadata.get",
+          "metadata.set",
+          "composition.build",
+          "composition.prepare",
+          "composition.commit",
+          "composition.rollback",
+          "composition.getRevision",
+          "keyframe.add",
+          "keyframe.clear"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/03-ae-sync/tests/ae-sync.isolation.test.js",
+        "scripts/ae-sync-camera-regression.js"
+      ]
+    },
+    {
+      "id": "04-finalize-render",
+      "name": "4K Finalize Transaction & Timeline Trajectory Scanner",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "02-tile-pipeline",
+        "03-ae-sync"
+      ],
+      "cssPrefix": "finalize-",
+      "globals": [
+        "FinalizeStateMachine",
+        "FinalizeTimelineScanner",
+        "FinalizeTransactionManager",
+        "FinalizeController"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [],
+        "scripts": [
+          "js/core/fsm/FinalizeStateMachine.js",
+          "js/core/FinalizeTimelineScanner.js",
+          "js/core/FinalizeTransactionManager.js",
+          "js/core/FinalizeController.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/trajectoryScanner.jsx"
+        ],
+        "commands": [
+          "trajectory.scan",
+          "trajectory.syncEasing"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/04-finalize-render/tests/finalize-render.isolation.test.js",
+        "scripts/tests/fsm/fsm-lifecycle.test.js",
+        "scripts/tests/finalize/finalize-decomposition.test.js"
+      ]
+    },
+    {
+      "id": "05-project-maps",
+      "name": "Project Maps Browser & Thumbnail Pipeline",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "03-ae-sync"
+      ],
+      "cssPrefix": "project-maps-",
+      "globals": [
+        "ThumbnailProcessor",
+        "ProjectMapsPanel"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [
+          "modules/08-project-maps.css"
+        ],
+        "scripts": [
+          "js/core/ThumbnailProcessor.js",
+          "js/ui/ProjectMapsPanel.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/projectMapsHost.jsx"
+        ],
+        "commands": [
+          "project.listOpenGeoMaps",
+          "project.openOpenGeoMap",
+          "project.prepareOpenGeoMapThumbnail",
+          "project.duplicateMap"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/05-project-maps/tests/project-maps.isolation.test.js",
+        "scripts/tests/project-maps/project-maps.test.js"
+      ]
+    },
+    {
+      "id": "06-search-atlas",
+      "name": "Place Search, Universal Geo Parser & Vector Country Atlas",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "07-feature-registry"
+      ],
+      "cssPrefix": "search-",
+      "globals": [
+        "VectorPreviewLayer",
+        "MarkerLayer",
+        "CountryHighlightLayer",
+        "GeographyIdentityResolver",
+        "UniversalGeoParser",
+        "SearchPanel",
+        "ChunkedFileReader",
+        "GeometryMemoryCache",
+        "GeoDataRepository",
+        "OsmBoundaryService",
+        "CartographyPolicy",
+        "VectorMapManager"
+      ],
+      "client": {
+        "partials": [],
+        "styles": [
+          "modules/05-search.css"
+        ],
+        "scripts": [
+          "js/overlays/VectorPreviewLayer.js",
+          "js/overlays/MarkerLayer.js",
+          "js/overlays/CountryHighlightLayer.js",
+          "js/core/GeographyIdentityResolver.js",
+          "js/map/UniversalGeoParser.js",
+          "js/ui/SearchPanel.js",
+          "js/core/repository/ChunkedFileReader.js",
+          "js/core/repository/GeometryMemoryCache.js",
+          "js/core/GeoDataRepository.js",
+          "js/core/OsmBoundaryService.js",
+          "js/core/CartographyPolicy.js",
+          "js/core/VectorMapManager.js"
+        ]
+      },
+      "host": {
+        "includes": [],
+        "commands": []
+      },
+      "capabilities": {
+        "networkFetch": [
+          "client/js/map/UniversalGeoParser.js"
+        ],
+        "networkXhr": [
+          "client/js/ui/SearchPanel.js"
+        ]
+      },
+      "tests": [
+        "systems/06-search-atlas/tests/search-atlas.isolation.test.js",
+        "scripts/tests/map/universal-geo-parser.test.js",
+        "scripts/tests/vector/vector-studio-quality.test.js",
+        "scripts/tests/vector/vector-ultra-osm.test.js",
+        "scripts/tests/vector/live-country-highlight.test.js"
+      ]
+    },
+    {
+      "id": "07-feature-registry",
+      "name": "Feature Registry, Overlay Bus, Layers Drawer & Vector Core",
+      "ring": 1,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "03-ae-sync"
+      ],
+      "cssPrefix": "feature-",
+      "globals": [
+        "FeatureRegistry",
+        "FeatureTypeRegistry",
+        "GeoJSONEngine",
+        "FeatureManager",
+        "FeatureOverlayLayer",
+        "LayersPanel"
+      ],
+      "client": {
+        "partials": [
+          "partials/05-modal-vector-style.html"
+        ],
+        "styles": [
+          "modules/07-drawers.css"
+        ],
+        "scripts": [
+          "js/core/FeatureRegistry.js",
+          "js/core/FeatureTypeRegistry.js",
+          "js/core/GeoJSONEngine.js",
+          "js/overlays/FeatureOverlayLayer.js",
+          "js/ui/LayersPanel.js",
+          "js/core/FeatureManager.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/vector/vectorPathBuilder.jsx",
+          "modules/vector/vectorStyleEngine.jsx",
+          "modules/vector/vectorRigTimeline.jsx",
+          "modules/vectorHost.jsx"
+        ],
+        "commands": [
+          "vector.import",
+          "feature.list",
+          "feature.normalizeControls",
+          "feature.visibility",
+          "feature.updateStyle",
+          "feature.delete"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/07-feature-registry/tests/feature-registry.isolation.test.js",
+        "scripts/tests/vector/vector-rigging.test.js",
+        "scripts/tests/vector/continents-and-transforms.test.js"
+      ]
+    },
+    {
+      "id": "08-spatial-pins",
+      "name": "3D Spatial Pins System",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "07-feature-registry"
+      ],
+      "cssPrefix": "pin-",
+      "domRootId": "spatial-pin-modal",
+      "globals": [
+        "SpatialPin",
+        "SpatialPinModal"
+      ],
+      "client": {
+        "partials": [
+          "partials/03-modal-spatial-pin.html"
+        ],
+        "styles": [],
+        "scripts": [
+          "js/ae/SpatialPin.js",
+          "js/ui/SpatialPinModal.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/spatialPinHost.jsx"
+        ],
+        "commands": [
+          "pin.add"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/08-spatial-pins/tests/spatial-pins.isolation.test.js"
+      ]
+    },
+    {
+      "id": "09-geojson-studio",
+      "name": "GeoJSON Import Studio & Choropleth Engine",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "07-feature-registry"
+      ],
+      "cssPrefix": "geojson-",
+      "domRootId": "geojson-import-modal",
+      "globals": [
+        "GeoJSONValidator",
+        "GeoJSONLayer",
+        "GeoJSONCanvasView",
+        "GeoJSONTableView",
+        "GeoJSONImportModal"
+      ],
+      "client": {
+        "partials": [
+          "partials/04-modal-geojson-studio.html"
+        ],
+        "styles": [
+          "modules/14-geojson-modal.css"
+        ],
+        "scripts": [
+          "js/core/GeoJSONValidator.js",
+          "js/overlays/GeoJSONLayer.js",
+          "js/ui/geojson-studio/GeoJSONCanvasView.js",
+          "js/ui/geojson-studio/GeoJSONTableView.js",
+          "js/ui/GeoJSONImportModal.js"
+        ]
+      },
+      "host": {
+        "includes": [],
+        "commands": []
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/09-geojson-studio/tests/geojson-studio.isolation.test.js",
+        "scripts/tests/vector/geojson-elevation.test.js"
+      ]
+    },
+    {
+      "id": "10-route-arc-studio",
+      "name": "Route Arc Studio (3D Geodesic Flight Arcs)",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "07-feature-registry"
+      ],
+      "cssPrefix": "route-",
+      "domRootId": "route-arc-modal",
+      "globals": [
+        "GeoRouteMath",
+        "RouteDomBinder",
+        "RouteManagerView",
+        "RouteCanvasRenderer",
+        "RouteArcModal"
+      ],
+      "client": {
+        "partials": [
+          "partials/06-modal-route-arc-studio.html"
+        ],
+        "styles": [
+          "modules/15-route-modal.css"
+        ],
+        "scripts": [
+          "js/core/geometry/GeoRouteMath.js",
+          "js/ui/route-studio/RouteDomBinder.js",
+          "js/ui/route-studio/RouteManagerView.js",
+          "js/ui/route-studio/RouteCanvasRenderer.js",
+          "js/ui/RouteArcModal.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/route/routeEndpointsHost.jsx",
+          "modules/route/routeRigHost.jsx"
+        ],
+        "commands": [
+          "route.patchLive",
+          "route.select",
+          "route.stagger",
+          "route.flyCamera"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/10-route-arc-studio/tests/route-arc-studio.isolation.test.js"
+      ]
+    },
+    {
+      "id": "11-path-studio",
+      "name": "Ground Path & Vehicle Studio (Bezier, Stops, OSRM)",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "01-map-viewport",
+        "07-feature-registry"
+      ],
+      "cssPrefix": "ps-",
+      "domRootId": "path-studio-modal",
+      "globals": [
+        "GeoPathMath",
+        "RoadRoutingService",
+        "PathStopListView",
+        "PathCanvasEditor",
+        "PathStudioModal"
+      ],
+      "client": {
+        "partials": [
+          "partials/08-modal-path-studio.html"
+        ],
+        "styles": [
+          "modules/16-path-studio.css"
+        ],
+        "scripts": [
+          "js/core/geometry/GeoPathMath.js",
+          "js/core/routing/RoadRoutingService.js",
+          "js/ui/path-studio/PathStopListView.js",
+          "js/ui/path-studio/PathCanvasEditor.js",
+          "js/ui/path-studio/PathStudioModal.js"
+        ]
+      },
+      "host": {
+        "includes": [
+          "modules/pathHost.jsx"
+        ],
+        "commands": [
+          "path.patchLive",
+          "path.select",
+          "path.stagger",
+          "path.flyCamera"
+        ]
+      },
+      "capabilities": {
+        "networkFetch": [
+          "client/js/core/routing/RoadRoutingService.js"
+        ],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/11-path-studio/tests/path-studio.isolation.test.js"
+      ]
+    },
+    {
+      "id": "12-settings-providers",
+      "name": "Settings, Tile Providers & Encrypted API Vault",
+      "ring": 2,
+      "dependsOn": [
+        "00-platform-kernel",
+        "02-tile-pipeline"
+      ],
+      "cssPrefix": "settings-",
+      "domRootId": "provider-settings-modal",
+      "globals": [
+        "ProviderManager",
+        "ProviderSettingsModal",
+        "SettingsPanel"
+      ],
+      "client": {
+        "partials": [
+          "partials/02-overlays-and-settings.html"
+        ],
+        "styles": [
+          "modules/09-settings.css"
+        ],
+        "scripts": [
+          "js/core/ProviderManager.js",
+          "js/ui/ProviderSettingsModal.js",
+          "js/ui/SettingsPanel.js"
+        ]
+      },
+      "host": {
+        "includes": [],
+        "commands": []
+      },
+      "capabilities": {
+        "networkFetch": [],
+        "networkXhr": []
+      },
+      "tests": [
+        "systems/12-settings-providers/tests/settings-providers.isolation.test.js"
+      ]
+    }
+  ]
+}

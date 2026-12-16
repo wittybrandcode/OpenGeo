@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "id": "05-project-maps",
+  "name": "Project Maps Browser & Thumbnail Pipeline",
+  "ring": 1,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "03-ae-sync"
+  ],
+  "cssPrefix": "project-maps-",
+  "globals": [
+    "ThumbnailProcessor",
+    "ProjectMapsPanel"
+  ],
+  "client": {
+    "partials": [],
+    "styles": [
+      "modules/08-project-maps.css"
+    ],
+    "scripts": [
+      "js/core/ThumbnailProcessor.js",
+      "js/ui/ProjectMapsPanel.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/projectMapsHost.jsx"
+    ],
+    "commands": [
+      "project.listOpenGeoMaps",
+      "project.openOpenGeoMap",
+      "project.prepareOpenGeoMapThumbnail",
+      "project.duplicateMap"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/05-project-maps/tests/project-maps.isolation.test.js",
+    "scripts/tests/project-maps/project-maps.test.js"
+  ]
+}

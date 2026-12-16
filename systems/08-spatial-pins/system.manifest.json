@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "08-spatial-pins",
+  "name": "3D Spatial Pins System",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "pin-",
+  "domRootId": "spatial-pin-modal",
+  "globals": [
+    "SpatialPin",
+    "SpatialPinModal"
+  ],
+  "client": {
+    "partials": [
+      "partials/03-modal-spatial-pin.html"
+    ],
+    "styles": [],
+    "scripts": [
+      "js/ae/SpatialPin.js",
+      "js/ui/SpatialPinModal.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/spatialPinHost.jsx"
+    ],
+    "commands": [
+      "pin.add"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/08-spatial-pins/tests/spatial-pins.isolation.test.js"
+  ]
+}

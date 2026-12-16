@@ -255,28 +255,34 @@ class LayersPanel {
     const focus = this._button('crosshair', 'Focus in preview');
     focus.addEventListener('click', () => this.app.featureManager.focusFeature(item.id));
 
-    // Open in GeoJSON Studio or Route Arc Studio (edit in-place)
-    let editGeoJSON = null;
-    if (item.type === 'geojson') {
-      editGeoJSON = this._button('map', 'Open in GeoJSON Studio to edit regions');
-      editGeoJSON.classList.add('feature-layer-studio');
-      editGeoJSON.addEventListener('click', () => {
+    // Open in dedicated Feature Studio (via FeatureTypeRegistry adapter bus)
+    let editStudioBtn = null;
+    const typeReg = this.app && this.app.featureTypeRegistry;
+    const adapter = typeReg && typeof typeReg.get === 'function' ? typeReg.get(item.type) : null;
+    if (adapter && typeof adapter.openEditor === 'function' && adapter.layersIcon) {
+      editStudioBtn = this._button(adapter.layersIcon, adapter.layersTooltip || `Edit ${item.type}`);
+      editStudioBtn.classList.add('feature-layer-studio');
+      editStudioBtn.addEventListener('click', () => adapter.openEditor(item.id, this.app));
+    } else if (item.type === 'geojson') {
+      editStudioBtn = this._button('map', 'Open in GeoJSON Studio to edit regions');
+      editStudioBtn.classList.add('feature-layer-studio');
+      editStudioBtn.addEventListener('click', () => {
         if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openGeoJSONStudioForFeature === 'function') {
           this.app.toolbarController.openGeoJSONStudioForFeature(item.id);
         }
       });
     } else if (item.type === 'route') {
-      editGeoJSON = this._button('navigation', 'Open in Route Arc Studio to edit endpoints & arch');
-      editGeoJSON.classList.add('feature-layer-studio');
-      editGeoJSON.addEventListener('click', () => {
+      editStudioBtn = this._button('navigation', 'Open in Route Arc Studio to edit endpoints & arch');
+      editStudioBtn.classList.add('feature-layer-studio');
+      editStudioBtn.addEventListener('click', () => {
         if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openRouteArcStudioForFeature === 'function') {
           this.app.toolbarController.openRouteArcStudioForFeature(item.id);
         }
       });
     } else if (item.type === 'path') {
-      editGeoJSON = this._button('route', 'Open in Ground Path Studio to edit stops & vehicle');
-      editGeoJSON.classList.add('feature-layer-studio');
-      editGeoJSON.addEventListener('click', () => {
+      editStudioBtn = this._button('route', 'Open in Ground Path Studio to edit stops & vehicle');
+      editStudioBtn.classList.add('feature-layer-studio');
+      editStudioBtn.addEventListener('click', () => {
         if (this.app && this.app.toolbarController && typeof this.app.toolbarController.openPathStudioForFeature === 'function') {
           this.app.toolbarController.openPathStudioForFeature(item.id);
         }
@@ -285,7 +291,8 @@ class LayersPanel {
 
     // Edit Style (UPG-C1)
     let editStyle = null;
-    if (item.type !== 'pin') {
+    const canEditStyle = adapter ? adapter.canEditStyle !== false : item.type !== 'pin';
+    if (canEditStyle) {
       editStyle = this._button('sliders-horizontal', 'Edit style, label & reveal animation');
       editStyle.addEventListener('click', () => this._openStyleModal(item));
     }
@@ -316,7 +323,7 @@ class LayersPanel {
     row.appendChild(swatch);
     row.appendChild(body);
     row.appendChild(focus);
-    if (editGeoJSON) row.appendChild(editGeoJSON);
+    if (editStudioBtn) row.appendChild(editStudioBtn);
     if (editStyle) row.appendChild(editStyle);
     if (send) row.appendChild(send);
     row.appendChild(remove);

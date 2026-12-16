@@ -1271,9 +1271,4 @@
   }
 }
 
-@media (max-width: 360px) {
-  #route-arc-modal .route-grid-4 {
-    grid-template-columns: repeat(2, 1fr) !important;
-  }
-}
 

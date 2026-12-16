@@ -3080,7 +3080,8 @@ assertAsync(async () => {
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
   const layersPanel = fs.readFileSync(path.join(root, 'client/js/ui/LayersPanel.js'), 'utf8');
-  const toolbar = fs.readFileSync(path.join(root, 'client/js/ui/ToolbarController.js'), 'utf8');
+  const toolbar = fs.readFileSync(path.join(root, 'client/js/ui/ToolbarController.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(root, 'client/js/ui/SpatialPinModal.js'), 'utf8');
   const dialog = fs.readFileSync(path.join(root, 'client/js/ui/DialogManager.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
   if (/window\.confirm\s*\(|(^|[^.A-Za-z])prompt\s*\(/m.test(layersPanel + toolbar) ||
@@ -3338,7 +3339,8 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
   const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
-  const toolbar = fs.readFileSync(path.join(root, 'client/js/ui/ToolbarController.js'), 'utf8');
+  const toolbar = fs.readFileSync(path.join(root, 'client/js/ui/ToolbarController.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(root, 'client/js/ui/SpatialPinModal.js'), 'utf8');
   const repository = fs.readFileSync(path.join(root, 'client/js/core/GeoDataRepository.js'), 'utf8');
   const removedSurface = html + toolbar + repository;
   if (/opengeo_vector_path|vector-save-path|browse-save-path-btn|saveLocalBoundary|loadLocalBoundary|hasLocalBoundary|setCustomPath/.test(removedSurface)) {
@@ -4455,7 +4457,8 @@ assertDoesNotThrow(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
   const indexHtml = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
-  const toolbarJs = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
+  const toolbarJs = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ProviderSettingsModal.js'), 'utf8');
   if (!indexHtml.includes('id="disk-cache-usage"') || !indexHtml.includes('id="clear-tile-cache-btn"') ||
       !toolbarJs.includes('clear-tile-cache-btn') || !toolbarJs.includes('opengeo_tile_cache_limit_mb')) {
     throw new Error('Disk cache inspector UI controls or ToolbarController bindings are missing');
@@ -4556,7 +4559,8 @@ assertDoesNotThrow(() => {
   if (!payload || payload.layers[0].isClosed !== false || payload.zArchElevation !== 200 || payload.trackPathNull !== true) {
     throw new Error('GeoRouteMath.buildRoutePayload produced invalid route payload contract');
   }
-  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+    fs.readFileSync(path.resolve(__dirname, '../host/modules/route/routeRigHost.jsx'), 'utf8');
   if (!vectorHost.includes('pointOnPath(pct)') || !vectorHost.includes('trackPathNull')) {
     throw new Error('vectorHost missing Trim Reveal or 3D Path Tracker Null support');
   }
@@ -4717,6 +4721,8 @@ assertDoesNotThrow(() => {
 }, 'GeoJSON Interactive Selection: GeoJSONLayer supports bounds precomputation, state preview, highlight, and hitTest');
 
 assertDoesNotThrow(() => {
+  global.GeoJSONCanvasView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONCanvasView.js')).GeoJSONCanvasView;
+  global.GeoJSONTableView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONTableView.js')).GeoJSONTableView;
   const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
   if (!html.includes('geojson-split-panel') || !html.includes('id="geojson-modal-map-canvas"') || !html.includes('id="geojson-selected-sidebar"') || !html.includes('id="geojson-selected-list"') || !html.includes('id="geojson-open-file-btn"') || !html.includes('id="geojson-empty-dropzone"') || !html.includes('id="geojson-type-filter"') || !html.includes('id="geojson-opt-show-excluded"')) {
@@ -4793,6 +4799,8 @@ assertDoesNotThrow(() => {
 }, 'Runtime Performance & Modal Safety: Dynamic 2D/3D canvas buffer, O(1) TileDownloader buckets, and strict modal abort');
 
 assertDoesNotThrow(() => {
+  global.GeoJSONCanvasView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONCanvasView.js')).GeoJSONCanvasView;
+  global.GeoJSONTableView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONTableView.js')).GeoJSONTableView;
   const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
   const GeoJSONEngine = require(path.resolve(__dirname, '../client/js/core/GeoJSONEngine.js'));
   const VectorMapManager = require(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'));
@@ -5103,6 +5111,8 @@ assertDoesNotThrow(() => {
   }
 
   // 2. Bug #2, #3 & #1 (close cleanup) in GeoJSONImportModal
+  global.GeoJSONCanvasView = require('../client/js/ui/geojson-studio/GeoJSONCanvasView.js').GeoJSONCanvasView;
+  global.GeoJSONTableView = require('../client/js/ui/geojson-studio/GeoJSONTableView.js').GeoJSONTableView;
   const GeoJSONImportModal = require('../client/js/ui/GeoJSONImportModal.js');
   const GeoJSONLayer = require('../client/js/overlays/GeoJSONLayer.js');
   const GeoJSONEngine = require('../client/js/core/GeoJSONEngine.js');
@@ -5359,8 +5369,8 @@ assertDoesNotThrow(() => {
     throw new Error('ES3 json2.jsx roundtrip failed in JSON-free ExtendScript sandbox');
   }
 
-  // P0-3: ToolbarController._bindProviderSettings binds explicit 'click' event name on #provider-settings-save
-  const tbSource = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
+  // P0-3: ProviderSettingsModal binds explicit 'click' event name on #provider-settings-save
+  const tbSource = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ProviderSettingsModal.js'), 'utf8');
   if (!tbSource.includes("this._listen(document.getElementById('provider-settings-save'), 'click',")) {
     throw new Error('#provider-settings-save listener is missing explicit click event name');
   }

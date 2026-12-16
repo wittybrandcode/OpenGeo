@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "12-settings-providers",
+  "name": "Settings, Tile Providers & Encrypted API Vault",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "02-tile-pipeline"
+  ],
+  "cssPrefix": "settings-",
+  "domRootId": "provider-settings-modal",
+  "globals": [
+    "ProviderManager",
+    "ProviderSettingsModal",
+    "SettingsPanel"
+  ],
+  "client": {
+    "partials": [
+      "partials/02-overlays-and-settings.html"
+    ],
+    "styles": [
+      "modules/09-settings.css"
+    ],
+    "scripts": [
+      "js/core/ProviderManager.js",
+      "js/ui/ProviderSettingsModal.js",
+      "js/ui/SettingsPanel.js"
+    ]
+  },
+  "host": {
+    "includes": [],
+    "commands": []
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/12-settings-providers/tests/settings-providers.isolation.test.js"
+  ]
+}

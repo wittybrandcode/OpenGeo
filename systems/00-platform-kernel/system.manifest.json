@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "00-platform-kernel",
+  "name": "Platform Kernel & Shared UI Primitives",
+  "ring": 0,
+  "dependsOn": [],
+  "cssPrefix": "og-",
+  "globals": [
+    "NodeRuntime",
+    "StoragePathService",
+    "EventBus",
+    "OpenGeoEvents",
+    "OpenGeoEventContracts",
+    "StateContracts",
+    "SecurityPolicy",
+    "NetworkPolicy",
+    "VersionMigrations",
+    "PreferencesStore",
+    "StateHydrator",
+    "OperationLogger",
+    "OperationSnapshot",
+    "ApplicationLifecycle",
+    "SystemContext",
+    "JobManager",
+    "AEBridge",
+    "DialogManager",
+    "Toast",
+    "TooltipManager",
+    "OperationPresenter",
+    "ToolbarController"
+  ],
+  "client": {
+    "partials": [
+      "partials/01-app-shell.html",
+      "partials/07-modals-merge-and-dialog.html"
+    ],
+    "styles": [
+      "modules/01-tokens.css",
+      "modules/02-base.css",
+      "modules/03-layout.css",
+      "modules/06-bottom-bar.css",
+      "modules/10-dialogs.css",
+      "modules/12-feedback.css",
+      "modules/13-responsive.css",
+      "modules/13b-studio-shell.css",
+      "modules/13c-studio-controls.css"
+    ],
+    "scripts": [
+      "lib/lucide.min.js",
+      "lib/CSInterface.js",
+      "lib/turf.min.js",
+      "js/core/NodeRuntime.js",
+      "js/core/StoragePathService.js",
+      "js/config.js",
+      "js/events/EventBus.js",
+      "js/events/EventContracts.js",
+      "js/core/StateContracts.js",
+      "js/core/SecurityPolicy.js",
+      "js/core/NetworkPolicy.js",
+      "js/core/VersionMigrations.js",
+      "js/core/PreferencesStore.js",
+      "js/core/StateHydrator.js",
+      "js/core/OperationLogger.js",
+      "js/core/OperationSnapshot.js",
+      "js/core/ApplicationLifecycle.js",
+      "js/core/SystemContext.js",
+      "js/core/JobManager.js",
+      "js/core/AEBridge.js",
+      "js/ui/Toast.js",
+      "js/ui/TooltipManager.js",
+      "js/ui/OperationPresenter.js",
+      "js/ui/DialogManager.js",
+      "js/ui/ToolbarController.js",
+      "js/app.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/json2.jsx",
+      "modules/helpers.jsx",
+      "modules/bridgeDispatcher.jsx"
+    ],
+    "commands": [
+      "project.getState"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/00-platform-kernel/tests/platform-kernel.isolation.test.js",
+    "scripts/tests/ui/tooltip-manager.test.js"
+  ]
+}

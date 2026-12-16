@@ -4,6 +4,8 @@ class FeatureManager {
     const isDeps = appOrDeps && (appOrDeps.registry || appOrDeps.jobManager || appOrDeps.session);
     this.app = isDeps && appOrDeps.app ? appOrDeps.app : (appOrDeps || {});
     this.registry = registry || (isDeps && appOrDeps.registry) || (this.app && this.app.featureRegistry) || null;
+    this.typeRegistry = (isDeps && appOrDeps.typeRegistry) || (this.app && this.app.featureTypeRegistry)
+      || (typeof FeatureTypeRegistry !== 'undefined' ? new FeatureTypeRegistry() : null);
     this.jobManager = (isDeps && appOrDeps.jobManager) || (this.app && this.app.jobManager) || null;
     this.aeBridge = (isDeps && appOrDeps.aeBridge) || (this.app && this.app.aeBridge) || null;
     this.session = (isDeps && appOrDeps.session) || (this.app && this.app.session) || null;
@@ -36,6 +38,9 @@ class FeatureManager {
   }
 
   _shouldPersistPayload(type, sourceId) {
+    if (this.typeRegistry && typeof this.typeRegistry.shouldPersist === 'function') {
+      return this.typeRegistry.shouldPersist(type, sourceId);
+    }
     if (type === 'geojson' || type === 'route' || type === 'path' || type === 'pin' || type === 'unmanaged') return true;
     return type === 'country' && /-(studio10m|ultra-osm)$/i.test(String(sourceId || ''));
   }
@@ -260,26 +265,35 @@ class FeatureManager {
       if (this._featureOperations && this._featureOperations.has(host.id)) continue;
       if (this.registry.get(host.id)) this.registry.setHostState(host.id, host, { silent: true });
       else {
-        const type = host.id.indexOf('country-') === 0
-          ? 'country'
-          : (host.id.indexOf('continent-') === 0
-              ? 'continent'
-              : (host.id.indexOf('route-') === 0
-                  ? 'route'
-                  : (host.id.indexOf('path-') === 0
-                      ? 'path'
-                      : (host.id.indexOf('pin-') === 0
-                          ? 'pin'
-                          : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged')))));
-        const sourceId = type === 'country'
-          ? host.id.substring('country-'.length)
-          : (type === 'continent' ? host.id.substring('continent-'.length) : '');
+        const type = this.typeRegistry && typeof this.typeRegistry.resolveTypeById === 'function'
+          ? this.typeRegistry.resolveTypeById(host.id)
+          : (host.id.indexOf('country-') === 0
+              ? 'country'
+              : (host.id.indexOf('continent-') === 0
+                  ? 'continent'
+                  : (host.id.indexOf('route-') === 0
+                      ? 'route'
+                      : (host.id.indexOf('path-') === 0
+                          ? 'path'
+                          : (host.id.indexOf('pin-') === 0
+                              ? 'pin'
+                              : (host.id.indexOf('geojson-') === 0 ? 'geojson' : 'unmanaged'))))));
+        const sourceId = this.typeRegistry && typeof this.typeRegistry.extractSourceId === 'function'
+          ? this.typeRegistry.extractSourceId(type, host.id)
+          : (type === 'country'
+              ? host.id.substring('country-'.length)
+              : (type === 'continent' ? host.id.substring('continent-'.length) : ''));
         const sourcePath = this._shouldPersistPayload(type, sourceId) ? this._getPayloadPath(host.id) : null;
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, wasHostPresent: true, ae: host }, { silent: true });
       }
-      if (host.routeMeta && host.routeMeta.routeState && typeof GeoRouteMath !== 'undefined' && typeof GeoRouteMath.buildRoutePayload === 'function') {
-        const existingItem = this.registry.get(host.id);
-        if (existingItem && !existingItem.previewPayload) {
+      const existingItem = this.registry.get(host.id);
+      if (existingItem && !existingItem.previewPayload) {
+        const adapterHydrated = this.typeRegistry && typeof this.typeRegistry.hydrateFromHost === 'function'
+          ? this.typeRegistry.hydrateFromHost(existingItem.type, host, this)
+          : null;
+        if (adapterHydrated) {
+          this.registry.attachPreview(host.id, adapterHydrated, { silent: true });
+        } else if (host.routeMeta && host.routeMeta.routeState && typeof GeoRouteMath !== 'undefined' && typeof GeoRouteMath.buildRoutePayload === 'function') {
           try {
             const rs = Object.assign({}, host.routeMeta.routeState);
             const live = host.routeMeta.liveEffects || {};
@@ -302,11 +316,7 @@ class FeatureManager {
             const recoveredPayload = GeoRouteMath.buildRoutePayload(rs);
             this.registry.attachPreview(host.id, recoveredPayload, { silent: true });
           } catch (_recErr) {}
-        }
-      }
-      if (host.pathMeta && host.pathMeta.pathState && typeof GeoPathMath !== 'undefined' && typeof GeoPathMath.buildPathPayload === 'function') {
-        const existingPathItem = this.registry.get(host.id);
-        if (existingPathItem && !existingPathItem.previewPayload) {
+        } else if (host.pathMeta && host.pathMeta.pathState && typeof GeoPathMath !== 'undefined' && typeof GeoPathMath.buildPathPayload === 'function') {
           try {
             const ps = Object.assign({}, host.pathMeta.pathState, { featureId: host.id });
             const liveP = host.pathMeta.liveEffects || {};

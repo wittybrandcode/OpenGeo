@@ -82,207 +82,34 @@ class ToolbarController {
       app.viewport.setZoom(app.config.defaults.zoom);
     });
     this._listen(document.getElementById('preview-mode-btn'), 'click', () => {
-      app._setPreviewMode(app.previewMode === 'raster' ? 'vector' : 'raster');
+      const nextMode = app.previewMode === 'raster' ? 'vector' : 'raster';
+      if (app.systemContext && app.systemContext.camera) {
+        app.systemContext.camera.setPreviewMode(nextMode);
+      } else if (typeof app.setPreviewMode === 'function') {
+        app.setPreviewMode(nextMode);
+      } else if (app.previewController && typeof app.previewController.setMode === 'function') {
+        app.previewController.setMode(nextMode);
+      }
     });
   }
 
   _renderProviderKeyFields(container) {
-    if (!container || !this.app.providerManager) return;
-    while (container.firstChild) container.removeChild(container.firstChild);
-    const schema = this.app.providerManager.getProviderSchema();
-    for (const provider of schema) {
-      if (!provider.requiresKey) continue;
-      const group = document.createElement('div');
-      group.className = 'settings-group provider-key-group';
-      group.style.cssText = 'margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--border-color);';
-      const label = document.createElement('label');
-      label.className = 'settings-label';
-      label.style.marginBottom = '4px';
-      label.textContent = provider.name + ' (API Key)';
-      const input = document.createElement('input');
-      input.type = 'password';
-      input.className = 'search-input';
-      input.id = 'provider-key-' + provider.id;
-      input.autocomplete = 'off';
-      input.placeholder = 'Enter ' + provider.name + ' key...';
-      input.style.cssText = 'width:100%;padding:4px 8px;';
-      group.appendChild(label);
-      group.appendChild(input);
-      container.appendChild(group);
-    }
+    if (this._providerSettingsModal) return this._providerSettingsModal.renderKeyFields(container);
   }
 
   _readProviderKeys() {
-    const keys = {};
-    if (!this.app.providerManager) return keys;
-    for (const id of this.app.providerManager.getKeyProviderIds()) {
-      const input = document.getElementById('provider-key-' + id);
-      keys[id] = input ? input.value : '';
-    }
-    return keys;
+    return this._providerSettingsModal ? this._providerSettingsModal.readKeys() : {};
   }
 
   _fillProviderKeys(settings) {
-    if (!this.app.providerManager) return;
-    for (const id of this.app.providerManager.getKeyProviderIds()) {
-      const input = document.getElementById('provider-key-' + id);
-      if (input) input.value = settings.keys && settings.keys[id] || '';
-    }
+    if (this._providerSettingsModal) this._providerSettingsModal.fillKeys(settings);
   }
 
   _bindProviderSettings() {
-    const app = this.app;
-    const manager = app.providerManager;
-    const modal = document.getElementById('provider-settings-modal');
-    const fields = document.getElementById('provider-key-fields');
-    const customUrl = document.getElementById('provider-custom-url');
-    const studioToggle = document.getElementById('setting-studio-outlines-toggle');
-    const ultraToggle = document.getElementById('setting-ultra-osm-outlines-toggle');
-    const cacheUsageEl = document.getElementById('disk-cache-usage');
-    const cacheLimitInput = document.getElementById('disk-cache-limit-mb');
-    const clearCacheBtn = document.getElementById('clear-tile-cache-btn');
-    this._renderProviderKeyFields(fields);
-    if (!modal || !manager) return;
-
-    const refreshCacheUsage = () => {
-      if (!cacheUsageEl) return;
-      try {
-        if (typeof OpenGeo !== 'undefined' && OpenGeo.Engine && typeof OpenGeo.Engine.getDiskCacheStats === 'function') {
-          const stats = OpenGeo.Engine.getDiskCacheStats(OpenGeo.Engine.getDefaultCacheDir());
-          const mb = ((stats.bytes || 0) / (1024 * 1024)).toFixed(1);
-          cacheUsageEl.textContent = mb + ' MB (' + (stats.files || 0) + ' cached tiles)';
-          return;
-        }
-      } catch (_statsErr) {}
-      cacheUsageEl.textContent = 'Unavailable in this environment';
-    };
-
-    const close = () => { modal.style.display = 'none'; };
-    this._listen(document.getElementById('provider-settings-btn'), 'click', () => {
-      const settings = manager.getSettings();
-      this._fillProviderKeys(settings);
-      if (customUrl) customUrl.value = settings.customUrl || '';
-      if (cacheLimitInput) {
-        let savedMb = 512;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            const rawMb = Number(localStorage.getItem('opengeo_tile_cache_limit_mb'));
-            if (isFinite(rawMb) && rawMb >= 64) savedMb = Math.round(rawMb);
-          }
-        } catch (_limitErr) {}
-        cacheLimitInput.value = String(savedMb);
-      }
-      refreshCacheUsage();
-      if (studioToggle) {
-        let isStudioEnabled = true;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            const saved = localStorage.getItem('opengeo_studio_outlines_enabled');
-            if (saved !== null) isStudioEnabled = saved === 'true';
-          }
-        } catch (_e) {}
-        if (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.features && typeof OpenGeoConfig.features.studioCountryOutlinesEnabled === 'boolean') {
-          isStudioEnabled = OpenGeoConfig.features.studioCountryOutlinesEnabled;
-        }
-        studioToggle.checked = isStudioEnabled;
-      }
-      if (ultraToggle) {
-        let isUltraEnabled = true;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            const saved = localStorage.getItem('opengeo_ultra_osm_outlines_enabled');
-            if (saved !== null) isUltraEnabled = saved === 'true';
-          }
-        } catch (_e) {}
-        if (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.features && typeof OpenGeoConfig.features.ultraOsmCountryOutlinesEnabled === 'boolean') {
-          isUltraEnabled = OpenGeoConfig.features.ultraOsmCountryOutlinesEnabled;
-        }
-        ultraToggle.checked = isUltraEnabled;
-      }
-      modal.style.display = 'flex';
-      if (typeof lucide !== 'undefined') {
-        lucide.createIcons({ root: modal });
-      }
-    });
-    this._listen(clearCacheBtn, 'click', () => {
-      let clearedTiles = 0;
-      let clearedBytes = 0;
-      try {
-        if (typeof OpenGeo !== 'undefined' && OpenGeo.Engine && typeof OpenGeo.Engine.clearDiskCache === 'function') {
-          const res = OpenGeo.Engine.clearDiskCache(OpenGeo.Engine.getDefaultCacheDir());
-          clearedTiles = res.files || 0;
-          clearedBytes = res.bytes || 0;
-        }
-      } catch (_clearTileErr) {}
-      try {
-        if (app.osmBoundaryService && typeof app.osmBoundaryService.clearCache === 'function') {
-          app.osmBoundaryService.clearCache();
-        }
-      } catch (_clearOsmErr) {}
-      try {
-        if (app.tileManager && typeof app.tileManager.clearCache === 'function') {
-          app.tileManager.clearCache();
-        }
-      } catch (_clearMemErr) {}
-      refreshCacheUsage();
-      if (typeof globalEventBus !== 'undefined') {
-        const mb = (clearedBytes / (1024 * 1024)).toFixed(1);
-        globalEventBus.emit('toast:show', {
-          message: 'Cleared ' + clearedTiles + ' cached tiles (' + mb + ' MB)',
-          type: 'info'
-        });
-      }
-    });
-    this._listen(document.getElementById('provider-settings-close'), 'click', close);
-    this._listen(document.getElementById('provider-settings-cancel'), 'click', close);
-    this._listen(document.getElementById('provider-settings-save'), 'click', () => {
-      const result = manager.saveSettings({
-        keys: this._readProviderKeys(),
-        customUrl: customUrl ? customUrl.value : ''
-      });
-      if (!result.ok) {
-        globalEventBus.emit('toast:show', { message: result.message, type: 'error' });
-        return;
-      }
-      if (cacheLimitInput) {
-        const parsedMb = Math.max(64, Math.min(8192, Math.round(Number(cacheLimitInput.value) || 512)));
-        cacheLimitInput.value = String(parsedMb);
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('opengeo_tile_cache_limit_mb', String(parsedMb));
-          }
-        } catch (_limitSaveErr) {}
-      }
-      if (studioToggle) {
-        const isEnabled = !!studioToggle.checked;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('opengeo_studio_outlines_enabled', isEnabled ? 'true' : 'false');
-          }
-        } catch (_err) {}
-        if (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.features) {
-          OpenGeoConfig.features.studioCountryOutlinesEnabled = isEnabled;
-        }
-      }
-      if (ultraToggle) {
-        const isEnabled = !!ultraToggle.checked;
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('opengeo_ultra_osm_outlines_enabled', isEnabled ? 'true' : 'false');
-          }
-        } catch (_err) {}
-        if (typeof OpenGeoConfig !== 'undefined' && OpenGeoConfig.features) {
-          OpenGeoConfig.features.ultraOsmCountryOutlinesEnabled = isEnabled;
-        }
-      }
-      if (typeof globalEventBus !== 'undefined') {
-        globalEventBus.emit('toast:show', {
-          message: 'Settings saved successfully',
-          type: 'info'
-        });
-      }
-      close();
-    });
+    if (!this._providerSettingsModal && typeof ProviderSettingsModal !== 'undefined') {
+      this._providerSettingsModal = new ProviderSettingsModal(this.app, (t, e, cb, o) => this._listen(t, e, cb, o));
+    }
+    if (this._providerSettingsModal) this._providerSettingsModal.bind();
   }
 
   _bindCompositionSettings() {
@@ -394,85 +221,10 @@ class ToolbarController {
   }
 
   _bindSpatialPinModal() {
-    const modal = document.getElementById('spatial-pin-modal');
-    if (!modal) return;
-    const closeBtn = document.getElementById('pin-modal-close');
-    const cancelBtn = document.getElementById('pin-modal-cancel');
-    const createBtn = document.getElementById('pin-modal-create');
-    const palette = document.getElementById('pin-color-palette');
-
-    const hide = () => {
-      modal.style.display = 'none';
-      modal.classList.remove('visible');
-    };
-
-    if (closeBtn) this._listen(closeBtn, 'click', hide);
-    if (cancelBtn) this._listen(cancelBtn, 'click', hide);
-
-    if (palette) {
-      this._listen(palette, 'click', (e) => {
-        const pill = e.target.closest('.pin-color-pill');
-        if (!pill) return;
-        palette.querySelectorAll('.pin-color-pill').forEach(p => p.classList.remove('active'));
-        pill.classList.add('active');
-        this._selectedPinColor = pill.getAttribute('data-color') || '#1473e6';
-      });
+    if (!this._spatialPinModal && typeof SpatialPinModal !== 'undefined') {
+      this._spatialPinModal = new SpatialPinModal(this.app, (t, e, cb, o) => this._listen(t, e, cb, o));
     }
-
-    if (createBtn) {
-      this._listen(createBtn, 'click', async () => {
-        const app = this.app;
-        if (!app.activeCompId) {
-          globalEventBus.emit('toast:show', { message: 'No active comp! Create one first.', type: 'error' });
-          hide();
-          return;
-        }
-        const nameInput = document.getElementById('pin-name-input');
-        const name = (nameInput && nameInput.value.trim()) || 'Spatial Pin';
-        const optGraphic = document.getElementById('pin-opt-graphic');
-        const optLabel = document.getElementById('pin-opt-label');
-        const optSelected = document.getElementById('pin-opt-selected');
-        const optOrient = document.getElementById('pin-opt-orient');
-        const altInput = document.getElementById('pin-altitude-input');
-        const scaleRadio = document.querySelector('input[name="pin-scale-mode"]:checked');
-        const pinSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pin';
-        const pinFeatureId = `pin-${pinSlug}-${Date.now().toString(36)}`;
-        const pinAltitude = altInput ? (Number(altInput.value) || 0) : 0;
-
-        const options = {
-          featureId: pinFeatureId,
-          attachGraphic: optGraphic ? optGraphic.checked : true,
-          attachLabel: optLabel ? optLabel.checked : true,
-          attachSelected: optSelected ? optSelected.checked : false,
-          autoOrient: optOrient ? optOrient.checked : false,
-          maintainScreenSize: scaleRadio ? scaleRadio.value === 'maintain' : true,
-          altitude: pinAltitude,
-          color: this._selectedPinColor || '#1473e6'
-        };
-
-        hide();
-        try {
-          const pinLat = app.mapState.latitude;
-          const pinLng = app.mapState.longitude;
-          const pinLayerId = await app.spatialPin.addPin(app.activeCompId, pinLat, pinLng, name, options);
-          if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
-            app.featureManager.registerPin({
-              featureId: pinFeatureId,
-              name,
-              lat: pinLat,
-              lng: pinLng,
-              color: options.color,
-              altitude: pinAltitude,
-              pinLayerId,
-              hostPresent: true
-            });
-          }
-          globalEventBus.emit('toast:show', { message: `Spatial Pin "${name}" created in AE!`, type: 'success' });
-        } catch (error) {
-          globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
-        }
-      });
-    }
+    if (this._spatialPinModal) this._spatialPinModal.bind();
   }
 
   openRouteArcStudioForFeature(featureId) {
@@ -746,59 +498,10 @@ class ToolbarController {
   }
 
   async _addSpatialPin() {
-    const app = this.app;
-    if (!app.activeCompId) {
-      globalEventBus.emit('toast:show', { message: 'No active comp! Create one first.', type: 'error' });
-      return;
+    if (!this._spatialPinModal && typeof SpatialPinModal !== 'undefined') {
+      this._spatialPinModal = new SpatialPinModal(this.app, (t, e, cb, o) => this._listen(t, e, cb, o));
     }
-
-    const modal = document.getElementById('spatial-pin-modal');
-    if (modal) {
-      const nameInput = document.getElementById('pin-name-input');
-      if (nameInput) nameInput.value = 'Spatial Pin';
-      const coordsBadge = document.getElementById('pin-coords-badge');
-      if (coordsBadge && app.mapState) {
-        const lat = typeof app.mapState.latitude === 'number' ? app.mapState.latitude.toFixed(4) : '0.0000';
-        const lng = typeof app.mapState.longitude === 'number' ? app.mapState.longitude.toFixed(4) : '0.0000';
-        coordsBadge.textContent = `${lat}°, ${lng}°`;
-      }
-      modal.style.display = 'block';
-      modal.classList.add('visible');
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons({ root: modal });
-      }
-      if (nameInput && typeof nameInput.focus === 'function') {
-        setTimeout(() => { nameInput.focus(); nameInput.select(); }, 50);
-      }
-      return;
-    }
-
-    const requestedName = await app.dialog.prompt({
-      title: 'Create spatial pin',
-      message: 'Name the Null/label that will be created at the current map position.',
-      defaultValue: 'Spatial Pin', confirmLabel: 'Create Pin', cancelLabel: 'Cancel'
-    });
-    if (requestedName === null) return;
-    const name = String(requestedName).trim() || 'Spatial Pin';
-    try {
-      const featureId = `pin-quick-${Date.now().toString(36)}`;
-      const pinLayerId = await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name, { featureId });
-      if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
-        app.featureManager.registerPin({
-          featureId,
-          name,
-          lat: app.mapState.latitude,
-          lng: app.mapState.longitude,
-          color: '#1473e6',
-          altitude: 0,
-          pinLayerId,
-          hostPresent: true
-        });
-      }
-      globalEventBus.emit('toast:show', { message: `Spatial Pin "${name}" created in AE!`, type: 'success' });
-    } catch (error) {
-      globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
-    }
+    if (this._spatialPinModal) return this._spatialPinModal.open();
   }
 
   async _addKeyframe(options = {}) {

@@ -1739,7 +1739,12 @@ async function test(name, fn) {
       '2D Curved mode with curveBend=50 must displace midpoint noticeably from geodesic chord');
 
     // 2. RouteArcModal state defaults, endpoint assignment, and A <-> B swap
-    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', { GeoRouteMath });
+    const RouteDomBinder = loadBrowserClass('client/js/ui/route-studio/RouteDomBinder.js', 'RouteDomBinder', { GeoRouteMath });
+    const RouteManagerView = loadBrowserClass('client/js/ui/route-studio/RouteManagerView.js', 'RouteManagerView', { GeoRouteMath });
+    const RouteCanvasRenderer = loadBrowserClass('client/js/ui/route-studio/RouteCanvasRenderer.js', 'RouteCanvasRenderer', { GeoRouteMath });
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', {
+      GeoRouteMath, RouteDomBinder, RouteManagerView, RouteCanvasRenderer
+    });
     const modal = new RouteArcModal({ mapState: { latitude: 36.75, longitude: 3.05, zoom: 5, compZoom: 5 } });
     assert.strictEqual(modal.state.arcMode, 'arch3d', 'Default arcMode must be True 3D Arch');
     assert.strictEqual(modal.state.groundShadow, true, 'Default groundShadow must be enabled');
@@ -1772,7 +1777,12 @@ async function test(name, fn) {
     assert.strictEqual(drawnTexts.includes('Algiers') && drawnTexts.includes('Paris'), true, 'FeatureOverlayLayer must draw Start and End route labels');
 
     // 4. Host JSX Route Rig & HTML/CSS integration
-    const vhSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vhSrc = [
+      'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vectorHost.jsx',
+      'host/modules/route/routeEndpointsHost.jsx',
+      'host/modules/route/routeRigHost.jsx'
+    ].map(rel => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
     for (const sym of [
       'function opengeoRouteSetupRig(',
       'function opengeoRouteConvertTo3DArch(',
@@ -1901,9 +1911,19 @@ async function test(name, fn) {
     const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
     const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
     const FeatureManager = loadBrowserClass('client/js/core/FeatureManager.js', 'FeatureManager', { require, GeoRouteMath });
-    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', { GeoRouteMath });
+    const RouteDomBinder = loadBrowserClass('client/js/ui/route-studio/RouteDomBinder.js', 'RouteDomBinder', { GeoRouteMath });
+    const RouteManagerView = loadBrowserClass('client/js/ui/route-studio/RouteManagerView.js', 'RouteManagerView', { GeoRouteMath });
+    const RouteCanvasRenderer = loadBrowserClass('client/js/ui/route-studio/RouteCanvasRenderer.js', 'RouteCanvasRenderer', { GeoRouteMath });
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', {
+      GeoRouteMath, RouteDomBinder, RouteManagerView, RouteCanvasRenderer
+    });
 
-    const vhSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vhSrc = [
+      'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vectorHost.jsx',
+      'host/modules/route/routeEndpointsHost.jsx',
+      'host/modules/route/routeRigHost.jsx'
+    ].map(rel => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
     const dispSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
     for (const cmd of ["'route.patchLive'", "'route.select'", "'route.stagger'"]) {
       assert.strictEqual(dispSrc.includes(cmd), true, `bridgeDispatcher.jsx missing ${cmd}`);
@@ -2065,8 +2085,14 @@ async function test(name, fn) {
   // 35. Route Arc Enhancement Roadmap (Batches 1, 2 & 3)
   await test('Route Arc Batches 1-3: Presets, Head/3D Tangent/Distance/Callout/Hygiene, Playback/Apex Drag, Fly-Camera, Multi-Stop/Fan & CSV/GPX', async () => {
     const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const RouteDomBinder = loadBrowserClass('client/js/ui/route-studio/RouteDomBinder.js', 'RouteDomBinder', { GeoRouteMath, globalEventBus: { emit: () => {} } });
+    const RouteManagerView = loadBrowserClass('client/js/ui/route-studio/RouteManagerView.js', 'RouteManagerView', { GeoRouteMath, globalEventBus: { emit: () => {} } });
+    const RouteCanvasRenderer = loadBrowserClass('client/js/ui/route-studio/RouteCanvasRenderer.js', 'RouteCanvasRenderer', { GeoRouteMath, globalEventBus: { emit: () => {} } });
     const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', {
       GeoRouteMath,
+      RouteDomBinder,
+      RouteManagerView,
+      RouteCanvasRenderer,
       globalEventBus: { emit: () => {} }
     });
     const FeatureManager = loadBrowserClass('client/js/core/FeatureManager.js', 'FeatureManager', {
@@ -2142,7 +2168,12 @@ async function test(name, fn) {
     assert.strictEqual(gpxParsed.waypoints[0].name, 'Madrid');
 
     // 5. AE Host JSX & Dispatcher verification (Head, 3D Tangent Orientation, Distance Counter, Callout Plate, Hygiene, Fly-Camera)
-    const vectorHostSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorHostSrc = [
+      'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vectorHost.jsx',
+      'host/modules/route/routeEndpointsHost.jsx',
+      'host/modules/route/routeRigHost.jsx'
+    ].map(rel => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
     const dispatcherSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
     assert.strictEqual(dispatcherSrc.includes("'route.flyCamera'"), true, 'bridgeDispatcher must expose route.flyCamera');
     for (const hostSymbol of [
@@ -2752,6 +2783,189 @@ async function test(name, fn) {
       assert.strictEqual(typeof cepCtx.window[globalName], 'function', `${relFile} must bind window.${globalName} even when CEP --enable-nodejs exposes module.exports`);
       assert.strictEqual(typeof cepCtx.module.exports, 'function', `${relFile} must also export via module.exports`);
     }
+  });
+
+  // =========================================================================
+  // 37. Systems Separation & Isolation Architecture (Phase 1 & 2 Guardrails)
+  // =========================================================================
+  await test('Systems Separation Phase 1 & 2: systems registry, topological assembler, B-01..B-07 boundary guard & CSS isolation', async () => {
+    const assembler = require(path.join(root, 'scripts/assemble-systems.js'));
+    const boundary = require(path.join(root, 'scripts/audit-boundaries.js'));
+
+    // 1. Registry + topological Ring validation + 100% script/style/host coverage
+    const asmCheck = assembler.assembleSystems({ check: true });
+    assert.strictEqual(asmCheck.ok, true);
+    assert.strictEqual(asmCheck.counts.systems, 13, 'Registry must declare Ring 0 kernel + 12 domain systems');
+    assert.ok(asmCheck.counts.scripts >= 95 && asmCheck.counts.hostIncludes >= 17 && asmCheck.counts.commands >= 33);
+
+    // Negative test: Ring 2 depending on another Ring 2 system must be rejected by validateTopology
+    const badTopo = assembler.validateTopology([
+      { id: '00-k', ring: 0, dependsOn: [] },
+      { id: '10-a', ring: 2, dependsOn: ['00-k'] },
+      { id: '11-b', ring: 2, dependsOn: ['00-k', '10-a'] }
+    ]);
+    assert.ok(badTopo.errors.length > 0 && badTopo.errors.some(e => e.includes('peer Ring 2')),
+      'Topology validator must reject Ring 2 -> Ring 2 peer dependency');
+
+    // Negative test: Cyclic dependency must be rejected
+    const cyclicTopo = assembler.validateTopology([
+      { id: '01-a', ring: 1, dependsOn: ['02-b'] },
+      { id: '02-b', ring: 1, dependsOn: ['01-a'] }
+    ]);
+    assert.ok(cyclicTopo.errors.some(e => e.includes('Cyclic dependency')),
+      'Topology validator must reject dependency cycles');
+
+    // 2. Full B-01..B-07 Architectural Boundary Audit must pass with 0 violations
+    const bRes = boundary.auditBoundaries();
+    assert.strictEqual(bRes.ok, true);
+    assert.strictEqual(bRes.ring2Systems, 6, 'All 6 Ring-2 independent systems must be audited');
+
+    // 3. Verify Path Studio is 100% decoupled from Route/GeoJSON CSS classes (uses Ring 0 .og-studio-* only)
+    const pathHtml = fs.readFileSync(path.join(root, 'client/partials/08-modal-path-studio.html'), 'utf8');
+    const pathCss = fs.readFileSync(path.join(root, 'client/css/modules/16-path-studio.css'), 'utf8');
+    assert.strictEqual(pathHtml.includes('og-studio-panel'), true, 'Path Studio must use Ring 0 .og-studio-panel');
+    assert.strictEqual(/(?<![a-z0-9-])(?:route-|geojson-)/.test(pathHtml), false, 'Path Studio HTML must have ZERO peer studio CSS classes');
+    assert.strictEqual(/(?<![a-z0-9-])(?:route-|geojson-)/.test(pathCss), false, 'Path Studio CSS must have ZERO peer studio CSS selectors');
+  });
+
+  // =========================================================================
+  // 38. Systems Separation Phase 3 & 4 (Adapter Bus, SystemContext, Host Rig Registry, God-File Split)
+  // =========================================================================
+  await test('Systems Separation Phase 3 & 4: FeatureTypeRegistry, SystemContext, Host rig registry & God-file decomposition', async () => {
+    const { FeatureTypeRegistry } = require(path.join(root, 'client/js/core/FeatureTypeRegistry.js'));
+    const { SystemContext } = require(path.join(root, 'client/js/core/SystemContext.js'));
+    const registryJson = JSON.parse(fs.readFileSync(path.join(root, 'config/systems.registry.json'), 'utf8'));
+
+    // 1. FeatureTypeRegistry adapter resolution, persistence policy & custom registration
+    const ftr = new FeatureTypeRegistry();
+    assert.strictEqual(ftr.resolveTypeById('route-abc'), 'route');
+    assert.strictEqual(ftr.resolveTypeById('path-123'), 'path');
+    assert.strictEqual(ftr.resolveTypeById('geojson-xy'), 'geojson');
+    assert.strictEqual(ftr.resolveTypeById('country-MA'), 'country');
+    assert.strictEqual(ftr.shouldPersist('route', ''), true);
+    assert.strictEqual(ftr.shouldPersist('country', 'MA'), false);
+    assert.strictEqual(ftr.shouldPersist('country', 'MA-studio10m'), true);
+    ftr.register({ type: 'custom-heat', idPrefix: 'heat-', dataset: 'heatmap', persistPayload: true, hydrateFromHost: (h) => ({ ok: h.id }) });
+    assert.strictEqual(ftr.resolveTypeById('heat-1'), 'custom-heat');
+    assert.deepStrictEqual(ftr.hydrateFromHost('custom-heat', { id: 'heat-1' }), { ok: 'heat-1' });
+
+    // 2. SystemContext frozen service facade & geo-parser indirection (ZERO Ring 2 peer globals)
+    let openedStudio = null;
+    const scMgr = new SystemContext({
+      activeCompId: '42',
+      viewport: { zoom: 7, centerLat: 36.7, centerLng: 3.0 },
+      getTileUrls: (s, x, y, z) => [{ source: s, url: `https://tiles/${z}/${x}/${y}` }]
+    });
+    scMgr.setGeoParser((q) => q === '36,3' ? { lat: 36, lng: 3 } : null);
+    scMgr.registerStudio('demo', { openForFeature: (id) => { openedStudio = id; } });
+    const facade = scMgr.createFacade();
+    assert.strictEqual(Object.isFrozen(facade), true, 'SystemContext facade must be frozen');
+    assert.strictEqual(facade.comp.getActiveId(), '42');
+    assert.strictEqual(facade.camera.getTileUrls('osm', 1, 2, 3)[0].url, 'https://tiles/3/1/2');
+    assert.deepStrictEqual(facade.search.parseGeoInput('36,3'), { lat: 36, lng: 3 });
+    assert.strictEqual(facade.studios.open('demo', 'feat-9'), true);
+    assert.strictEqual(openedStudio, 'feat-9');
+
+    // 3. Host OPENGEO_VECTOR_RIG_HANDLERS & OPENGEO_FEATURE_LIST_EXTRACTORS dynamic registration in VM
+    const hostBundle = [
+      'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vectorHost.jsx',
+      'host/modules/route/routeEndpointsHost.jsx',
+      'host/modules/route/routeRigHost.jsx',
+      'host/modules/pathHost.jsx'
+    ].map(rel => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
+    const hostCtx = { $: {}, Math, Number, String, Array, JSON, isFinite };
+    vm.createContext(hostCtx);
+    vm.runInContext(hostBundle, hostCtx);
+    assert.strictEqual(typeof hostCtx.OPENGEO_VECTOR_RIG_HANDLERS['geodesic-route'], 'function',
+      'routeRigHost.jsx must self-register geodesic-route rig handler');
+    assert.strictEqual(typeof hostCtx.OPENGEO_VECTOR_RIG_HANDLERS['ground-path'], 'function',
+      'pathHost.jsx must self-register ground-path rig handler');
+    const extPrefixes = hostCtx.OPENGEO_FEATURE_LIST_EXTRACTORS.map(e => e.prefix);
+    assert.strictEqual(extPrefixes.includes('route-') && extPrefixes.includes('path-'), true,
+      'Both route- and path- list extractors must self-register');
+
+    // 4. Verify decomposed God-files are permanently removed from legacyCeilings and under 900 lines
+    const ceilings = registryJson.fileSizePolicy.legacyCeilings;
+    for (const removed of [
+      'client/js/ui/RouteArcModal.js',
+      'client/js/ui/GeoJSONImportModal.js',
+      'client/js/ui/ToolbarController.js'
+    ]) {
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(ceilings, removed), false,
+        `${removed} must stay under 900 lines and remain removed from legacyCeilings`);
+      const lineCount = fs.readFileSync(path.join(root, removed), 'utf8').split('\n').length;
+      assert.ok(lineCount <= 900, `${removed} has ${lineCount} lines (expected <= 900)`);
+    }
+    const vhLines = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8').split('\n').length;
+    assert.ok(vhLines <= 1420, `vectorHost.jsx must stay <= 1420 lines (got ${vhLines})`);
+
+    // 5. Verify CEP dual-export works for all new Phase 3 & 4 IIFE modules
+    const newDualFiles = [
+      ['client/js/core/FeatureTypeRegistry.js', 'FeatureTypeRegistry'],
+      ['client/js/core/SystemContext.js', 'SystemContext'],
+      ['client/js/ui/ProviderSettingsModal.js', 'ProviderSettingsModal'],
+      ['client/js/ui/SpatialPinModal.js', 'SpatialPinModal'],
+      ['client/js/ui/route-studio/RouteDomBinder.js', 'RouteDomBinder'],
+      ['client/js/ui/route-studio/RouteManagerView.js', 'RouteManagerView'],
+      ['client/js/ui/route-studio/RouteCanvasRenderer.js', 'RouteCanvasRenderer'],
+      ['client/js/ui/geojson-studio/GeoJSONCanvasView.js', 'GeoJSONCanvasView'],
+      ['client/js/ui/geojson-studio/GeoJSONTableView.js', 'GeoJSONTableView']
+    ];
+    for (const [relFile, globalName] of newDualFiles) {
+      const cepCtx = { window: {}, module: { exports: {} } };
+      cepCtx.globalThis = cepCtx.window;
+      vm.createContext(cepCtx);
+      vm.runInContext(fs.readFileSync(path.join(root, relFile), 'utf8'), cepCtx);
+      assert.ok(cepCtx.window[globalName], `${relFile} must bind window.${globalName} in CEP --enable-nodejs`);
+      assert.ok(cepCtx.module.exports && cepCtx.module.exports[globalName], `${relFile} must export ${globalName} via module.exports`);
+    }
+  });
+
+  // =========================================================================
+  // 39. Systems Separation Phase 5 & 6 (Vertical Manifests, 3-Way CSS B-03, B-08, Manifest Security Audit, test:system)
+  // =========================================================================
+  await test('Systems Separation Phase 5 & 6: vertical system manifests, manifest-driven security, 3-way CSS isolation & test:system CLI', async () => {
+    const { loadSystemManifests, assembleSystems } = require(path.join(root, 'scripts/assemble-systems.js'));
+    const { auditBoundaries } = require(path.join(root, 'scripts/audit-boundaries.js'));
+    const { auditSecurity } = require(path.join(root, 'scripts/security-audit.js'));
+    const { resolveTargetSystems } = require(path.join(root, 'scripts/test-system.js'));
+
+    // 1. All 13 vertical system manifests exist, have handbooks, and match registry 1:1
+    const manifests = loadSystemManifests();
+    assert.strictEqual(manifests.length, 13, 'Must discover all 13 vertical systems under systems/*/system.manifest.json');
+    for (const m of manifests) {
+      assert.strictEqual(fs.existsSync(path.join(root, 'systems', m.id, 'README.md')), true, `Missing README.md for ${m.id}`);
+      assert.ok(Array.isArray(m.tests) && m.tests.some(t => t.includes('.isolation.test.js')), `${m.id} must declare its isolation test`);
+    }
+
+    // 2. Assembler parity check + strict B-01..B-08 boundary audit (zero exceptions)
+    const asm = assembleSystems({ check: true });
+    assert.strictEqual(asm.ok, true);
+    assert.strictEqual(asm.manifests, 13);
+    const bRes = auditBoundaries();
+    assert.strictEqual(bRes.ok, true);
+    assert.strictEqual(bRes.manifests, 13);
+
+    // 3. Manifest-driven security audit derives exact fetch/XHR capabilities from system.manifest.json
+    const secRes = auditSecurity();
+    assert.deepStrictEqual(secRes.fetchOwners, [
+      'client/js/core/routing/RoadRoutingService.js',
+      'client/js/map/UniversalGeoParser.js',
+      'client/js/ui/LocationHudController.js'
+    ]);
+    assert.deepStrictEqual(secRes.xhrOwners, [
+      'client/js/tiles/TileTransport.js',
+      'client/js/ui/SearchPanel.js'
+    ]);
+
+    // 4. test:system CLI resolves short names and full IDs cleanly
+    assert.strictEqual(resolveTargetSystems('path-studio', manifests)[0].id, '11-path-studio');
+    assert.strictEqual(resolveTargetSystems('10-route-arc-studio', manifests)[0].id, '10-route-arc-studio');
+    assert.strictEqual(resolveTargetSystems('all', manifests).length, 13);
+
+    // 5. Practical developer architecture handbook exists
+    assert.strictEqual(fs.existsSync(path.join(root, 'docs/SYSTEMS_ARCHITECTURE_GUIDE.md')), true);
   });
 
   console.log('====================================');

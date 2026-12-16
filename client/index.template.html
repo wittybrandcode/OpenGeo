@@ -5,7 +5,7 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https:; connect-src https:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenGeo</title>
-  <link rel="stylesheet" href="css/style.css?v=26">
+  <link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
   <!-- @include partials/01-app-shell.html -->
@@ -40,6 +40,8 @@
   <script src="js/core/PreferencesStore.js?v=2"></script>
   <script src="js/core/MapSession.js?v=5"></script>
   <script src="js/core/FeatureRegistry.js?v=3"></script>
+  <script src="js/core/FeatureTypeRegistry.js?v=1"></script>
+  <script src="js/core/SystemContext.js?v=1"></script>
   <script src="js/core/StateHydrator.js?v=2"></script>
   <script src="js/core/OperationLogger.js?v=1"></script>
   <script src="js/core/ApplicationLifecycle.js?v=1"></script>
@@ -87,12 +89,19 @@
   <script src="js/ui/LayersPanel.js?v=7"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
-  <script src="js/ui/ToolbarController.js?v=16"></script>
-  <script src="js/ui/GeoJSONImportModal.js?v=8"></script>
-  <script src="js/ui/RouteArcModal.js?v=7"></script>
-  <script src="js/ui/path-studio/PathStopListView.js?v=3"></script>
+  <script src="js/ui/ProviderSettingsModal.js?v=1"></script>
+  <script src="js/ui/SpatialPinModal.js?v=1"></script>
+  <script src="js/ui/ToolbarController.js?v=17"></script>
+  <script src="js/ui/geojson-studio/GeoJSONCanvasView.js?v=1"></script>
+  <script src="js/ui/geojson-studio/GeoJSONTableView.js?v=1"></script>
+  <script src="js/ui/GeoJSONImportModal.js?v=9"></script>
+  <script src="js/ui/route-studio/RouteDomBinder.js?v=1"></script>
+  <script src="js/ui/route-studio/RouteManagerView.js?v=1"></script>
+  <script src="js/ui/route-studio/RouteCanvasRenderer.js?v=1"></script>
+  <script src="js/ui/RouteArcModal.js?v=8"></script>
+  <script src="js/ui/path-studio/PathStopListView.js?v=4"></script>
   <script src="js/ui/path-studio/PathCanvasEditor.js?v=6"></script>
-  <script src="js/ui/path-studio/PathStudioModal.js?v=7"></script>
+  <script src="js/ui/path-studio/PathStudioModal.js?v=8"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>

@@ -1051,6 +1051,50 @@ function opengeoPathPatchLive(compId, featureId, patch) {
   });
 }
 
+if (typeof opengeoVectorRegisterRigHandler === 'function') {
+  opengeoVectorRegisterRigHandler('ground-path', opengeoPathSetupRig);
+}
+if (typeof opengeoVectorRegisterListExtractor === 'function') {
+  opengeoVectorRegisterListExtractor({
+    prefix: 'path-',
+    onController: function(entry, layer) {
+      if (!entry.pathMeta) entry.pathMeta = { pathState: null, liveEffects: {} };
+      try {
+        var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+        if (mProp && mProp.numKeys >= 1) {
+          var mVal = mProp.keyValue(1);
+          var mCmt = mVal && mVal.comment ? String(mVal.comment) : '';
+          if (mCmt.indexOf('opengeo:pathState:') === 0) entry.pathMeta.pathState = JSON.parse(mCmt.substring('opengeo:pathState:'.length));
+        }
+      } catch (psErr) {}
+    },
+    onShape: function(entry, layer) {
+      if (!entry.pathMeta) entry.pathMeta = { pathState: null, liveEffects: {} };
+      try {
+        var fx = layer.property('ADBE Effect Parade');
+        if (!fx) return;
+        var e1 = fx.property('Stroke Width'); if (e1 && e1.property(1)) entry.pathMeta.liveEffects.strokeWidth = Number(e1.property(1).value);
+        var e2 = fx.property('Stroke Color'); if (e2 && e2.property(1)) { entry.pathMeta.liveEffects.strokeColor = e2.property(1).value; entry.pathMeta.liveEffects.strokeColorHex = opengeoVectorRgbToHex(e2.property(1).value, '#f59e0b'); }
+        var e3 = fx.property('Label Corner Radius'); if (e3 && e3.property(1)) entry.pathMeta.liveEffects.labelCornerRadius = Number(e3.property(1).value);
+        var e4 = fx.property('Label Rotation'); if (e4 && e4.property(1)) entry.pathMeta.liveEffects.labelRotation = Number(e4.property(1).value);
+        var e5 = fx.property('Auto-Orient Label to Camera'); if (e5 && e5.property(1)) entry.pathMeta.liveEffects.labelAutoOrient = Number(e5.property(1).value) === 1;
+        var e6 = fx.property('Stand Upright 90'); if (e6 && e6.property(1)) entry.pathMeta.liveEffects.standUpright = Number(e6.property(1).value) === 1;
+      } catch (pfxErr) {}
+    },
+    onRole: function(entry, layer, id, role) {
+      if (role !== 'tracker') return;
+      if (!entry.pathMeta) entry.pathMeta = { pathState: null, liveEffects: {} };
+      entry.pathMeta.hasTracker = true;
+      try {
+        var fx = layer.property('ADBE Effect Parade');
+        if (!fx) return;
+        var sm = fx.property('Turn Smoothing %'); if (sm && sm.property(1)) entry.pathMeta.liveEffects.turnSmoothing = Number(sm.property(1).value);
+        var hd = fx.property('Heading Offset'); if (hd && hd.property(1)) entry.pathMeta.liveEffects.vehicleAngleOffset = Number(hd.property(1).value);
+      } catch (ptxErr) {}
+    }
+  });
+}
+
 $._opengeo.path.host = {
   setupRig: opengeoPathSetupRig,
   patchLive: opengeoPathPatchLive

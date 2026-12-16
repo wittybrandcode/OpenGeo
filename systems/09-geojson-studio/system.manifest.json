@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "09-geojson-studio",
+  "name": "GeoJSON Import Studio & Choropleth Engine",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "geojson-",
+  "domRootId": "geojson-import-modal",
+  "globals": [
+    "GeoJSONValidator",
+    "GeoJSONLayer",
+    "GeoJSONCanvasView",
+    "GeoJSONTableView",
+    "GeoJSONImportModal"
+  ],
+  "client": {
+    "partials": [
+      "partials/04-modal-geojson-studio.html"
+    ],
+    "styles": [
+      "modules/14-geojson-modal.css"
+    ],
+    "scripts": [
+      "js/core/GeoJSONValidator.js",
+      "js/overlays/GeoJSONLayer.js",
+      "js/ui/geojson-studio/GeoJSONCanvasView.js",
+      "js/ui/geojson-studio/GeoJSONTableView.js",
+      "js/ui/GeoJSONImportModal.js"
+    ]
+  },
+  "host": {
+    "includes": [],
+    "commands": []
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/09-geojson-studio/tests/geojson-studio.isolation.test.js",
+    "scripts/tests/vector/geojson-elevation.test.js"
+  ]
+}

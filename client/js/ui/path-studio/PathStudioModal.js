@@ -1016,24 +1016,36 @@
           return;
         }
         const matches = [];
-        if (typeof UniversalGeoParser !== 'undefined' && typeof UniversalGeoParser.parse === 'function') {
+        const searchCtx = this.app && this.app.systemContext && this.app.systemContext.search;
+        if (searchCtx && typeof searchCtx.parseGeoInput === 'function') {
           try {
-            const p = UniversalGeoParser.parse(query);
+            const p = searchCtx.parseGeoInput(query);
             if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
               matches.push({ name: p.label || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`, lat: p.lat, lng: p.lng, sub: p.source || 'Coordinates' });
             }
           } catch (_e) {}
         }
-        const sp = this.app && this.app.searchPanel;
-        if (sp && typeof sp.searchLocal === 'function') {
+        if (searchCtx && typeof searchCtx.searchLocalPlaces === 'function') {
           try {
-            const local = sp.searchLocal(query, 6) || [];
+            const local = searchCtx.searchLocalPlaces(query, 6) || [];
             for (let i = 0; i < local.length; i++) {
               if (Number.isFinite(local[i].lat) && Number.isFinite(local[i].lng)) {
                 matches.push({ name: local[i].name || local[i].display_name || query, lat: local[i].lat, lng: local[i].lng, sub: local[i].country || 'Place' });
               }
             }
           } catch (_e) {}
+        } else {
+          const sp = this.app && this.app.searchPanel;
+          if (sp && typeof sp.searchLocal === 'function') {
+            try {
+              const local = sp.searchLocal(query, 6) || [];
+              for (let i = 0; i < local.length; i++) {
+                if (Number.isFinite(local[i].lat) && Number.isFinite(local[i].lng)) {
+                  matches.push({ name: local[i].name || local[i].display_name || query, lat: local[i].lat, lng: local[i].lng, sub: local[i].country || 'Place' });
+                }
+              }
+            } catch (_e) {}
+          }
         }
         if (!matches.length) {
           el.searchResults.style.display = 'none';
@@ -1044,7 +1056,7 @@
           const item = matches[i];
           const row = document.createElement('button');
           row.type = 'button';
-          row.className = 'route-search-item';
+          row.className = 'og-studio-search-item';
           row.title = `Add ${item.name} to path`;
           const strong = document.createElement('strong');
           strong.textContent = item.name;
@@ -1325,7 +1337,7 @@
 
       if (!items.length) {
         const empty = document.createElement('div');
-        empty.className = 'route-manager-empty';
+        empty.className = 'og-studio-manager-empty';
         empty.textContent = 'No ground paths in this composition yet. Edit or draw a path on the map, import GeoJSON / GPX, or click Scan Comp.';
         listEl.appendChild(empty);
         return;
@@ -1348,38 +1360,38 @@
         const layersText = (item.ae && item.ae.layerCount) ? `${item.ae.layerCount} layers` : (item.hostPresent ? 'In AE' : 'Preview');
 
         const card = document.createElement('div');
-        card.className = 'route-card' + (item.id === this.editingFeatureId ? ' active' : '');
+        card.className = 'og-studio-card' + (item.id === this.editingFeatureId ? ' active' : '');
         card.setAttribute('data-path-id', item.id);
 
         // Top row: Name + Vehicle badge
         const top = document.createElement('div');
-        top.className = 'route-card-top';
+        top.className = 'og-studio-card-top';
         const title = document.createElement('span');
-        title.className = 'route-card-title';
+        title.className = 'og-studio-card-title';
         title.textContent = item.name || ps.name || item.id;
         const badge = document.createElement('span');
-        badge.className = 'route-card-badge';
+        badge.className = 'og-studio-card-badge';
         badge.textContent = vehLabel;
         top.appendChild(title);
         top.appendChild(badge);
 
-        // Visual route strip: Start dot + name ── road bar (with mid stop dots) ── End name + dot
+        // Visual strip: Start dot + name -- road bar -- End name + dot
         const visual = document.createElement('div');
-        visual.className = 'route-card-visual';
+        visual.className = 'og-studio-card-visual';
         const dA = document.createElement('span');
-        dA.className = 'route-card-dot';
+        dA.className = 'og-studio-card-dot';
         dA.style.backgroundColor = startCol;
         const nA = document.createElement('span');
-        nA.className = 'route-card-endpoint';
+        nA.className = 'og-studio-card-endpoint';
         nA.textContent = firstNode.name || 'Start';
         const line = document.createElement('span');
-        line.className = 'route-card-line';
+        line.className = 'og-studio-card-line';
         line.style.backgroundColor = roadCol;
         const nB = document.createElement('span');
-        nB.className = 'route-card-endpoint';
+        nB.className = 'og-studio-card-endpoint';
         nB.textContent = lastNode.name || 'End';
         const dB = document.createElement('span');
-        dB.className = 'route-card-dot';
+        dB.className = 'og-studio-card-dot';
         dB.style.backgroundColor = endCol;
         visual.appendChild(dA);
         visual.appendChild(nA);
@@ -1389,7 +1401,7 @@
 
         // Meta row
         const metaRow = document.createElement('div');
-        metaRow.className = 'route-card-meta';
+        metaRow.className = 'og-studio-card-meta';
         const leftMeta = document.createElement('span');
         leftMeta.textContent = [distText, stopsText, layersText].filter(Boolean).join(' • ');
         const rightMeta = document.createElement('span');
@@ -1397,14 +1409,14 @@
         metaRow.appendChild(leftMeta);
         metaRow.appendChild(rightMeta);
 
-        // Action buttons (exact parity with Route Arc Studio cards)
+        // Action buttons (shared Ring 0 studio card actions)
         const actions = document.createElement('div');
-        actions.className = 'route-card-actions';
+        actions.className = 'og-studio-card-actions';
 
         const makeBtn = (icon, titleTxt, isDanger, onClick) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'route-card-btn' + (isDanger ? ' danger' : '');
+          b.className = 'og-studio-card-btn' + (isDanger ? ' danger' : '');
           b.title = titleTxt;
           b.setAttribute('aria-label', titleTxt);
           b.appendChild(this._createActionIconSvg(icon));

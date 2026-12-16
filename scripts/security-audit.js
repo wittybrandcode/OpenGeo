@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { loadSystemManifests } = require('./assemble-systems');
 
 const root = path.resolve(__dirname, '..');
 const clientDir = path.join(root, 'client');
@@ -62,17 +63,23 @@ function auditSecurity() {
   if (!/Custom XYZ URL must use HTTPS/.test(providerManager)) failures.push('Custom XYZ does not enforce HTTPS.');
   const settingsPanel = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'SettingsPanel.js'), 'utf8');
   if (!/SecurityPolicy\.normalizeHttpsUrl/.test(settingsPanel)) failures.push('Attribution navigation does not use SecurityPolicy.');
-  const expectedXhrOwners = ['client/js/tiles/TileTransport.js', 'client/js/ui/SearchPanel.js'];
-  if (xhrOwners.sort().join('|') !== expectedXhrOwners.sort().join('|')) {
-    failures.push(`XHR ownership changed without a network-policy review: ${xhrOwners.join(', ')}`);
+  // Derive authoritative network owners directly from systems/*/system.manifest.json
+  const manifests = loadSystemManifests();
+  const expectedXhrOwners = manifests.length
+    ? manifests.flatMap(m => (m.capabilities && m.capabilities.networkXhr) || [])
+    : ['client/js/tiles/TileTransport.js', 'client/js/ui/SearchPanel.js'];
+  if (xhrOwners.sort().join('|') !== expectedXhrOwners.slice().sort().join('|')) {
+    failures.push(`XHR ownership differs from system.manifest.json capabilities.networkXhr: actual=[${xhrOwners.join(', ')}] expected=[${expectedXhrOwners.join(', ')}]`);
   }
-  const expectedFetchOwners = [
-    'client/js/core/routing/RoadRoutingService.js',
-    'client/js/map/UniversalGeoParser.js',
-    'client/js/ui/LocationHudController.js'
-  ];
-  if (fetchOwners.sort().join('|') !== expectedFetchOwners.sort().join('|')) {
-    failures.push(`fetch() ownership changed without a network-policy review: ${fetchOwners.join(', ')}`);
+  const expectedFetchOwners = manifests.length
+    ? manifests.flatMap(m => (m.capabilities && m.capabilities.networkFetch) || [])
+    : [
+        'client/js/core/routing/RoadRoutingService.js',
+        'client/js/map/UniversalGeoParser.js',
+        'client/js/ui/LocationHudController.js'
+      ];
+  if (fetchOwners.sort().join('|') !== expectedFetchOwners.slice().sort().join('|')) {
+    failures.push(`fetch() ownership differs from system.manifest.json capabilities.networkFetch: actual=[${fetchOwners.join(', ')}] expected=[${expectedFetchOwners.join(', ')}]`);
   }
   const geoParser = fs.readFileSync(path.join(clientDir, 'js', 'map', 'UniversalGeoParser.js'), 'utf8');
   const locationHud = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'LocationHudController.js'), 'utf8');

@@ -275,7 +275,9 @@
         const app = this.modal.app;
         const tm = app && app.tileManager;
         if (!tm || !tm.cache || !tm.downloader || typeof TileGrid === 'undefined' || typeof MemoryCache === 'undefined') return;
-        if (typeof app._getTileUrls !== 'function') return;
+        const getTileUrls = (app && app.systemContext && app.systemContext.camera && app.systemContext.camera.getTileUrls)
+          || (app && typeof app.getTileUrls === 'function' ? app.getTileUrls.bind(app) : null);
+        if (!getTileUrls) return;
 
         const visible = TileGrid.getVisibleTiles(this.viewport);
         const maxReq = Math.min(visible.length, 16);
@@ -283,7 +285,7 @@
           const t = visible[i];
           const cacheKey = MemoryCache.computeKey(t.x, t.y, t.z, tm.sourceSignature);
           if (tm.cache.get(cacheKey)) continue;
-          const urls = app._getTileUrls(tm.source, t.x, t.y, t.z);
+          const urls = getTileUrls(tm.source, t.x, t.y, t.z);
           if (urls && urls.length > 0) {
             tm.downloader.addTile(cacheKey, urls, i < 6 ? 0 : 1, {
               x: t.x, y: t.y, z: t.z, sourceSignature: tm.sourceSignature
