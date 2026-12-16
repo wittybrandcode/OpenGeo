@@ -323,6 +323,18 @@
         const delta = e.deltaY < 0 ? 0.65 : -0.65;
         this._zoomBy(delta, pt);
       }, { passive: false });
+
+      this._listen(canvas, 'dblclick', (e) => {
+        if (!e || !e.altKey) return;
+        const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+        const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+        if (!scene || !ws || !Array.isArray(this._sceneHitTargets)) return;
+        const hit = scene.hitTestFeature(this._sceneHitTargets, getLocalPoint(e), 16);
+        if (hit && hit.featureId) {
+          e.preventDefault();
+          ws.jumpToFeature(hit.featureId);
+        }
+      });
     }
 
     _getExistingRouteFeatures() {
@@ -394,6 +406,7 @@
       this._syncDomFromState();
       this._renderExtraNodesUI();
       this._renderManagerList();
+      this._syncSceneRefsBadge();
       this.setActiveInspectorTab('route');
       this._setPickMode(this._editingFeatureId ? 'pan' : 'pick-start');
 
@@ -416,6 +429,8 @@
           if (this.isOpen) {
             this._syncSwitcherUI();
             this._renderManagerList();
+            this._syncSceneRefsBadge();
+            this._scheduleMapRender();
           }
         });
       }
@@ -428,7 +443,13 @@
       }
 
       this._resizeModalCanvas();
-      this._fitEndpoints();
+      if (options && options.preserveCamera && options.camera && Number.isFinite(Number(options.camera.centerLat))) {
+        this.applyCamera(options.camera);
+      } else {
+        this._fitEndpoints();
+      }
+      const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+      if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
 
       // Auto-discover any existing routes in the active AE composition
       const fm = this.app && this.app.featureManager;
@@ -511,12 +532,42 @@
       );
     }
 
+    getCamera() {
+      const vp = this._modalViewport;
+      if (!vp || !Number.isFinite(Number(vp.centerLat))) return null;
+      return { centerLat: Number(vp.centerLat), centerLng: Number(vp.centerLng), zoom: Number(vp.zoom) || 4 };
+    }
+
+    applyCamera(cam) {
+      if (!cam || !this._modalViewport || !Number.isFinite(Number(cam.centerLat)) || !Number.isFinite(Number(cam.centerLng))) return;
+      this._modalViewport.centerLat = Math.max(-85, Math.min(85, Number(cam.centerLat)));
+      this._modalViewport.centerLng = Number(cam.centerLng);
+      if (Number.isFinite(Number(cam.zoom))) {
+        this._modalViewport.zoom = Math.max(1.0, Math.min(18, Number(cam.zoom)));
+      }
+      this._scheduleTileRequests();
+      this._scheduleMapRender();
+    }
+
+    _syncSceneRefsBadge() {
+      const btn = this._elements && this._elements.toggleGhostsBtn;
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (!btn || !scene) return;
+      const prefs = scene.getPrefs();
+      const summary = scene.getSummary(this._editingFeatureId);
+      btn.classList.toggle('active-ghosts', prefs.enabled !== false);
+      const lbl = btn.querySelector('span');
+      if (lbl) lbl.textContent = summary.total > 0 ? `Scene (${summary.total})` : 'Scene';
+    }
+
     close() {
       this.isOpen = false;
       this._stopPreviewPlayback();
       this._draggingEndpoint = null;
       this._isPanning = false;
       this._closeSearchResults();
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.closePopover === 'function') scene.closePopover();
       if (this._mapRenderRafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(this._mapRenderRafId);
         this._mapRenderRafId = null;
@@ -691,78 +742,69 @@
     async _handleSubmit() {
       const app = this.app;
       if (typeof GeoRouteMath === 'undefined' || typeof GeoRouteMath.buildRoutePayload !== 'function') {
-        if (typeof globalEventBus !== 'undefined') {
-          globalEventBus.emit('toast:show', { message: 'GeoRouteMath engine unavailable.', type: 'error' });
-        }
+        if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: 'GeoRouteMath engine unavailable.', type: 'error' });
         return;
       }
+      if (this._submitting) return;
+      this._submitting = true;
+      const btn = this._elements && this._elements.createBtn;
+      const btnLbl = btn ? (btn.querySelector('span') || btn) : null;
+      const prevBtnText = btnLbl ? btnLbl.textContent : '';
+      if (btn) btn.disabled = true;
+      if (btnLbl) btnLbl.textContent = 'Applying...';
       this._readStateFromDom();
-      const baseOpts = Object.assign({}, this.state, {
-        referenceZoom: app && app.mapState ? app.mapState.compZoom : 4
-      });
+      const baseOpts = Object.assign({}, this.state, { referenceZoom: app && app.mapState ? app.mapState.compZoom : 4 });
+      const refreshAfterApply = () => {
+        this._syncSwitcherUI();
+        this._renderManagerList();
+        this._syncSceneRefsBadge();
+        this._updateMetricsAndFooter();
+        const ws = app && app.systemContext && app.systemContext.workspace;
+        if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
+        this._scheduleMapRender();
+      };
       try {
-        // Batch Mode 1: Hub & Spoke Multi-Target Fan (B2)
         if (this._fanTargets.length > 0 && typeof GeoRouteMath.buildHubFanPayloads === 'function') {
           const payloads = GeoRouteMath.buildHubFanPayloads(baseOpts, this._fanTargets);
-          this.close();
-          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') {
-            await app.featureManager.drawBatchRoutes(payloads, 0.25);
-          }
-          if (typeof globalEventBus !== 'undefined') {
-            globalEventBus.emit('toast:show', {
-              message: `Created Hub & Spoke Fan (${payloads.length} arcs)!`,
-              type: 'success'
-            });
-          }
+          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') await app.featureManager.drawBatchRoutes(payloads, 0.25);
+          this._fanTargets = [];
+          this._renderExtraNodesUI();
+          refreshAfterApply();
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied Hub & Spoke Fan (${payloads.length} arcs)!`, type: 'success' });
           return;
         }
-
-        // Batch Mode 2: Multi-Stop Journey A -> W1 -> ... -> B (B1)
         if (this._waypoints.length > 0 && typeof GeoRouteMath.buildMultiStopPayloads === 'function') {
           const payloads = GeoRouteMath.buildMultiStopPayloads(baseOpts, this._waypoints);
-          this.close();
-          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') {
-            await app.featureManager.drawBatchRoutes(payloads, 0.15);
-          }
-          if (typeof globalEventBus !== 'undefined') {
-            globalEventBus.emit('toast:show', {
-              message: `Created Multi-Stop Journey (${payloads.length} connected legs)!`,
-              type: 'success'
-            });
-          }
+          if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') await app.featureManager.drawBatchRoutes(payloads, 0.15);
+          this._waypoints = [];
+          this._renderExtraNodesUI();
+          refreshAfterApply();
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied Multi-Stop Journey (${payloads.length} legs)!`, type: 'success' });
           return;
         }
-
-        const payload = GeoRouteMath.buildRoutePayload(Object.assign({}, baseOpts, {
-          featureId: this._editingFeatureId || undefined
-        }));
+        const payload = GeoRouteMath.buildRoutePayload(Object.assign({}, baseOpts, { featureId: this._editingFeatureId || undefined }));
         const isEdit = Boolean(this._editingFeatureId);
         const existingItem = isEdit ? this._findRouteFeature(this._editingFeatureId) : null;
         const useLivePatch = isEdit && this._canLivePatchExistingRoute(existingItem) && app && app.featureManager && typeof app.featureManager.patchRouteLive === 'function';
-        this.close();
         if (useLivePatch) {
           await app.featureManager.patchRouteLive(this._editingFeatureId, baseOpts);
-          globalEventBus.emit('toast:show', {
-            message: `Route arc "${payload.displayName}" live-patched in AE (keyframes preserved)!`,
-            type: 'success'
-          });
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied "${payload.displayName}" live in AE!`, type: 'success' });
         } else if (app && app.activeCompId && app.featureManager) {
           await app.featureManager.drawPayloadInAE(payload, 'route');
-          globalEventBus.emit('toast:show', {
-            message: `Route arc "${payload.displayName}" ${isEdit ? 'updated' : 'created'} in AE!`,
-            type: 'success'
-          });
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied "${payload.displayName}" in AE!`, type: 'success' });
         } else if (app && app.featureManager) {
           await app.featureManager.registerPreview(payload, 'route');
-          globalEventBus.emit('toast:show', {
-            message: `Route arc "${payload.displayName}" ${isEdit ? 'updated in' : 'added to'} preview.`,
-            type: 'info'
-          });
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied "${payload.displayName}" to map preview.`, type: 'info' });
         }
+        this._editingFeatureId = payload.featureId;
+        this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        refreshAfterApply();
       } catch (err) {
-        if (typeof globalEventBus !== 'undefined') {
-          globalEventBus.emit('toast:show', { message: 'Route failed: ' + err.message, type: 'error' });
-        }
+        if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: 'Route apply failed: ' + err.message, type: 'error' });
+      } finally {
+        this._submitting = false;
+        if (btn) btn.disabled = false;
+        if (btnLbl) btnLbl.textContent = this._editingFeatureId ? 'Apply Route Arc' : (prevBtnText || 'Apply Route Arc');
       }
     }
 
@@ -775,6 +817,10 @@
       if (this._registryUnsub) {
         try { this._registryUnsub(); } catch (_e) {}
         this._registryUnsub = null;
+      }
+      if (this._scenePrefsUnsub) {
+        try { this._scenePrefsUnsub(); } catch (_e) {}
+        this._scenePrefsUnsub = null;
       }
       if (this._resizeObserver) {
         try { this._resizeObserver.disconnect(); } catch (_e) {}

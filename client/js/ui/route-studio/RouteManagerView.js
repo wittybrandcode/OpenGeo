@@ -242,7 +242,8 @@
         el.newBtn.style.display = this._editingFeatureId ? 'inline-block' : 'none';
       }
       if (el.createBtn) {
-        el.createBtn.textContent = this._editingFeatureId ? 'Update Route Arc' : 'Draw Route Arc';
+        const lbl = el.createBtn.querySelector ? (el.createBtn.querySelector('span') || el.createBtn) : el.createBtn;
+        lbl.textContent = 'Apply Route Arc';
       }
     },
 
@@ -256,7 +257,8 @@
       if (!items.length) {
         el.extraNodesSection.style.display = 'none';
         if (el.createBtn) {
-          el.createBtn.textContent = this._editingFeatureId ? 'Update Route Arc' : 'Draw Route Arc';
+          const lbl = el.createBtn.querySelector ? (el.createBtn.querySelector('span') || el.createBtn) : el.createBtn;
+          lbl.textContent = 'Apply Route Arc';
         }
         return;
       }
@@ -268,9 +270,10 @@
           : `Multi-Stop Waypoints (${items.length})`;
       }
       if (el.createBtn) {
-        el.createBtn.textContent = isFan
-          ? `Draw ${items.length} Fan Arcs`
-          : `Draw ${items.length + 1} Connected Legs`;
+        const lbl = el.createBtn.querySelector ? (el.createBtn.querySelector('span') || el.createBtn) : el.createBtn;
+        lbl.textContent = isFan
+          ? `Apply ${items.length} Fan Arcs`
+          : `Apply ${items.length + 1} Connected Legs`;
       }
 
       items.forEach((node, idx) => {

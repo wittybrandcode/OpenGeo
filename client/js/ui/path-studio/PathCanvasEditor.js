@@ -305,9 +305,13 @@
     }
 
     _findGhostSnap(sx, sy) {
+      const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
+      if (scene && typeof scene.findSnapNode === 'function') {
+        return scene.findSnapNode(this._ghostNodes, { x: sx, y: sy }, 18);
+      }
       if (!this.modal.showOtherRoutes || !this._ghostNodes.length) return null;
       let best = null;
-      let bestDist = 14;
+      let bestDist = 18;
       for (let i = 0; i < this._ghostNodes.length; i++) {
         const g = this._ghostNodes[i];
         const d = Math.hypot(g.x - sx, g.y - sy);
@@ -317,6 +321,21 @@
         }
       }
       return best;
+    }
+
+    fitProjectScene() {
+      const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
+      const b = scene && typeof scene.getSceneBounds === 'function' ? scene.getSceneBounds(null) : null;
+      if (!b || !this.viewport) { this.fitPath(); return; }
+      const cLat = (b.minLat + b.maxLat) / 2;
+      const cLng = (b.minLng + b.maxLng) / 2;
+      const span = Math.max(0.12, b.maxLat - b.minLat, b.maxLng - b.minLng);
+      this.viewport.centerLat = Math.max(-80, Math.min(80, cLat));
+      this.viewport.centerLng = cLng;
+      this.viewport.zoom = Math.max(1.2, Math.min(14, Math.log2(180 / span)));
+      this.viewport.syncMapState();
+      this.scheduleTileRequests();
+      this.scheduleRender();
     }
 
     _hitTestNode(sx, sy) {
@@ -466,9 +485,15 @@
 
     _onDoubleClick(e) {
       if (!this.modal.isOpen) return;
+      const pt = this._getPointerCoords(e);
+      if (e && e.altKey) {
+        const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
+        const ws = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.workspace;
+        const hit = scene && ws && Array.isArray(this._sceneHitTargets) ? scene.hitTestFeature(this._sceneHitTargets, pt, 16) : null;
+        if (hit && hit.featureId) { e.preventDefault(); ws.jumpToFeature(hit.featureId); return; }
+      }
       if (this.modal.toolMode === 'pan') return;
       e.preventDefault();
-      const pt = this._getPointerCoords(e);
 
       // 1. Double-click a Bezier knob -> retract that handle to sharp [0, 0]
       const bezHit = this._hitTestBezierHandle(pt.x, pt.y);
@@ -760,7 +785,7 @@
           const pt = this._pendingDrawClick;
           const snap = this._findGhostSnap(pt.x, pt.y);
           const ll = snap ? { lat: snap.lat, lng: snap.lng } : this.viewport.screenToLatLng(pt.x, pt.y);
-          this.modal.appendNode(ll.lat, ll.lng, snap ? snap.label : '');
+          this.modal.appendNode(ll.lat, ll.lng, snap ? (snap.name || snap.label || '') : '');
         }
         this._pendingDrawClick = null;
         this._updateCursor(e ? this._getPointerCoords(e) : null);
@@ -838,15 +863,20 @@
       // Interactive control nodes, Bezier handles & midpoint '+' handles
       this._drawControlNodes(ctx, state, geometry);
 
-      // Snap crosshair indicator
+      // Snap crosshair / universal scene snap indicator
       if (this._activeSnapNode) {
-        ctx.save();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(this._activeSnapNode.x, this._activeSnapNode.y, 11, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
+        if (scene && typeof scene.renderSnapIndicator === 'function') {
+          scene.renderSnapIndicator(ctx, this._activeSnapNode);
+        } else {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(this._activeSnapNode.x, this._activeSnapNode.y, 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
@@ -889,6 +919,14 @@
 
     _drawGhostReferences(ctx) {
       this._ghostNodes = [];
+      this._sceneHitTargets = [];
+      const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
+      if (scene && typeof scene.renderBackdrop === 'function' && this.viewport) {
+        const res = scene.renderBackdrop(ctx, this.viewport, { excludeFeatureId: this.modal.editingFeatureId });
+        this._ghostNodes = (res && res.snapNodes) || [];
+        this._sceneHitTargets = (res && res.hitTargets) || [];
+        return;
+      }
       if (!this.modal.showOtherRoutes) return;
       const fm = this.modal.app && this.modal.app.featureManager;
       const features = (fm && fm.registry && typeof fm.registry.list === 'function')

@@ -531,15 +531,10 @@
       if (this._elements.statSelected) this._elements.statSelected.textContent = selectedCount.toString();
 
       if (this._elements.importBtnLabel) {
-        const isEditing = Boolean(this._editingFeatureId);
         if (this.activeMode === 'bloc') {
-          this._elements.importBtnLabel.textContent = isEditing
-            ? `Merge & Update Selected (${selectedCount})`
-            : `Merge & Import Selected (${selectedCount})`;
+          this._elements.importBtnLabel.textContent = `Apply & Merge (${selectedCount})`;
         } else {
-          this._elements.importBtnLabel.textContent = isEditing
-            ? `Update Map (${selectedCount})`
-            : `Import Selected (${selectedCount})`;
+          this._elements.importBtnLabel.textContent = `Apply GeoJSON (${selectedCount})`;
         }
       }
       if (this._elements.importBtn) {
@@ -766,6 +761,26 @@
       }
       this._highlightFeatureOnMap(rawIndex);
       return true;
+    },
+
+    selectAlongScene() {
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (!scene || typeof GeoJSONSceneMatcher === 'undefined' || !this.features.length) return 0;
+      const prims = scene.getActiveSceneGeoPrimitives(this._editingFeatureId);
+      const hits = GeoJSONSceneMatcher.findMatchingFeatures(this.features, prims);
+      if (!hits.length) {
+        if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: 'No GeoJSON regions intersect active project Arcs, Paths, or Pins.', type: 'info' });
+        return 0;
+      }
+      const hitSet = new Set(hits);
+      this.features.forEach((f, idx) => { f.selected = hitSet.has(idx); });
+      this._applyFilters({ preserveScroll: true });
+      this._updateStats();
+      this._syncMapPreview();
+      if (typeof globalEventBus !== 'undefined') {
+        globalEventBus.emit('toast:show', { message: `Selected ${hits.length} region${hits.length === 1 ? '' : 's'} along active project routes & pins.`, type: 'success' });
+      }
+      return hits.length;
     },
 
     highlightFromMap(rawIndex) {

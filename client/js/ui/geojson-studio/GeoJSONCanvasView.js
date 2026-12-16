@@ -187,6 +187,18 @@
         this._zoomModalBy(step, pt);
       }, { passive: false });
 
+      this._listen(canvas, 'dblclick', (e) => {
+        if (!e || !e.altKey) return;
+        const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+        const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+        if (!scene || !ws || !Array.isArray(this._sceneHitTargets)) return;
+        const hit = scene.hitTestFeature(this._sceneHitTargets, getLocalPoint(e), 16);
+        if (hit && hit.featureId) {
+          e.preventDefault();
+          ws.jumpToFeature(hit.featureId);
+        }
+      });
+
       if (typeof ResizeObserver !== 'undefined' && el.mapPane) {
         this._resizeObserver = new ResizeObserver(() => this._resizeModalCanvas());
         this._resizeObserver.observe(el.mapPane);
@@ -480,10 +492,57 @@
         ctx.fillRect(0, 0, w, h);
       }
 
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.renderBackdrop === 'function') {
+        scene.renderBackdrop(ctx, this._modalViewport, {
+          excludeFeatureId: this._editingFeatureId,
+          phase: 'underlay'
+        });
+      }
+
       if (this._modalLayer && typeof this._modalLayer.render === 'function') {
         this._modalLayer.render(ctx);
       }
       this._renderModalSelectedLabels(ctx, w, h);
+
+      if (scene && typeof scene.renderBackdrop === 'function') {
+        const res = scene.renderBackdrop(ctx, this._modalViewport, {
+          excludeFeatureId: this._editingFeatureId,
+          phase: 'overlay'
+        });
+        this._sceneHitTargets = (res && res.hitTargets) || [];
+      }
+    },
+
+    getCamera() {
+      const vp = this._modalViewport;
+      if (!vp || !Number.isFinite(Number(vp.centerLat))) return null;
+      return { centerLat: Number(vp.centerLat), centerLng: Number(vp.centerLng), zoom: Number(vp.zoom) || 4 };
+    },
+
+    applyCamera(cam) {
+      if (!cam || !this._modalViewport || !Number.isFinite(Number(cam.centerLat)) || !Number.isFinite(Number(cam.centerLng))) return;
+      this._modalViewport.centerLat = Math.max(-85, Math.min(85, Number(cam.centerLat)));
+      this._modalViewport.centerLng = Number(cam.centerLng);
+      if (Number.isFinite(Number(cam.zoom))) {
+        this._modalViewport.zoom = Math.max(1.0, Math.min(18, Number(cam.zoom)));
+      }
+      this._scheduleTileRequests();
+      this._scheduleMapRender();
+    },
+
+    _fitProjectScene() {
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      const b = scene && typeof scene.getSceneBounds === 'function' ? scene.getSceneBounds(null) : null;
+      if (!b || !this._modalViewport) { this._fitModalView(); return; }
+      const cLat = (b.minLat + b.maxLat) / 2;
+      const cLng = (b.minLng + b.maxLng) / 2;
+      const span = Math.max(0.12, b.maxLat - b.minLat, b.maxLng - b.minLng);
+      this._modalViewport.centerLat = Math.max(-80, Math.min(80, cLat));
+      this._modalViewport.centerLng = cLng;
+      this._modalViewport.zoom = Math.max(1.2, Math.min(13, Math.log2(180 / span)));
+      this._scheduleTileRequests();
+      this._scheduleMapRender();
     },
 
     _getFeatureLabelGeo(item) {

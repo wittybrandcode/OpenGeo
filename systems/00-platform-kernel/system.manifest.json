@@ -24,6 +24,8 @@
     "JobManager",
     "AEBridge",
     "DialogManager",
+    "SceneRefsPopover",
+    "StudioWorkspaceController",
     "Toast",
     "TooltipManager",
     "OperationPresenter",
@@ -70,6 +72,8 @@
       "js/ui/TooltipManager.js",
       "js/ui/OperationPresenter.js",
       "js/ui/DialogManager.js",
+      "js/ui/SceneRefsPopover.js",
+      "js/ui/StudioWorkspaceController.js",
       "js/ui/ToolbarController.js",
       "js/app.js"
     ]

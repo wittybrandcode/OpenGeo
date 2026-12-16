@@ -112,7 +112,12 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
       }
       if (cameraLayer) {
         cameraCreated = true;
+        try { cameraLayer.shy = false; cameraLayer.label = 14; } catch (camLblErr) {}
         opengeoInstallCameraExpressions(cameraLayer, orbitLayer, mapLayer, compWidth, compHeight);
+      }
+      if (orbitLayer) {
+        try { orbitLayer.shy = true; orbitLayer.label = 12; } catch (orbShyErr) {}
+        try { containingComp.hideShyLayers = true; } catch (compShyErr) {}
       }
     } catch(camErr) {
       hError('Camera setup failed: ' + camErr);
@@ -140,6 +145,7 @@ function opengeoEnsureMapController(containingComp, mapComp, mapcompName, compWi
   // on a later polling round-trip, otherwise CEP and AE can show different
   // framing for a visible moment (or indefinitely when polling is busy).
   opengeoSynchronizeControllerCamera(mapLayer, containingComp.time, camera);
+  try { mapLayer.shy = false; mapLayer.label = 8; } catch (mapShyErr) {}
   mapLayer.comment = documentId
     ? opengeoOwnershipComment(documentId, 'controller', null)
     : 'opengeo:controller';

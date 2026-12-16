@@ -815,6 +815,7 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
       var featureCount = 0;
       var visibilityLayerName = null;
       var shapeLayers = [];
+      var shapeLayerRefs = [];
       for (var layerIndex = 0; layerIndex < definitions.length; layerIndex++) {
         var definition = definitions[layerIndex];
         if (!definition || !definition.features || !definition.features.length) continue;
@@ -823,6 +824,7 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
         if (result) {
           if (result.layer) {
             if (!visibilityLayerName) visibilityLayerName = result.layer.name;
+            shapeLayerRefs.push(result.layer);
             shapeLayers.push({
               name: result.layer.name,
               id: String(definition.id || ''),
@@ -853,6 +855,7 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
       }
 
       var labels = prepared.labels;
+      var standardLabelLayers = [];
       for (var labelIndex = 0; labelIndex < labels.length; labelIndex++) {
         var lblObj = labels[labelIndex];
         if (lblObj && (lblObj.handledByRouteRig === true || lblObj.handledByPathRig === true)) continue;
@@ -868,7 +871,30 @@ function opengeoImportVectorMapFromFile(compId, filePath, layerName, featureSign
         if (matchedShapeName === visibilityLayerName && shapeLayers.length === labels.length && shapeLayers[labelIndex]) {
           matchedShapeName = shapeLayers[labelIndex].name;
         }
-        if (opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, lblObj, labelIndex, featurePrefix + 'label:' + labelIndex, matchedShapeName, controller, visibilityLayerName)) createdLayers++;
+        var createdLabel = opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, lblObj, labelIndex, featurePrefix + 'label:' + labelIndex, matchedShapeName, controller, visibilityLayerName);
+        if (createdLabel) {
+          standardLabelLayers.push(createdLabel);
+          createdLayers++;
+        }
+      }
+
+      // Unified AE timeline hygiene for standard vector features (Country, Continent, GeoJSON)
+      // plus any trailing standard labels: keep Shape control layer(s) visible, shy CTRL & labels.
+      if (typeof opengeoVectorApplyTimelineHygiene === 'function') {
+        if (typeof rigHandler !== 'function') {
+          opengeoVectorApplyTimelineHygiene(outerComp, featurePrefix, shapeLayerRefs, {
+            dataset: rigDataset,
+            aeLabelColorIndex: payload.aeLabelColorIndex,
+            autoShy: payload.autoShy !== false
+          });
+        } else if (standardLabelLayers.length > 0 && payload.autoShy !== false) {
+          opengeoVectorApplyTimelineHygiene(outerComp, null, [], {
+            dataset: rigDataset,
+            aeLabelColorIndex: payload.aeLabelColorIndex,
+            autoShy: true,
+            subLayers: standardLabelLayers
+          });
+        }
       }
 
       hLog('Vector Map Engine: generated ' + totalPaths + ' paths across ' + featureCount + ' features and ' + createdLayers + ' AE layers.');
@@ -1244,6 +1270,10 @@ function opengeoFeatureSetVisibility(compId, featureId, visible) {
       var cmt = String(layer.comment || '');
       if (opengeoVectorCommentMatchesPinId(cmt, cleanId)) {
         layer.enabled = visible === true;
+        try {
+          var pinFx = layer.property('ADBE Effect Parade');
+          if (pinFx && pinFx.property('Show Pin')) opengeoSetPropValueSafe(pinFx.property('Show Pin').property(1), comp, visible ? 1 : 0);
+        } catch (pinVisErr) {}
         changed++;
         continue;
       }

@@ -35,7 +35,10 @@ const OpenGeoEvents = Object.freeze({
   PROJECT_MAPS_THUMBNAIL_UPDATED: 'project-maps:thumbnail-updated',
   FINALIZE_STATE_CHANGE: 'finalize:stateChange',
   SYNC_STATE_CHANGE: 'sync:stateChange',
-  COMPOSITION_RESIZED: 'composition:resized'
+  COMPOSITION_RESIZED: 'composition:resized',
+  STUDIO_TAB_CHANGED: 'studio:tabChanged',
+  STUDIO_CAMERA_SYNCED: 'studio:cameraSynced',
+  STUDIO_SCENE_PREFS_CHANGED: 'studio:scenePrefsChanged'
 });
 
 const isObject = value => !!value && typeof value === 'object';
@@ -79,7 +82,10 @@ const OpenGeoEventCatalog = Object.freeze({
   'project-maps:thumbnail-updated': { owner: 'FinalizeController', mode: 'sync', publishers: ['FinalizeController'], subscribers: ['ProjectMapsPanel'], validate: value => isObject(value) && typeof value.documentId === 'string' },
   'finalize:stateChange': { owner: 'FinalizeController', mode: 'sync', publishers: ['FinalizeController'], subscribers: [], validate: anyPayload },
   'sync:stateChange': { owner: 'SyncManager', mode: 'sync', publishers: ['SyncManager'], subscribers: [], validate: anyPayload },
-  'composition:resized': { owner: 'AESyncEngine', mode: 'sync', publishers: ['AESyncEngine'], subscribers: ['App'], validate: value => isObject(value) && Number.isFinite(value.width) && Number.isFinite(value.height) }
+  'composition:resized': { owner: 'AESyncEngine', mode: 'sync', publishers: ['AESyncEngine'], subscribers: ['App'], validate: value => isObject(value) && Number.isFinite(value.width) && Number.isFinite(value.height) },
+  'studio:tabChanged': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && typeof value.tabId === 'string' },
+  'studio:cameraSynced': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController', 'FeatureStudios'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && Number.isFinite(value.centerLat) && Number.isFinite(value.centerLng) },
+  'studio:scenePrefsChanged': { owner: 'SceneContextRenderer', mode: 'sync', publishers: ['SceneContextRenderer'], subscribers: ['FeatureStudios'], validate: isObject }
 });
 
 const OpenGeoEventContracts = {

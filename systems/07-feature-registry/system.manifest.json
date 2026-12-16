@@ -15,6 +15,7 @@
     "GeoJSONEngine",
     "FeatureManager",
     "FeatureOverlayLayer",
+    "SceneContextRenderer",
     "LayersPanel"
   ],
   "client": {
@@ -29,6 +30,7 @@
       "js/core/FeatureTypeRegistry.js",
       "js/core/GeoJSONEngine.js",
       "js/overlays/FeatureOverlayLayer.js",
+      "js/overlays/SceneContextRenderer.js",
       "js/ui/LayersPanel.js",
       "js/core/FeatureManager.js"
     ]

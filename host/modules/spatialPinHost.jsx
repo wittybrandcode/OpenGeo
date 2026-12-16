@@ -35,6 +35,52 @@ function opengeoParseRgbColor(color, defaultRgb) {
   return fallback; // #1473e6
 }
 
+function opengeoPinBuildMarkerAnimExprBlock(targetPrefix, mode) {
+  var p = targetPrefix || '';
+  return (
+    'var showPin = 1;\n' +
+    'try { showPin = ' + p + 'effect("Show Pin")(1).value == 1 ? 1 : 0; } catch(eSp) {}\n' +
+    'var animVal = showPin ? ' + (mode === 'opacity' ? '100' : '1') + ' : 0;\n' +
+    'if (showPin) {\n' +
+    '  var useM = 0;\n' +
+    '  try { useM = ' + p + 'effect("Use IN/OUT Markers")(1).value == 1 ? 1 : 0; } catch(eUm) {}\n' +
+    '  if (useM) {\n' +
+    '    var hasIn = false, hasOut = false, tIn = 0, tOut = 0;\n' +
+    '    try { tIn = ' + p + 'marker.key("IN").time; hasIn = true; } catch(eIn) {}\n' +
+    '    try { tOut = ' + p + 'marker.key("OUT").time; hasOut = true; } catch(eOut) {}\n' +
+    '    var popD = 0.35;\n' +
+    '    try { popD = Math.max(0.05, Math.min(3.0, ' + p + 'effect("Pop Duration (s)")(1).value)); } catch(ePd) {}\n' +
+    '    if (hasIn && hasOut && tOut > tIn) {\n' +
+    '      popD = Math.min(popD, Math.max(0.02, (tOut - tIn) * 0.45));\n' +
+    '    }\n' +
+    '    var fIn = 1, fOut = 1;\n' +
+    '    if (hasIn) {\n' +
+    '      if (time <= tIn) {\n' +
+    '        fIn = 0;\n' +
+    '      } else if (time < tIn + popD) {\n' +
+    '        var uIn = (time - tIn) / popD;\n' +
+    (mode === 'opacity'
+      ? '        fIn = Math.min(1, uIn / 0.45);\n'
+      : '        if (uIn < 0.68) { var a = uIn / 0.68; fIn = (1 - Math.pow(1 - a, 3)) * 1.14; }\n' +
+        '        else { var b = (uIn - 0.68) / 0.32; fIn = 1.14 - 0.14 * (b * b * (3 - 2 * b)); }\n') +
+    '      }\n' +
+    '    }\n' +
+    '    if (hasOut && (!hasIn || tOut > tIn)) {\n' +
+    '      if (time >= tOut) {\n' +
+    '        fOut = 0;\n' +
+    '      } else if (time > tOut - popD) {\n' +
+    '        var uOut = (tOut - time) / popD;\n' +
+    (mode === 'opacity'
+      ? '        fOut = Math.min(1, uOut / 0.85);\n'
+      : '        fOut = uOut * uOut * (3 - 2 * uOut);\n') +
+    '      }\n' +
+    '    }\n' +
+    '    animVal = ' + (mode === 'opacity' ? '(fIn * fOut * 100)' : '(fIn * fOut)') + ';\n' +
+    '  }\n' +
+    '}\n'
+  );
+}
+
 function opengeoAddSpatialPin(compId, lat, lng, name, options) {
   options = options || {};
   var comp = ensureComp(compId);
@@ -60,9 +106,23 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         : ('opengeo:pin:' + lat + ',' + lng);
       pin.threeDLayer = true;
 
+      var markerColor = opengeoParseRgbColor(options.color, [0.078, 0.45, 0.9, 1]);
+      var animateMarkers = options.animateMarkers !== false;
+      var popDuration = isFinite(Number(options.popDuration))
+        ? Math.max(0.05, Math.min(3.0, Number(options.popDuration)))
+        : 0.35;
+      var pinDuration = isFinite(Number(options.pinDuration))
+        ? Math.max(0.5, Math.min(60.0, Number(options.pinDuration)))
+        : 4.0;
+      var autoShy = options.autoShy !== false;
+
       // Add interactive Effect Controls to the Pin Null
       var effects = pin.property('ADBE Effect Parade');
       if (effects) {
+        var showPinCtrl = effects.addProperty('ADBE Checkbox Control');
+        showPinCtrl.name = 'Show Pin';
+        showPinCtrl.property(1).setValue(1);
+
         var latCtrl = effects.addProperty('ADBE Angle Control');
         latCtrl.name = 'Latitude';
         latCtrl.property(1).setValue(lat);
@@ -74,6 +134,18 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         var sizeCtrl = effects.addProperty('ADBE Slider Control');
         sizeCtrl.name = 'Size';
         sizeCtrl.property(1).setValue(typeof options.scale === 'number' ? options.scale : 100);
+
+        var colorCtrl = effects.addProperty('ADBE Color Control');
+        colorCtrl.name = 'Marker Color';
+        colorCtrl.property(1).setValue(markerColor);
+
+        var useMarkersCtrl = effects.addProperty('ADBE Checkbox Control');
+        useMarkersCtrl.name = 'Use IN/OUT Markers';
+        useMarkersCtrl.property(1).setValue(animateMarkers ? 1 : 0);
+
+        var popDurCtrl = effects.addProperty('ADBE Slider Control');
+        popDurCtrl.name = 'Pop Duration (s)';
+        popDurCtrl.property(1).setValue(popDuration);
 
         var keepCtrl = effects.addProperty('ADBE Checkbox Control');
         keepCtrl.name = 'Maintain Screen Size';
@@ -95,6 +167,27 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         offsetCtrl.name = 'Label Offset';
         var defOffset = (options.labelOffset && options.labelOffset.length >= 2) ? options.labelOffset : [0, -45];
         offsetCtrl.property(1).setValue(defOffset);
+      }
+
+      // Always place interactive IN and OUT markers on the Pin Control Null
+      var tPinIn = Math.max(0, Number(comp.time) || 0);
+      var tPinOut = tPinIn + pinDuration;
+      if (typeof opengeoVectorAddInOutMarkers === 'function') {
+        opengeoVectorAddInOutMarkers(pin, tPinIn, tPinOut);
+      } else {
+        try {
+          var pinMProp = opengeoProp(pin, 'ADBE Marker', 'Marker');
+          if (pinMProp && typeof MarkerValue !== 'undefined') {
+            var mIn = new MarkerValue('IN');
+            mIn.duration = 0;
+            try { mIn.label = 9; } catch (lInE) {}
+            pinMProp.setValueAtTime(tPinIn, mIn);
+            var mOut = new MarkerValue('OUT');
+            mOut.duration = 0;
+            try { mOut.label = 11; } catch (lOutE) {}
+            pinMProp.setValueAtTime(tPinOut, mOut);
+          }
+        } catch (pinMkErr) {}
       }
 
       var resolveCtrlPreamble =
@@ -194,10 +287,12 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
       }
 
       opengeoTransformProp(pin, 'ADBE Scale', 'Scale').expression =
+        opengeoPinBuildMarkerAnimExprBlock('', 'scale') +
         'var baseScale = 100;\n' +
         'var maintain = 1;\n' +
         'try { baseScale = effect("Size")(1).value; } catch(eSz) {}\n' +
         'try { maintain = effect("Maintain Screen Size")(1).value; } catch(eM) {}\n' +
+        'var effScale = baseScale * animVal;\n' +
         'if (maintain == 1) {\n' +
         '  var cam = null;\n' +
         '  try { cam = thisComp.activeCamera; } catch(eCam) {}\n' +
@@ -208,22 +303,22 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '    var refDist = 1874;\n' +
         '    try { if (cam.cameraOption && cam.cameraOption.zoom) refDist = cam.cameraOption.zoom.value; } catch(eOpt) {}\n' +
         '    var mult = dist / Math.max(1, refDist);\n' +
-        '    var sc = baseScale * mult;\n' +
+        '    var sc = effScale * mult;\n' +
         '    [sc, sc, sc];\n' +
         '  } else {\n' +
-        '    [baseScale, baseScale, baseScale];\n' +
+        '    [effScale, effScale, effScale];\n' +
         '  }\n' +
         '} else {\n' +
         resolveCtrlPreamble +
         '  if (!ctrl) {\n' +
-        '    [baseScale, baseScale, baseScale];\n' +
+        '    [effScale, effScale, effScale];\n' +
         '  } else {\n' +
         '    try {\n' +
         '      var curZ = ctrl.effect("Zoom")(1).value;\n' +
         '      var zFactor = Math.pow(2, curZ - ' + baseZoom + ');\n' +
-        '      var sc = baseScale * zFactor;\n' +
+        '      var sc = effScale * zFactor;\n' +
         '      [sc, sc, sc];\n' +
-        '    } catch(eScaleZ) { [baseScale, baseScale, baseScale]; }\n' +
+        '    } catch(eScaleZ) { [effScale, effScale, effScale]; }\n' +
         '  }\n' +
         '}';
 
@@ -278,6 +373,9 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '  Math.max(0, Math.min(89, p));\n' +
         '} else { value; }';
 
+      var pinSubLayers = [];
+      var childOpacityExpr = opengeoPinBuildMarkerAnimExprBlock('parent.', 'opacity') + 'animVal;';
+
       // Attach Built-in Vector Shape Graphic Marker
       if (options.attachGraphic !== false) {
         try {
@@ -287,6 +385,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           marker.threeDLayer = true;
           marker.parent = pin;
           opengeoTransformProp(marker, 'ADBE Position', 'Position').setValue([0, 0, 0]);
+          opengeoTransformProp(marker, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
           var contents = marker.property("ADBE Root Vectors Group") || marker.property("Contents") || marker.property(2);
           if (contents) {
@@ -303,8 +402,11 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             outerStroke.property("ADBE Vector Stroke Width").setValue(2.5);
 
             var outerFill = outerContents.addProperty("ADBE Vector Graphic - Fill");
-            var markerColor = opengeoParseRgbColor(options.color, [0.078, 0.45, 0.9, 1]);
-            outerFill.property("ADBE Vector Fill Color").setValue(markerColor);
+            var outerFillColorProp = outerFill.property("ADBE Vector Fill Color");
+            outerFillColorProp.setValue(markerColor);
+            try {
+              outerFillColorProp.expression = 'try { parent.effect("Marker Color")(1).value; } catch(e) { value; }';
+            } catch (fcExprErr) {}
 
             // Group 2: Inner Core Dot
             var innerGroup = contents.addProperty("ADBE Vector Group");
@@ -317,6 +419,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             var innerFill = innerContents.addProperty("ADBE Vector Graphic - Fill");
             innerFill.property("ADBE Vector Fill Color").setValue([1, 1, 1, 1]);
           }
+          pinSubLayers.push(marker);
         } catch (markerErr) {
           hError('addSpatialPin marker: ' + markerErr.toString());
         }
@@ -336,6 +439,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           } catch (pinAnchorErr) { /* anchor fallback */ }
           opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
             'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], 0]; } catch(e) { [0, -45, 0]; }';
+          opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
           var sourceText = opengeoProp(opengeoProp(textLayer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || textLayer.property('Source Text');
           if (sourceText) {
@@ -350,6 +454,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             }
             sourceText.setValue(textDoc);
           }
+          pinSubLayers.push(textLayer);
         } catch (textErr) {
           hError('addSpatialPin text: ' + textErr.toString());
         }
@@ -375,6 +480,26 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           }
         } catch (selErr) {
           hError('addSpatialPin attachSelected: ' + selErr.toString());
+        }
+      }
+
+      // Apply unified AE timeline hygiene: keep Pin Control Null visible, shy generated sub-layers
+      if (typeof opengeoVectorApplyTimelineHygiene === 'function') {
+        opengeoVectorApplyTimelineHygiene(comp, null, [pin], {
+          type: 'pin',
+          pinId: cleanPinId,
+          aeLabelColorIndex: options.aeLabelColorIndex,
+          autoShy: autoShy,
+          subLayers: pinSubLayers
+        });
+      } else {
+        var pinLblIdx = isFinite(Number(options.aeLabelColorIndex)) ? Math.max(1, Math.min(16, Math.round(Number(options.aeLabelColorIndex)))) : 10;
+        try { pin.label = pinLblIdx; pin.shy = false; } catch (pLblE) {}
+        for (var psI = 0; psI < pinSubLayers.length; psI++) {
+          try { pinSubLayers[psI].label = pinLblIdx; pinSubLayers[psI].shy = autoShy; } catch (subLblE) {}
+        }
+        if (autoShy) {
+          try { comp.hideShyLayers = true; } catch (cShyE) {}
         }
       }
 

@@ -94,8 +94,9 @@ function auditBoundaries(options = {}) {
     }
   }
 
-  // B-03: Strict 3-Way CSS Namespace Isolation across GeoJSON, Route Arc, and Path Studios
+  // B-03: Strict 4-Way CSS Namespace Isolation across Spatial Pins, GeoJSON, Route Arc, and Path Studios
   const studioCssRules = [
+    { id: '08-spatial-pins', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .pin-*' },
     { id: '09-geojson-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .geojson-*' },
     { id: '10-route-arc-studio', forbidden: /(?<![a-z0-9-])(?:geojson-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .route-*' },
     { id: '11-path-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+)\b/g, own: '.og-studio-* / .ps-*' }

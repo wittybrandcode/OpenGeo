@@ -1,6 +1,7 @@
   <!-- Modal: Route Arc Studio (Interactive Map Picker + Start/End Discs + 3D/2D Arch) -->
   <div class="og-studio-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
     <div class="og-studio-panel route-studio-panel">
+      <div class="og-studio-tabbar-slot" data-studio-tabbar="route"></div>
       <div class="route-studio-topbar">
         <div class="route-studio-title-group">
           <div class="route-studio-badge"><i data-lucide="navigation"></i></div>
@@ -77,9 +78,9 @@
               <button type="button" class="route-pick-btn" id="route-map-fit-btn" title="Fit map to Start and End">
                 <i data-lucide="maximize-2"></i>
               </button>
-              <button type="button" class="route-pick-btn active-ghosts" id="route-toggle-ghosts-btn" title="Show or hide other composition routes on the map for reference and magnetic snapping">
-                <i data-lucide="git-compare"></i>
-                <span>Refs</span>
+              <button type="button" class="route-pick-btn active-ghosts" id="route-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
+                <i data-lucide="layers"></i>
+                <span>Scene</span>
               </button>
             </div>
 
@@ -491,11 +492,16 @@
         </div>
       </div>
 
-      <div class="route-studio-footer">
-        <span class="route-footer-summary" id="route-footer-summary">True 3D Arch • Start &amp; End Discs + Labels</span>
+      <div class="og-studio-footer">
+        <div class="og-studio-footer-left">
+          <span class="og-studio-footer-summary" id="route-footer-summary">True 3D Arch • Start &amp; End Discs + Labels</span>
+        </div>
         <div class="og-studio-footer-actions">
-          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="route-modal-cancel" title="Cancel route arc creation" aria-label="Cancel route arc creation">Cancel</button>
-          <button type="button" class="og-studio-btn og-studio-btn-primary" id="route-modal-create" title="Draw Route Arc on map and in After Effects" aria-label="Draw Route Arc on map and in After Effects">Draw Route Arc</button>
+          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="route-modal-cancel" title="Close Route Arc Studio" aria-label="Close Route Arc Studio">Close</button>
+          <button type="button" class="og-studio-btn og-studio-btn-primary" id="route-modal-create" title="Apply Route Arc on map and in After Effects without closing studio" aria-label="Apply Route Arc in After Effects">
+            <i data-lucide="check"></i>
+            <span id="route-modal-create-label">Apply Route Arc</span>
+          </button>
         </div>
       </div>
     </div>

@@ -648,3 +648,110 @@
   height: 12px;
 }
 
+/* Unified Studio Workspace Top Tab Bar (Ring 0) */
+.og-studio-tabbar-slot {
+  flex-shrink: 0;
+}
+
+.og-studio-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  background: #0d1117;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  user-select: none;
+}
+
+.og-studio-tabbar-brand {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #64748b;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  flex-shrink: 0;
+}
+
+.og-studio-tabbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.og-studio-tabbar-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.og-studio-tabbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.og-studio-tabbar-btn svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.og-studio-tabbar-btn:hover {
+  background: rgba(148, 163, 184, 0.1);
+  color: #e2e8f0;
+}
+
+.og-studio-tabbar-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #f0f9ff;
+}
+
+.og-studio-tabbar-count {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  height: 15px;
+  line-height: 15px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+.og-studio-tabbar-btn.active .og-studio-tabbar-count {
+  background: rgba(56, 189, 248, 0.28);
+  color: #e0f2fe;
+}
+
+.og-studio-tabbar-hint {
+  font-size: 9.5px;
+  color: #475569;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .og-studio-tabbar-hint,
+  .og-studio-tabbar-brand {
+    display: none;
+  }
+}
+
+

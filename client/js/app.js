@@ -36,7 +36,15 @@ class App {
     this.session.attachFeatureRegistry(this.featureRegistry);
     this.mapState = this.session.mapState;
     this._systemContextManager = typeof SystemContext !== 'undefined' ? new SystemContext(this) : null;
+    this.sceneContextRenderer = typeof SceneContextRenderer !== 'undefined' ? new SceneContextRenderer(this.featureRegistry) : null;
+    this.studioWorkspace = typeof StudioWorkspaceController !== 'undefined' ? new StudioWorkspaceController(this) : null;
     this.systemContext = this._systemContextManager ? this._systemContextManager.createFacade() : null;
+    this.sceneRefsPopover = (typeof SceneRefsPopover !== 'undefined' && this.systemContext && this.systemContext.scene)
+      ? new SceneRefsPopover(this.systemContext.scene) : null;
+    if (this._systemContextManager) {
+      this._systemContextManager.setSceneServices(this.sceneContextRenderer, this.sceneRefsPopover);
+      this._systemContextManager.setWorkspaceController(this.studioWorkspace);
+    }
     if (this._systemContextManager && typeof UniversalGeoParser !== 'undefined' && typeof UniversalGeoParser.parse === 'function') {
       this._systemContextManager.setGeoParser((query) => UniversalGeoParser.parse(query));
     }
@@ -270,6 +278,8 @@ class App {
     if (this.geoJSONImportModal && typeof this.geoJSONImportModal.dispose === 'function') this.geoJSONImportModal.dispose();
     if (this.routeArcModal && typeof this.routeArcModal.dispose === 'function') this.routeArcModal.dispose();
     if (this.pathStudioModal && typeof this.pathStudioModal.dispose === 'function') this.pathStudioModal.dispose();
+    if (this.studioWorkspace && typeof this.studioWorkspace.dispose === 'function') this.studioWorkspace.dispose();
+    if (this.sceneRefsPopover && typeof this.sceneRefsPopover.dispose === 'function') this.sceneRefsPopover.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
     if (this.tooltipManager && typeof this.tooltipManager.dispose === 'function') this.tooltipManager.dispose();
@@ -311,6 +321,73 @@ class App {
       if (this.searchPanel && typeof this.searchPanel.searchLocal === 'function') {
         this._systemContextManager.setPlaceSearch((q, limit) => this.searchPanel.searchLocal(q, limit));
       }
+    }
+    if (this.studioWorkspace) {
+      if (this.geoJSONImportModal) {
+        this.studioWorkspace.registerTab({
+          id: 'geojson',
+          label: 'GeoJSON',
+          icon: 'layers',
+          order: 10,
+          featureTypes: ['geojson'],
+          open: (opts = {}) => {
+            if (opts.featureId && this.toolbarController && typeof this.toolbarController.openGeoJSONStudioForFeature === 'function') {
+              this.toolbarController.openGeoJSONStudioForFeature(opts.featureId);
+            } else if (this.toolbarController && typeof this.toolbarController._openGeoJSONStudio === 'function') {
+              this.toolbarController._openGeoJSONStudio(opts.featureId || null);
+            } else if (typeof this.geoJSONImportModal.openWorkspace === 'function') {
+              this.geoJSONImportModal.openWorkspace();
+            }
+            if (opts.preserveCamera && opts.camera && typeof this.geoJSONImportModal.applyCamera === 'function') {
+              this.geoJSONImportModal.applyCamera(opts.camera);
+            }
+          },
+          close: (opts) => this.geoJSONImportModal.close(opts),
+          isOpen: () => Boolean(this.geoJSONImportModal.isOpen),
+          getCamera: () => typeof this.geoJSONImportModal.getCamera === 'function' ? this.geoJSONImportModal.getCamera() : null
+        });
+      }
+      if (this.routeArcModal) {
+        this.studioWorkspace.registerTab({
+          id: 'route',
+          label: 'Route Arc',
+          icon: 'navigation',
+          order: 20,
+          featureTypes: ['route'],
+          open: (opts = {}) => this.routeArcModal.open(opts),
+          close: () => this.routeArcModal.close(),
+          isOpen: () => Boolean(this.routeArcModal.isOpen),
+          getCamera: () => typeof this.routeArcModal.getCamera === 'function' ? this.routeArcModal.getCamera() : null
+        });
+      }
+      if (this.pathStudioModal) {
+        this.studioWorkspace.registerTab({
+          id: 'path',
+          label: 'Ground Path',
+          icon: 'route',
+          order: 30,
+          featureTypes: ['path'],
+          open: (opts = {}) => this.pathStudioModal.open(opts),
+          close: () => this.pathStudioModal.close(),
+          isOpen: () => Boolean(this.pathStudioModal.isOpen),
+          getCamera: () => typeof this.pathStudioModal.getCamera === 'function' ? this.pathStudioModal.getCamera() : null
+        });
+      }
+      if (this.toolbarController && this.toolbarController._spatialPinModal) {
+        const pinModal = this.toolbarController._spatialPinModal;
+        this.studioWorkspace.registerTab({
+          id: 'pin',
+          label: 'Spatial Pins',
+          icon: 'map-pin',
+          order: 40,
+          featureTypes: ['pin'],
+          open: (opts = {}) => pinModal.open(opts),
+          close: () => typeof pinModal.close === 'function' && pinModal.close(),
+          isOpen: () => Boolean(pinModal.isOpen),
+          getCamera: () => typeof pinModal.getCamera === 'function' ? pinModal.getCamera() : null
+        });
+      }
+      this.studioWorkspace.refreshTabStrips();
     }
     if (!this.featureTypeRegistry) return;
     this.featureTypeRegistry.register({

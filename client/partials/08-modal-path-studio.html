@@ -1,6 +1,7 @@
   <!-- Modal: Ground Path & Vehicle Studio (Interactive Multi-Stop Pen/GeoJSON Path + Moving Vehicle Rig) -->
   <div class="og-studio-overlay" id="path-studio-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="path-modal-title">
     <div class="og-studio-panel path-studio-panel">
+      <div class="og-studio-tabbar-slot" data-studio-tabbar="path"></div>
       <div class="og-studio-topbar">
         <div class="og-studio-title-group">
           <div class="og-studio-badge path-studio-badge"><i data-lucide="route"></i></div>
@@ -92,9 +93,9 @@
                 <i data-lucide="spline"></i>
                 <span>Bezier</span>
               </button>
-              <button type="button" class="og-studio-tool-btn active-ghosts" id="path-toggle-ghosts-btn" title="Show or hide other composition routes and paths for magnetic snapping">
-                <i data-lucide="git-compare"></i>
-                <span>Refs</span>
+              <button type="button" class="og-studio-tool-btn active-ghosts" id="path-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
+                <i data-lucide="layers"></i>
+                <span>Scene</span>
               </button>
             </div>
 
@@ -384,10 +385,15 @@
       </div>
 
       <div class="og-studio-footer">
-        <span class="og-studio-footer-summary" id="path-footer-summary">Ground Path • Double Road • Car Vehicle</span>
+        <div class="og-studio-footer-left">
+          <span class="og-studio-footer-summary" id="path-footer-summary">Ground Path • Double Road • Car Vehicle</span>
+        </div>
         <div class="og-studio-footer-actions">
-          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="path-modal-cancel" title="Cancel ground path creation" aria-label="Cancel ground path creation">Cancel</button>
-          <button type="button" class="og-studio-btn og-studio-btn-primary" id="path-modal-create" title="Draw Ground Path and Vehicle Rig on map and in After Effects" aria-label="Draw Ground Path in After Effects">Draw Ground Path</button>
+          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="path-modal-cancel" title="Close Ground Path Studio" aria-label="Close Ground Path Studio">Close</button>
+          <button type="button" class="og-studio-btn og-studio-btn-primary" id="path-modal-create" title="Apply Ground Path and Vehicle Rig on map and in After Effects without closing studio" aria-label="Apply Ground Path in After Effects">
+            <i data-lucide="check"></i>
+            <span id="path-modal-create-label">Apply Ground Path</span>
+          </button>
         </div>
       </div>
     </div>

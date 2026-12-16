@@ -88,21 +88,116 @@ function opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape
   }
 }
 
-function opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload) {
-  if (!outerComp || !featurePrefix) return;
-  var labelIdx = Math.max(1, Math.min(16, Math.round(Number(payload.aeLabelColorIndex) || 9)));
-  var shySub = payload.autoShy === true;
-  for (var i = 1; i <= outerComp.numLayers; i++) {
-    var lyr = outerComp.layer(i);
-    if (!lyr || !lyr.comment || String(lyr.comment).indexOf(featurePrefix) !== 0) continue;
-    try { lyr.label = labelIdx; } catch (lblColErr) {}
-    if (shySub && lyr !== primaryShape) {
-      try { lyr.shy = true; } catch (shyErr) {}
+function opengeoVectorResolveLabelColorIndex(datasetOrType, explicitIdx) {
+  var explicit = Number(explicitIdx);
+  if (isFinite(explicit) && explicit >= 1 && explicit <= 16) return Math.round(explicit);
+  var key = String(datasetOrType || '').toLowerCase();
+  if (key === 'geodesic-route' || key === 'route') return 11; // Orange
+  if (key === 'ground-path' || key === 'path') return 14; // Cyan
+  if (key === 'pin' || key === 'spatial-pin') return 10; // Purple
+  if (key === 'uploaded-geojson' || key === 'geojson' || key === 'geojson-import') return 9; // Green
+  if (key.indexOf('continent') !== -1) return 3; // Aqua
+  if (key.indexOf('country') !== -1 || key.indexOf('osm-boundaries') !== -1) return 7; // Sea Foam
+  if (key === 'controller' || key === 'map') return 8; // Blue
+  return 9;
+}
+
+function opengeoVectorAddInOutMarkers(layer, tIn, tOut) {
+  if (!layer) return false;
+  try {
+    var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+    if (!mProp || typeof MarkerValue === 'undefined') return false;
+    var safeIn = Math.max(0, isFinite(Number(tIn)) ? Number(tIn) : 0);
+    var safeOut = Math.max(safeIn + 0.2, isFinite(Number(tOut)) ? Number(tOut) : (safeIn + 2.5));
+
+    var mIn = new MarkerValue('IN');
+    mIn.duration = 0;
+    try { mIn.label = 9; } catch (lInErr) {}
+    mProp.setValueAtTime(safeIn, mIn);
+
+    var mOut = new MarkerValue('OUT');
+    mOut.duration = 0;
+    try { mOut.label = 11; } catch (lOutErr) {}
+    mProp.setValueAtTime(safeOut, mOut);
+    return true;
+  } catch (mkErr) {
+    return false;
+  }
+}
+
+function opengeoVectorIsArray(val) {
+  return !!(val && (val instanceof Array || Object.prototype.toString.call(val) === '[object Array]'));
+}
+
+function opengeoVectorIsInLayerList(layer, list) {
+  if (!layer || !opengeoVectorIsArray(list)) return false;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] === layer) return true;
+  }
+  return false;
+}
+
+function opengeoVectorApplyTimelineHygiene(outerComp, featurePrefix, visibleLayers, options) {
+  if (!outerComp) return;
+  var opts = options && typeof options === 'object' ? options : {};
+  var labelIdx = opengeoVectorResolveLabelColorIndex(opts.dataset || opts.type || '', opts.aeLabelColorIndex);
+  var shySub = opts.autoShy !== false;
+  var keepList = opengeoVectorIsArray(visibleLayers) ? visibleLayers : (visibleLayers ? [visibleLayers] : []);
+  var explicitSubLayers = opengeoVectorIsArray(opts.subLayers) ? opts.subLayers : null;
+  var pinId = opts.pinId ? String(opts.pinId) : '';
+
+  if (featurePrefix || pinId) {
+    for (var i = 1; i <= outerComp.numLayers; i++) {
+      var lyr = outerComp.layer(i);
+      if (!lyr) continue;
+      var cmt = lyr.comment ? String(lyr.comment) : '';
+      var matched = false;
+      if (featurePrefix && cmt.indexOf(featurePrefix) === 0) matched = true;
+      else if (pinId && (cmt.indexOf('opengeo:pin_child:' + pinId + ':') === 0 || (cmt.indexOf('opengeo:pin:') === 0 && cmt.indexOf(';id=' + pinId) !== -1))) matched = true;
+      if (!matched) continue;
+      var keepVisible = opengeoVectorIsInLayerList(lyr, keepList);
+      try { lyr.label = labelIdx; } catch (lblColErr) {}
+      try { lyr.shy = shySub ? (!keepVisible) : false; } catch (shyErr) {}
     }
   }
+
+  for (var k = 0; k < keepList.length; k++) {
+    if (!keepList[k]) continue;
+    try { keepList[k].label = labelIdx; } catch (kLblErr) {}
+    try { keepList[k].shy = false; } catch (kShyErr) {}
+  }
+
+  if (explicitSubLayers) {
+    for (var s = 0; s < explicitSubLayers.length; s++) {
+      var sub = explicitSubLayers[s];
+      if (!sub || opengeoVectorIsInLayerList(sub, keepList)) continue;
+      try { sub.label = labelIdx; } catch (sLblErr) {}
+      try { sub.shy = shySub; } catch (sShyErr) {}
+    }
+  }
+
   if (shySub) {
     try { outerComp.hideShyLayers = true; } catch (compShyErr) {}
   }
+}
+
+function opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload, extraVisibleLayers) {
+  if (!outerComp || !featurePrefix) return;
+  var p = payload && typeof payload === 'object' ? payload : {};
+  var keep = [];
+  if (primaryShape) keep.push(primaryShape);
+  if (opengeoVectorIsArray(extraVisibleLayers)) {
+    for (var i = 0; i < extraVisibleLayers.length; i++) {
+      if (extraVisibleLayers[i]) keep.push(extraVisibleLayers[i]);
+    }
+  } else if (extraVisibleLayers) {
+    keep.push(extraVisibleLayers);
+  }
+  opengeoVectorApplyTimelineHygiene(outerComp, featurePrefix, keep, {
+    dataset: p.dataset || 'geodesic-route',
+    aeLabelColorIndex: p.aeLabelColorIndex,
+    autoShy: p.autoShy !== false
+  });
 }
 
 function opengeoRouteFlyCamera(compId, keyframes) {
@@ -155,7 +250,7 @@ function opengeoRouteSelectLayers(compId, featureId) {
     var layer = comp.layer(index);
     if (!layer) continue;
     var cmt = String(layer.comment || '');
-    var matches = cmt.indexOf(prefix) === 0;
+    var matches = cmt.indexOf(prefix) === 0 || (typeof opengeoVectorCommentMatchesPinId === 'function' && opengeoVectorCommentMatchesPinId(cmt, cleanId));
     try {
       layer.selected = matches;
       if (matches) selectedCount++;
@@ -198,7 +293,7 @@ function opengeoRouteShiftMarkers(layer, deltaSec) {
     for (var k = 1; k <= mProp.numKeys; k++) {
       var mv = mProp.keyValue(k);
       var cmt = mv && mv.comment ? String(mv.comment) : '';
-      if (cmt.indexOf('opengeo:routeState:') === 0) continue;
+      if (cmt.indexOf('opengeo:routeState:') === 0 || cmt.indexOf('opengeo:pathState:') === 0 || cmt.indexOf('opengeo:pinState:') === 0) continue;
       saved.push({ time: Math.max(0, mProp.keyTime(k) + deltaSec), val: mv });
       indicesToRemove.push(k);
     }

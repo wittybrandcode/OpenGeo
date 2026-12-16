@@ -528,6 +528,10 @@
     },
 
     _findSnapNode(pt, maxDistPx = 18) {
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.findSnapNode === 'function') {
+        return scene.findSnapNode(this._ghostNodes, pt, maxDistPx);
+      }
       if (!this._showOtherRoutes || !Array.isArray(this._ghostNodes) || !this._ghostNodes.length || !pt) return null;
       let best = null;
       let bestDist = maxDistPx;
@@ -542,8 +546,33 @@
       return best;
     },
 
+    _fitProjectScene() {
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      const b = scene && typeof scene.getSceneBounds === 'function' ? scene.getSceneBounds(null) : null;
+      if (!b || !this._modalViewport) { this._fitEndpoints(); return; }
+      const cLat = (b.minLat + b.maxLat) / 2;
+      const cLng = (b.minLng + b.maxLng) / 2;
+      const span = Math.max(0.12, b.maxLat - b.minLat, b.maxLng - b.minLng);
+      this._modalViewport.centerLat = Math.max(-80, Math.min(80, cLat));
+      this._modalViewport.centerLng = cLng;
+      this._modalViewport.zoom = Math.max(1.2, Math.min(13, Math.log2(180 / span)));
+      this._scheduleTileRequests();
+      this._scheduleMapRender();
+    },
+
     _renderGhostCompRoutes(ctx, mercToScreen) {
       this._ghostNodes = [];
+      this._sceneHitTargets = [];
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.renderBackdrop === 'function' && this._modalViewport) {
+        const res = scene.renderBackdrop(ctx, this._modalViewport, { excludeFeatureId: this._editingFeatureId });
+        this._ghostNodes = (res && res.snapNodes) || [];
+        this._sceneHitTargets = (res && res.hitTargets) || [];
+        if (this._activeSnapNode && typeof scene.renderSnapIndicator === 'function') {
+          scene.renderSnapIndicator(ctx, this._activeSnapNode);
+        }
+        return;
+      }
       if (!this._showOtherRoutes || typeof GeoRouteMath === 'undefined') return;
       const others = this._getExistingRouteFeatures().filter(
         it => it && it.visible !== false && it.id !== this._editingFeatureId

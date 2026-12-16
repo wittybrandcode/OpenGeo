@@ -2968,6 +2968,496 @@ async function test(name, fn) {
     assert.strictEqual(fs.existsSync(path.join(root, 'docs/SYSTEMS_ARCHITECTURE_GUIDE.md')), true);
   });
 
+  // =========================================================================
+  // 40. Unified Studio Phases U-1 & U-2: SceneContextRenderer, Universal Snap & Cross-System Popover
+  // =========================================================================
+  await test('Unified Studio U-1 & U-2: SceneContextRenderer draws Arcs/Paths/Regions/Pins, universal snap, bounds & geo-primitives', async () => {
+    const { SceneContextRenderer } = require(path.join(root, 'client/js/overlays/SceneContextRenderer.js'));
+    const { SystemContext } = require(path.join(root, 'client/js/core/SystemContext.js'));
+    const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const GeoPathMath = require(path.join(root, 'client/js/core/geometry/GeoPathMath.js'));
+    const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
+
+    const reg = new FeatureRegistry();
+    const routePayload = GeoRouteMath.buildRoutePayload({
+      featureId: 'route-alg-par',
+      startLat: 36.7538, startLng: 3.0588, startName: 'Algiers',
+      endLat: 48.8566, endLng: 2.3522, endName: 'Paris',
+      arcMode: 'arch3d'
+    });
+    const pathPayload = GeoPathMath.buildPathPayload({
+      featureId: 'path-par-lyon',
+      nodes: [
+        { lat: 48.8566, lng: 2.3522, name: 'Paris Station', pointType: 'stop', discStyle: 'circle' },
+        { lat: 45.7640, lng: 4.8357, name: 'Lyon Hub', pointType: 'stop', discStyle: 'location' }
+      ]
+    });
+    reg.upsert({
+      id: 'route-alg-par', type: 'route', name: 'Algiers -> Paris', visible: true,
+      bounds: [36.75, 48.86, 2.35, 3.06], anchor: { lat: 42.8, lng: 2.7 }, previewPayload: routePayload
+    });
+    reg.upsert({
+      id: 'path-par-lyon', type: 'path', name: 'Paris -> Lyon', visible: true,
+      bounds: [45.76, 48.86, 2.35, 4.84], anchor: { lat: 47.3, lng: 3.6 }, previewPayload: pathPayload
+    });
+    reg.upsert({
+      id: 'pin-marseille', type: 'pin', name: 'Marseille Port', visible: true,
+      bounds: [43.2, 43.4, 5.2, 5.5], anchor: { lat: 43.2965, lng: 5.3698 },
+      previewPayload: { anchor: { lat: 43.2965, lng: 5.3698 }, fillColor: [0.1, 0.5, 0.9, 1] }
+    });
+    reg.upsert({
+      id: 'geojson-med', type: 'geojson', name: 'Mediterranean Region', visible: true,
+      bounds: [35, 45, 0, 10], anchor: { lat: 40, lng: 5 },
+      previewPayload: {
+        anchor: { lat: 40, lng: 5 },
+        fillColor: [0.06, 0.72, 0.5, 1],
+        layers: [{ isClosed: true, features: [{ rings: [[[131000, 100000], [134000, 100000], [134000, 103000], [131000, 103000]]] }] }]
+      }
+    });
+
+    const scr = new SceneContextRenderer(reg);
+    const summaryAll = scr.getSummary();
+    assert.deepStrictEqual(summaryAll, { routes: 1, paths: 1, regions: 1, pins: 1, total: 4 });
+    const summaryExcl = scr.getSummary('path-par-lyon');
+    assert.strictEqual(summaryExcl.paths, 0);
+    assert.strictEqual(summaryExcl.total, 3);
+
+    const drawnTexts = [];
+    const mockCtx = {
+      save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+      arc() {}, stroke() {}, fill() {}, setLineDash() {}, fillRect() {}, strokeRect() {},
+      measureText: t => ({ width: String(t).length * 6 }),
+      fillText(t) { drawnTexts.push(String(t)); }
+    };
+    const vp = { width: 900, height: 600, zoom: 5, tileSize: 256, centerLat: 43, centerLng: 4 };
+
+    // Full render excluding active path -> must expose Route A/B + Pin + Region snap nodes
+    const res = scr.renderBackdrop(mockCtx, vp, { excludeFeatureId: 'path-par-lyon' });
+    const srcTypes = new Set(res.snapNodes.map(n => n.sourceType));
+    assert.strictEqual(srcTypes.has('route'), true, 'Backdrop must expose Route Arc snap nodes');
+    assert.strictEqual(srcTypes.has('pin'), true, 'Backdrop must expose Spatial Pin snap nodes');
+    assert.strictEqual(srcTypes.has('region'), true, 'Backdrop must expose GeoJSON/Region centroid snap nodes');
+    assert.strictEqual(srcTypes.has('path'), false, 'Excluded active feature must not render as its own ghost');
+    assert.ok(drawnTexts.some(t => t.includes('Paris')), 'Route endpoint label must be rendered');
+    assert.ok(drawnTexts.some(t => t.includes('Marseille Port')), 'Pin label must be rendered');
+
+    // Universal Magnetic Snap locks onto Route Arc endpoint from within Path Studio!
+    const parisNode = res.snapNodes.find(n => n.sourceType === 'route' && n.name === 'Paris');
+    assert.ok(parisNode, 'Must find Paris Route Arc snap node');
+    const snapped = scr.findSnapNode(res.snapNodes, { x: parisNode.x + 5, y: parisNode.y - 4 }, 18);
+    assert.ok(snapped && snapped.featureId === 'route-alg-par' && snapped.name === 'Paris');
+
+    // GeoJSON two-phase render: underlay draws regions only, overlay draws routes/paths/pins only
+    const under = scr.renderBackdrop(mockCtx, vp, { phase: 'underlay' });
+    assert.strictEqual(under.snapNodes.every(n => n.sourceType === 'region'), true);
+    const over = scr.renderBackdrop(mockCtx, vp, { phase: 'overlay' });
+    assert.strictEqual(over.snapNodes.some(n => n.sourceType === 'region'), false);
+    assert.strictEqual(over.snapNodes.some(n => n.sourceType === 'route') && over.snapNodes.some(n => n.sourceType === 'path'), true);
+
+    // Scene bounds & geo-primitives for Fit Scene & future Select Along Scene
+    const bounds = scr.getSceneBounds();
+    assert.ok(bounds && bounds.minLat <= 35 && bounds.maxLat >= 48.8);
+    const prims = scr.getActiveSceneGeoPrimitives();
+    assert.strictEqual(prims.points.length, 1);
+    assert.strictEqual(prims.polylines.length, 2);
+
+    // SystemContext.scene frozen facade + CEP dual-export for both new modules
+    const scMgr = new SystemContext({ featureRegistry: reg });
+    scMgr.setSceneServices(scr, null);
+    const facade = scMgr.createFacade();
+    assert.strictEqual(Object.isFrozen(facade.scene), true);
+    assert.strictEqual(facade.scene.getSummary().total, 4);
+
+    for (const [relFile, globalName] of [
+      ['client/js/overlays/SceneContextRenderer.js', 'SceneContextRenderer'],
+      ['client/js/ui/SceneRefsPopover.js', 'SceneRefsPopover']
+    ]) {
+      const cepCtx = { window: {}, module: { exports: {} } };
+      cepCtx.globalThis = cepCtx.window;
+      vm.createContext(cepCtx);
+      vm.runInContext(fs.readFileSync(path.join(root, relFile), 'utf8'), cepCtx);
+      assert.ok(cepCtx.window[globalName], `${relFile} must bind window.${globalName} in CEP`);
+      assert.ok(cepCtx.module.exports && cepCtx.module.exports[globalName], `${relFile} must export ${globalName}`);
+    }
+  });
+
+  // =========================================================================
+  // 41. Unified Studio Phases U-3 & U-4: Tabbed Workspace, Camera Handoff, Jump, Pin Studio Tab & Select Along Scene
+  // =========================================================================
+  await test('Unified Studio U-3 & U-4: StudioWorkspaceController camera handoff, jumpToFeature, PinCanvasEditor & GeoJSONSceneMatcher', async () => {
+    const { StudioWorkspaceController } = require(path.join(root, 'client/js/ui/StudioWorkspaceController.js'));
+    const { GeoJSONSceneMatcher } = require(path.join(root, 'client/js/ui/geojson-studio/GeoJSONSceneMatcher.js'));
+    const { PinCanvasEditor } = require(path.join(root, 'client/js/ui/pin-studio/PinCanvasEditor.js'));
+    const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
+
+    // 1. StudioWorkspaceController: tab registration, seamless camera handoff & Alt+DblClick jumpToFeature
+    const reg = new FeatureRegistry();
+    reg.upsert({ id: 'route-1', type: 'route', name: 'Flight 1', visible: true });
+    reg.upsert({ id: 'path-1', type: 'path', name: 'Drive 1', visible: true });
+    const events = [];
+    const ws = new StudioWorkspaceController({ featureRegistry: reg, viewport: { centerLat: 36.75, centerLng: 3.05, zoom: 5 } });
+    let routeOpen = false, pathOpen = false, pathReceivedCam = null, routeJumpedId = null;
+
+    ws.registerTab({
+      id: 'route', label: 'Route Arc', icon: 'navigation', order: 20, featureTypes: ['route'],
+      open: (opts) => { routeOpen = true; routeJumpedId = opts.featureId || null; events.push(['open:route', opts]); },
+      close: () => { routeOpen = false; events.push(['close:route']); },
+      isOpen: () => routeOpen,
+      getCamera: () => ({ centerLat: 48.8566, centerLng: 2.3522, zoom: 8.5 })
+    });
+    ws.registerTab({
+      id: 'path', label: 'Ground Path', icon: 'route', order: 30, featureTypes: ['path'],
+      open: (opts) => { pathOpen = true; pathReceivedCam = opts.camera; events.push(['open:path', opts]); },
+      close: () => { pathOpen = false; events.push(['close:path']); },
+      isOpen: () => pathOpen,
+      getCamera: () => ({ centerLat: 45.76, centerLng: 4.83, zoom: 9 })
+    });
+
+    assert.strictEqual(ws.openTab('route'), true);
+    assert.strictEqual(ws.getActiveTabId(), 'route');
+    assert.strictEqual(ws.switchTab('path'), true);
+    assert.strictEqual(ws.getActiveTabId(), 'path');
+    assert.strictEqual(routeOpen, false, 'Previous tab must close after new tab opens');
+    assert.deepStrictEqual(pathReceivedCam, { centerLat: 48.8566, centerLng: 2.3522, zoom: 8.5 },
+      'Switching tabs must hand off exact lat/lng/zoom camera cleanly');
+    assert.strictEqual(ws.jumpToFeature('route-1'), true);
+    assert.strictEqual(routeJumpedId, 'route-1', 'jumpToFeature must open owning studio tab with target featureId');
+
+    // 2. GeoJSONSceneMatcher: matches polygons intersected by active Route/Path polylines or Spatial Pins
+    const sampleRegions = [
+      {
+        name: 'France Box',
+        rawFeature: { geometry: { type: 'Polygon', coordinates: [[[-2, 42], [8, 42], [8, 51], [-2, 51], [-2, 42]]] } }
+      },
+      {
+        name: 'Brazil Box',
+        rawFeature: { geometry: { type: 'Polygon', coordinates: [[[-70, -30], [-35, -30], [-35, 5], [-70, 5], [-70, -30]]] } }
+      },
+      {
+        name: 'Algeria Box',
+        rawFeature: { geometry: { type: 'Polygon', coordinates: [[[-2, 28], [10, 28], [10, 38], [-2, 38], [-2, 28]]] } }
+      }
+    ];
+    const matched = GeoJSONSceneMatcher.findMatchingFeatures(sampleRegions, {
+      points: [{ lng: 3.05, lat: 36.75 }],
+      polylines: [{ coords: [[2.35, 48.85], [4.83, 45.76]] }]
+    });
+    assert.deepStrictEqual(matched, [0, 2], 'GeoJSONSceneMatcher must match France (route) and Algeria (pin) while excluding Brazil');
+
+    // 3. PinCanvasEditor viewport math & HTML unified tab slots across all 4 studios
+    const pce = new PinCanvasEditor({ isOpen: false, state: { lat: 36.75, lng: 3.05, name: 'Test', color: '#1473e6', altitude: 0 } });
+    const scr = pce.viewport.latLngToScreen(36.75, 3.05);
+    assert.ok(Math.abs(scr.x - pce.viewport.width / 2) < 1 && Math.abs(scr.y - pce.viewport.height / 2) < 1);
+    const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    for (const slot of ['data-studio-tabbar="geojson"', 'data-studio-tabbar="route"', 'data-studio-tabbar="path"', 'data-studio-tabbar="pin"', 'id="geojson-select-along-scene-btn"', 'id="pin-modal-map-canvas"']) {
+      assert.strictEqual(htmlSrc.includes(slot), true, `client/index.html missing unified studio slot/element: ${slot}`);
+    }
+
+    // 4. Stay-Open Apply workflow: Route Arc & Ground Path stay open on Apply so user can switch tabs immediately
+    const GeoRouteMath = require(path.join(root, 'client/js/core/geometry/GeoRouteMath.js'));
+    const RouteDomBinder = loadBrowserClass('client/js/ui/route-studio/RouteDomBinder.js', 'RouteDomBinder', { GeoRouteMath, globalEventBus: { emit: () => {} } });
+    const RouteManagerView = loadBrowserClass('client/js/ui/route-studio/RouteManagerView.js', 'RouteManagerView', { GeoRouteMath, globalEventBus: { emit: () => {} } });
+    const RouteCanvasRenderer = loadBrowserClass('client/js/ui/route-studio/RouteCanvasRenderer.js', 'RouteCanvasRenderer', { GeoRouteMath, globalEventBus: { emit: () => {} } });
+    const RouteArcModal = loadBrowserClass('client/js/ui/RouteArcModal.js', 'RouteArcModal', { GeoRouteMath, RouteDomBinder, RouteManagerView, RouteCanvasRenderer, globalEventBus: { emit: () => {} } });
+    let drawnRoutePayload = null;
+    const stayRouteModal = new RouteArcModal({
+      activeCompId: 7,
+      mapState: { latitude: 36, longitude: 3, zoom: 5, compZoom: 5 },
+      featureManager: { drawPayloadInAE: async (p) => { drawnRoutePayload = p; return { featureId: p.featureId }; } }
+    });
+    stayRouteModal.isOpen = true;
+    await stayRouteModal._handleSubmit();
+    assert.ok(drawnRoutePayload && drawnRoutePayload.featureId, 'Route Apply must draw payload in AE');
+    assert.strictEqual(stayRouteModal.isOpen, true, 'Route Arc Studio must STAY OPEN after Apply so user can switch tabs directly');
+    assert.strictEqual(stayRouteModal._editingFeatureId, drawnRoutePayload.featureId, 'Route Arc Studio must track applied featureId for instant live-patching');
+    stayRouteModal.dispose();
+
+    // 5. CEP dual-export guard on all new U-3 / U-4 modules
+    for (const [relFile, globalName] of [
+      ['client/js/ui/StudioWorkspaceController.js', 'StudioWorkspaceController'],
+      ['client/js/ui/pin-studio/PinCanvasEditor.js', 'PinCanvasEditor'],
+      ['client/js/ui/geojson-studio/GeoJSONSceneMatcher.js', 'GeoJSONSceneMatcher']
+    ]) {
+      const cepCtx = { window: {}, module: { exports: {} } };
+      cepCtx.globalThis = cepCtx.window;
+      vm.createContext(cepCtx);
+      vm.runInContext(fs.readFileSync(path.join(root, relFile), 'utf8'), cepCtx);
+      assert.ok(cepCtx.window[globalName], `${relFile} must bind window.${globalName} in CEP`);
+      assert.ok(cepCtx.module.exports && cepCtx.module.exports[globalName], `${relFile} must export ${globalName}`);
+    }
+  });
+
+  // 42. Unified AE Composition Timeline Hygiene across ALL types + Spatial Pin Interactive IN/OUT Markers
+  await test('AE Timeline Hygiene (all feature types) + Spatial Pin Interactive IN/OUT Markers', () => {
+    function makeProp(initial) {
+      const p = {
+        value: initial,
+        expression: '',
+        numKeys: 0,
+        _keys: [],
+        setValue(v) { this.value = v; },
+        setValueAtTime(t, v) { this._keys.push({ time: t, value: v }); this.numKeys = this._keys.length; },
+        keyTime(idx) { return this._keys[idx - 1].time; },
+        keyValue(idx) { return this._keys[idx - 1].value; },
+        removeKey(idx) { this._keys.splice(idx - 1, 1); this.numKeys = this._keys.length; }
+      };
+      return p;
+    }
+    function makeGroup() {
+      const items = [];
+      const g = {
+        name: '',
+        _items: items,
+        addProperty(matchName) {
+          if (matchName.indexOf('Control') !== -1) {
+            const valProp = makeProp(0);
+            const ctrl = { name: matchName, _val: valProp, property(k) { return k === 1 ? valProp : null; } };
+            items.push(ctrl);
+            return ctrl;
+          }
+          if (matchName === 'ADBE Vector Group' || matchName === 'ADBE Vector Shape - Ellipse' ||
+              matchName === 'ADBE Vector Graphic - Stroke' || matchName === 'ADBE Vector Graphic - Fill') {
+            const sub = makeGroup();
+            items.push(sub);
+            return sub;
+          }
+          const prop = makeProp(0);
+          items.push(prop);
+          return prop;
+        },
+        property(key) {
+          if (typeof key === 'number') return items[key - 1] || makeProp(0);
+          for (const it of items) {
+            if (it && it.name === key) return it;
+          }
+          if (key === 'ADBE Vectors Group' || key === 'Contents' || key === 'ADBE Root Vectors Group') return g;
+          return makeProp(0);
+        }
+      };
+      return g;
+    }
+    function makeLayer(kind, index, name) {
+      const fx = makeGroup();
+      const marker = makeProp(null);
+      const transforms = {
+        'ADBE Position': makeProp([960, 540, 0]),
+        'ADBE Scale': makeProp([100, 100, 100]),
+        'ADBE Anchor Point': makeProp([0, 0, 0]),
+        'ADBE Orientation': makeProp([0, 0, 0]),
+        'ADBE Rotate X': makeProp(0),
+        'ADBE Rotate Y': makeProp(0),
+        'ADBE Rotate Z': makeProp(0),
+        'ADBE Opacity': makeProp(100)
+      };
+      const contents = makeGroup();
+      const sourceText = makeProp({ fontSize: 24, fillColor: [1, 1, 1], applyFill: true });
+      return {
+        kind,
+        index,
+        id: index,
+        name: name || `${kind}-${index}`,
+        comment: '',
+        source: kind === 'map' ? { id: 99 } : null,
+        threeDLayer: false,
+        enabled: true,
+        shy: false,
+        label: 1,
+        parent: null,
+        _fx: fx,
+        _marker: marker,
+        _transforms: transforms,
+        property(key) {
+          if (key === 'ADBE Effect Parade') return fx;
+          if (key === 'ADBE Marker' || key === 'Marker') return marker;
+          if (key === 'ADBE Root Vectors Group' || key === 'Contents') return contents;
+          if (key === 'ADBE Text Properties' || key === 'Text') return { property: () => sourceText };
+          if (key === 'Source Text') return sourceText;
+          if (transforms[key]) return transforms[key];
+          return null;
+        }
+      };
+    }
+
+    const compLayers = [];
+    const mapCtrl = makeLayer('map', 1, 'Test Map - Map - 123');
+    mapCtrl.comment = 'opengeo:controller';
+    const userSelectedLayer = makeLayer('solid', 2, 'User Custom Icon');
+    userSelectedLayer.label = 4;
+    compLayers.push(mapCtrl, userSelectedLayer);
+
+    const mockComp = {
+      id: 42,
+      time: 2.0,
+      hideShyLayers: false,
+      selectedLayers: [userSelectedLayer],
+      openInViewer() {},
+      get numLayers() { return compLayers.length; },
+      layer(i) { return compLayers[i - 1] || null; },
+      layers: {
+        addNull() { const l = makeLayer('null', compLayers.length + 1); compLayers.push(l); return l; },
+        addShape() { const l = makeLayer('shape', compLayers.length + 1); compLayers.push(l); return l; },
+        addText(txt) { const l = makeLayer('text', compLayers.length + 1, txt); compLayers.push(l); return l; }
+      }
+    };
+
+    const hostCtx = {
+      $: {},
+      MAX_ZOOM: 23,
+      ParagraphJustification: { CENTER_JUSTIFY: 1 },
+      MarkerValue: function (cmt) { this.comment = cmt; this.duration = 0; this.label = 0; },
+      ensureComp: () => mockComp,
+      findLayerByComment: (_c, cmt) => compLayers.find(l => l.comment === cmt) || null,
+      withUndoGroup: (_name, fn) => fn(),
+      opengeoProp: (layer, matchName, fallbackName) => (layer && layer.property ? (layer.property(matchName) || layer.property(fallbackName)) : null),
+      opengeoTransformProp: (layer, matchName) => layer._transforms[matchName],
+      opengeoBuildCameraFollowExpression: () => 'var mapSize = 262144; var currentZoom = 6; var worldPos = [0, 0];\n',
+      opengeoVectorEscapeExpressionString: (s) => String(s || ''),
+      hLog: () => {},
+      hError: (msg) => { throw new Error('Host error: ' + msg); }
+    };
+    vm.createContext(hostCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/vector/vectorRigTimeline.jsx'), 'utf8'), hostCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'), hostCtx);
+
+    // 1. Spatial Pin creation with IN/OUT markers, Auto-Shy, and attached selected user layer
+    const pinRes = hostCtx.opengeoAddSpatialPin(42, 36.7538, 3.0588, 'Algiers', {
+      featureId: 'pin-algiers-1',
+      color: '#e74c3c',
+      attachGraphic: true,
+      attachLabel: true,
+      attachSelected: true,
+      animateMarkers: true,
+      pinDuration: 4.0,
+      popDuration: 0.4,
+      autoShy: true
+    });
+    assert.ok(pinRes && !String(pinRes).startsWith('error:'), `Pin creation failed: ${pinRes}`);
+
+    const pinNull = compLayers.find(l => l.comment.indexOf('opengeo:pin:') === 0);
+    const pinGraphic = compLayers.find(l => l.comment === 'opengeo:pin_child:pin-algiers-1:marker');
+    const pinLabel = compLayers.find(l => l.comment === 'opengeo:pin_child:pin-algiers-1:label');
+    assert.ok(pinNull && pinGraphic && pinLabel, 'Pin null, graphic, and label must all be created');
+
+    // Timeline hygiene: Control Null visible (label 10), generated children shy (label 10), user layer untouched!
+    assert.strictEqual(pinNull.shy, false, 'Pin Control Null must stay UN-SHYED');
+    assert.strictEqual(pinNull.label, 10, 'Pin Control Null must get Purple (10) label color');
+    assert.strictEqual(pinGraphic.shy, true, 'Pin child Vector Marker must be SHYED');
+    assert.strictEqual(pinGraphic.label, 10, 'Pin child Vector Marker must share Purple (10) label color');
+    assert.strictEqual(pinLabel.shy, true, 'Pin child Text Label must be SHYED');
+    assert.strictEqual(pinLabel.label, 10, 'Pin child Text Label must share Purple (10) label color');
+    assert.strictEqual(userSelectedLayer.shy, false, 'User-selected attached layer must NEVER be shied');
+    assert.strictEqual(userSelectedLayer.label, 4, 'User-selected attached layer label color must NOT be overwritten');
+    assert.strictEqual(mockComp.hideShyLayers, true, 'Comp hideShyLayers must be enabled');
+
+    // Interactive IN / OUT markers placed at comp.time (2.0) and comp.time + 4.0 (6.0)
+    const pinMarkers = pinNull._marker._keys;
+    assert.strictEqual(pinMarkers.length, 2, 'Pin Control Null must have IN and OUT markers');
+    assert.strictEqual(pinMarkers[0].value.comment, 'IN');
+    assert.strictEqual(pinMarkers[0].time, 2.0);
+    assert.strictEqual(pinMarkers[1].value.comment, 'OUT');
+    assert.strictEqual(pinMarkers[1].time, 6.0);
+
+    // Evaluate real AE expressions on Pin Scale & Child Opacity across timeline phases
+    function evalPinExpr(expr, t, overrides = {}) {
+      const fxVals = {
+        'Show Pin': overrides.showPin !== undefined ? overrides.showPin : 1,
+        'Use IN/OUT Markers': overrides.useMarkers !== undefined ? overrides.useMarkers : 1,
+        'Pop Duration (s)': 0.4,
+        'Size': 100,
+        'Maintain Screen Size': 1
+      };
+      const markerMap = overrides.markers || { IN: 2.0, OUT: 6.0 };
+      const layerObj = {
+        effect: (name) => (idx) => idx === 1 ? { value: fxVals[name] } : null,
+        marker: {
+          key: (k) => {
+            if (markerMap[k] === undefined) throw new Error('missing marker');
+            return { time: markerMap[k] };
+          }
+        }
+      };
+      const exprCtx = {
+        time: t,
+        value: [100, 100, 100],
+        thisComp: { activeCamera: null, numLayers: 0 },
+        effect: layerObj.effect,
+        marker: layerObj.marker,
+        parent: layerObj,
+        Math
+      };
+      vm.createContext(exprCtx);
+      const out = vm.runInContext(expr, exprCtx);
+      return out && typeof out.length === 'number' ? Array.from(out) : out;
+    }
+
+    const scaleExpr = pinNull._transforms['ADBE Scale'].expression;
+    const opacityExpr = pinGraphic._transforms['ADBE Opacity'].expression;
+
+    assert.deepStrictEqual(evalPinExpr(scaleExpr, 1.0), [0, 0, 0], 'Before IN marker, pin scale must be [0,0,0]');
+    assert.strictEqual(evalPinExpr(opacityExpr, 1.0), 0, 'Before IN marker, pin child opacity must be 0');
+    const popMid = evalPinExpr(scaleExpr, 2.2);
+    assert.ok(popMid[0] > 50 && popMid[0] <= 115, `During Pop-In, scale should ramp smoothly with overshoot, got ${popMid[0]}`);
+    assert.deepStrictEqual(evalPinExpr(scaleExpr, 4.0), [100, 100, 100], 'Between IN and OUT, pin scale must be [100,100,100]');
+    assert.strictEqual(evalPinExpr(opacityExpr, 4.0), 100, 'Between IN and OUT, pin child opacity must be 100');
+    assert.deepStrictEqual(evalPinExpr(scaleExpr, 6.5), [0, 0, 0], 'After OUT marker, pin scale must be [0,0,0]');
+    assert.strictEqual(evalPinExpr(opacityExpr, 6.5), 0, 'After OUT marker, pin child opacity must be 0');
+    // Graceful fallback when OUT marker is deleted (pop in and stay forever)
+    assert.deepStrictEqual(evalPinExpr(scaleExpr, 12.0, { markers: { IN: 2.0 } }), [100, 100, 100], 'Deleting OUT marker must keep pin visible after IN');
+    // Disabling Use IN/OUT Markers keeps pin visible at t=0
+    assert.deepStrictEqual(evalPinExpr(scaleExpr, 0.0, { useMarkers: 0 }), [100, 100, 100], 'Unchecking Use IN/OUT Markers must show pin at 100%');
+
+    // 2. Unified Timeline Hygiene for Country / GeoJSON / Route / Path
+    const cCtrl = makeLayer('null', compLayers.length + 1, 'OG - Algeria - CTRL');
+    cCtrl.comment = 'opengeo:feature:country-dz:controller';
+    const cShape = makeLayer('shape', compLayers.length + 2, 'Algeria - POLYGONS');
+    cShape.comment = 'opengeo:feature:country-dz:shape:polygons';
+    const cLabel = makeLayer('text', compLayers.length + 3, 'OG - Algeria - Label');
+    cLabel.comment = 'opengeo:feature:country-dz:label:0';
+    compLayers.push(cCtrl, cShape, cLabel);
+
+    hostCtx.opengeoVectorApplyTimelineHygiene(mockComp, 'opengeo:feature:country-dz:', [cShape], {
+      dataset: 'vectors/country-outlines-10m.json',
+      autoShy: true
+    });
+    assert.strictEqual(cShape.shy, false, 'Country primary Shape control layer must stay UN-SHYED');
+    assert.strictEqual(cCtrl.shy, true, 'Country internal CTRL null must be SHYED');
+    assert.strictEqual(cLabel.shy, true, 'Country child Label layer must be SHYED');
+    assert.strictEqual(cShape.label, 7, 'Country layers must get Sea Foam (7) label color');
+
+    // Route with trackPathNull: true keeps BOTH primaryShape AND tracker visible, while shying shadow/ctrl/head
+    const rCtrl = makeLayer('null', compLayers.length + 1, 'OG - Flight - CTRL');
+    rCtrl.comment = 'opengeo:feature:route-1:controller';
+    const rShape = makeLayer('shape', compLayers.length + 2, 'Flight - ROUTE');
+    rShape.comment = 'opengeo:feature:route-1:shape:route';
+    const rShadow = makeLayer('shape', compLayers.length + 3, 'OG - Flight - SHADOW');
+    rShadow.comment = 'opengeo:feature:route-1:shadow';
+    const rTracker = makeLayer('null', compLayers.length + 4, 'OG - Flight - TRACKER');
+    rTracker.comment = 'opengeo:feature:route-1:tracker';
+    const rHead = makeLayer('shape', compLayers.length + 5, 'OG - Flight - HEAD');
+    rHead.comment = 'opengeo:feature:route-1:head';
+    compLayers.push(rCtrl, rShape, rShadow, rTracker, rHead);
+
+    hostCtx.opengeoRouteApplyTimelineHygiene(mockComp, 'opengeo:feature:route-1:', rShape, { dataset: 'geodesic-route', autoShy: true }, [rTracker]);
+    assert.strictEqual(rShape.shy, false, 'Route primary Shape must stay UN-SHYED');
+    assert.strictEqual(rTracker.shy, false, 'User-requested Route 3D Tracker Null must stay UN-SHYED');
+    assert.strictEqual(rCtrl.shy, true, 'Route CTRL null must be SHYED');
+    assert.strictEqual(rShadow.shy, true, 'Route SHADOW must be SHYED');
+    assert.strictEqual(rHead.shy, true, 'Route built-in HEAD must be SHYED');
+    assert.strictEqual(rShape.label, 11, 'Route layers must default to Orange (11)');
+
+    // Route with trackPathNull: false shies internal tracker too
+    hostCtx.opengeoRouteApplyTimelineHygiene(mockComp, 'opengeo:feature:route-1:', rShape, { dataset: 'geodesic-route', autoShy: true }, null);
+    assert.strictEqual(rTracker.shy, true, 'Internal-only Route tracker must be SHYED when trackPathNull is false');
+
+    // 3. Verify compiled HTML contains new Pin IN/OUT marker & Auto-Shy UI controls + compositionRig shy
+    const compRigSrc = fs.readFileSync(path.join(root, 'host/modules/compositionRig.jsx'), 'utf8');
+    assert.strictEqual(compRigSrc.includes('orbitLayer.shy = true'), true, 'compositionRig must shy internal OpenGeo Camera Orbit null');
+    const htmlPin = fs.readFileSync(path.join(root, 'client/partials/03-modal-spatial-pin.html'), 'utf8');
+    assert.strictEqual(htmlPin.includes('id="pin-opt-markers"'), true, 'Spatial Pin UI must expose IN/OUT Markers toggle');
+    assert.strictEqual(htmlPin.includes('id="pin-duration-input"'), true, 'Spatial Pin UI must expose Marker duration input');
+    assert.strictEqual(htmlPin.includes('id="pin-opt-autoshy"'), true, 'Spatial Pin UI must expose Auto-Shy Sub-layers toggle');
+  });
+
   console.log('====================================');
   console.log(`Post-Audit Regression Tests: ${passed} passed, ${failed} failed`);
   console.log('====================================');

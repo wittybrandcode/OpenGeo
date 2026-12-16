@@ -992,9 +992,11 @@ function opengeoPathSetupRig(outerComp, mapLayerName, primaryShape, payload, fea
     created += opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape, vehRes.tracker, payload, featurePrefix);
   }
 
-  // 6. Timeline hygiene (unified label color + auto-shy supporting sub-layers)
+  // 6. Timeline hygiene (unified label color + auto-shy supporting sub-layers;
+  // keep primaryShape + user-requested Vehicle Tracker Null visible as control layers)
   if (typeof opengeoRouteApplyTimelineHygiene === 'function') {
-    opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload);
+    var pathExtraVisible = (payload.trackPathNull === true && vehRes.tracker) ? [vehRes.tracker] : null;
+    opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload, pathExtraVisible);
   }
   return created;
 }

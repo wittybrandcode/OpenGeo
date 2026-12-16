@@ -1,0 +1,122 @@
+/* ============================================================================
+ * OpenGeo — Spatial Pins Studio Styles (Ring 2: 08-spatial-pins)
+ * Uses Ring 0 .og-studio-* shell primitives + isolated .pin-* namespace only.
+ * ============================================================================ */
+
+.pin-studio-badge {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #60a5fa;
+}
+
+.pin-tool-active {
+  background: rgba(59, 130, 246, 0.24) !important;
+  border-color: rgba(96, 165, 250, 0.65) !important;
+  color: #dbeafe !important;
+}
+
+.pin-studio-inspector {
+  width: 310px;
+}
+
+.pin-inline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pin-alt-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pin-alt-input {
+  width: 74px !important;
+  text-align: right;
+}
+
+.pin-manager-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.pin-manager-card:hover {
+  background: rgba(59, 130, 246, 0.1);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.pin-manager-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid #ffffff;
+}
+
+.pin-manager-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.pin-manager-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pin-manager-meta {
+  font-size: 9.5px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-manager-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pin-manager-act-btn {
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pin-manager-act-btn:hover {
+  background: rgba(56, 189, 248, 0.2);
+  color: #ffffff;
+}
+
+.pin-manager-act-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fecaca;
+}
+
+.pin-manager-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.45;
+}
+

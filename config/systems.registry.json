@@ -60,6 +60,8 @@
         "JobManager",
         "AEBridge",
         "DialogManager",
+        "SceneRefsPopover",
+        "StudioWorkspaceController",
         "Toast",
         "TooltipManager",
         "OperationPresenter",
@@ -106,6 +108,8 @@
           "js/ui/TooltipManager.js",
           "js/ui/OperationPresenter.js",
           "js/ui/DialogManager.js",
+          "js/ui/SceneRefsPopover.js",
+          "js/ui/StudioWorkspaceController.js",
           "js/ui/ToolbarController.js",
           "js/app.js"
         ]
@@ -497,6 +501,7 @@
         "GeoJSONEngine",
         "FeatureManager",
         "FeatureOverlayLayer",
+        "SceneContextRenderer",
         "LayersPanel"
       ],
       "client": {
@@ -511,6 +516,7 @@
           "js/core/FeatureTypeRegistry.js",
           "js/core/GeoJSONEngine.js",
           "js/overlays/FeatureOverlayLayer.js",
+          "js/overlays/SceneContextRenderer.js",
           "js/ui/LayersPanel.js",
           "js/core/FeatureManager.js"
         ]
@@ -554,15 +560,19 @@
       "domRootId": "spatial-pin-modal",
       "globals": [
         "SpatialPin",
+        "PinCanvasEditor",
         "SpatialPinModal"
       ],
       "client": {
         "partials": [
           "partials/03-modal-spatial-pin.html"
         ],
-        "styles": [],
+        "styles": [
+          "modules/17-pin-studio.css"
+        ],
         "scripts": [
           "js/ae/SpatialPin.js",
+          "js/ui/pin-studio/PinCanvasEditor.js",
           "js/ui/SpatialPinModal.js"
         ]
       },
@@ -596,6 +606,7 @@
       "globals": [
         "GeoJSONValidator",
         "GeoJSONLayer",
+        "GeoJSONSceneMatcher",
         "GeoJSONCanvasView",
         "GeoJSONTableView",
         "GeoJSONImportModal"
@@ -610,6 +621,7 @@
         "scripts": [
           "js/core/GeoJSONValidator.js",
           "js/overlays/GeoJSONLayer.js",
+          "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
           "js/ui/geojson-studio/GeoJSONCanvasView.js",
           "js/ui/geojson-studio/GeoJSONTableView.js",
           "js/ui/GeoJSONImportModal.js"

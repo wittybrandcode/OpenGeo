@@ -14,6 +14,18 @@
       this._studios = new Map();
       this._geoParser = options.geoParser || null;
       this._placeSearch = options.placeSearch || null;
+      this._sceneRenderer = options.sceneRenderer || null;
+      this._scenePopover = options.scenePopover || null;
+      this._workspace = options.workspace || null;
+    }
+
+    setSceneServices(renderer, popover) {
+      this._sceneRenderer = renderer || null;
+      this._scenePopover = popover || null;
+    }
+
+    setWorkspaceController(workspace) {
+      this._workspace = workspace || null;
     }
 
     setGeoParser(parserFn) {
@@ -192,6 +204,99 @@
           register(name, ctrl) { self.registerStudio(name, ctrl); },
           get(name) { return self.getStudio(name); },
           open(name, featureId) { return self.openStudio(name, featureId); }
+        }),
+        scene: Object.freeze({
+          getPrefs() {
+            return self._sceneRenderer && typeof self._sceneRenderer.getPrefs === 'function'
+              ? self._sceneRenderer.getPrefs()
+              : { enabled: true, routes: true, paths: true, regions: true, pins: true, labels: true, snap: true, opacity: 0.58 };
+          },
+          setPrefs(partial) {
+            return self._sceneRenderer && typeof self._sceneRenderer.setPrefs === 'function'
+              ? self._sceneRenderer.setPrefs(partial)
+              : null;
+          },
+          getSummary(excludeFeatureId) {
+            return self._sceneRenderer && typeof self._sceneRenderer.getSummary === 'function'
+              ? self._sceneRenderer.getSummary(excludeFeatureId)
+              : { routes: 0, paths: 0, regions: 0, pins: 0, total: 0 };
+          },
+          renderBackdrop(ctx2d, viewport, opts) {
+            return self._sceneRenderer && typeof self._sceneRenderer.renderBackdrop === 'function'
+              ? self._sceneRenderer.renderBackdrop(ctx2d, viewport, opts)
+              : { snapNodes: [], hitTargets: [] };
+          },
+          findSnapNode(snapNodes, pt, radiusPx) {
+            return self._sceneRenderer && typeof self._sceneRenderer.findSnapNode === 'function'
+              ? self._sceneRenderer.findSnapNode(snapNodes, pt, radiusPx)
+              : null;
+          },
+          renderSnapIndicator(ctx2d, snapNode) {
+            if (self._sceneRenderer && typeof self._sceneRenderer.renderSnapIndicator === 'function') {
+              self._sceneRenderer.renderSnapIndicator(ctx2d, snapNode);
+            }
+          },
+          hitTestFeature(hitTargets, pt, radiusPx) {
+            return self._sceneRenderer && typeof self._sceneRenderer.hitTestFeature === 'function'
+              ? self._sceneRenderer.hitTestFeature(hitTargets, pt, radiusPx)
+              : null;
+          },
+          getSceneBounds(excludeFeatureId) {
+            return self._sceneRenderer && typeof self._sceneRenderer.getSceneBounds === 'function'
+              ? self._sceneRenderer.getSceneBounds(excludeFeatureId)
+              : null;
+          },
+          getActiveSceneGeoPrimitives(excludeFeatureId) {
+            return self._sceneRenderer && typeof self._sceneRenderer.getActiveSceneGeoPrimitives === 'function'
+              ? self._sceneRenderer.getActiveSceneGeoPrimitives(excludeFeatureId)
+              : { points: [], polylines: [] };
+          },
+          togglePopover(anchorBtn, opts) {
+            if (self._scenePopover && typeof self._scenePopover.toggle === 'function') {
+              self._scenePopover.toggle(anchorBtn, opts);
+            }
+          },
+          closePopover() {
+            if (self._scenePopover && typeof self._scenePopover.close === 'function') {
+              self._scenePopover.close();
+            }
+          }
+        }),
+        workspace: Object.freeze({
+          registerTab(def) {
+            return self._workspace && typeof self._workspace.registerTab === 'function'
+              ? self._workspace.registerTab(def) : null;
+          },
+          openTab(tabId, opts) {
+            return self._workspace && typeof self._workspace.openTab === 'function'
+              ? self._workspace.openTab(tabId, opts) : false;
+          },
+          switchTab(tabId) {
+            return self._workspace && typeof self._workspace.switchTab === 'function'
+              ? self._workspace.switchTab(tabId) : false;
+          },
+          getActiveTabId() {
+            return self._workspace && typeof self._workspace.getActiveTabId === 'function'
+              ? self._workspace.getActiveTabId() : null;
+          },
+          syncCameraFrom(tabId, camera) {
+            if (self._workspace && typeof self._workspace.syncCameraFrom === 'function') {
+              self._workspace.syncCameraFrom(tabId, camera);
+            }
+          },
+          getSharedCamera() {
+            return self._workspace && typeof self._workspace.getSharedCamera === 'function'
+              ? self._workspace.getSharedCamera() : null;
+          },
+          jumpToFeature(featureId) {
+            return self._workspace && typeof self._workspace.jumpToFeature === 'function'
+              ? self._workspace.jumpToFeature(featureId) : false;
+          },
+          refreshTabStrips() {
+            if (self._workspace && typeof self._workspace.refreshTabStrips === 'function') {
+              self._workspace.refreshTabStrips();
+            }
+          }
         })
       });
     }

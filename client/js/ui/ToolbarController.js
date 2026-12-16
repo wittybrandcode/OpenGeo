@@ -418,6 +418,13 @@ class ToolbarController {
       ? app.featureManager.getGeoJSONFeatures()
       : [];
     const editTargetId = targetFeatureId || (addedMaps.length > 0 ? addedMaps[0].id : null);
+    if (typeof app.geoJSONImportModal.setOnApply === 'function') {
+      app.geoJSONImportModal.setOnApply(async (appliedConfig) => {
+        if (!appliedConfig || !appliedConfig.validation) return null;
+        const fInfo = appliedConfig.fileInfo || { name: 'GeoJSON', size: 0 };
+        return this._completeGeoJSONImport(this._geoJsonLoadRevision || sessionRev, appliedConfig.validation, fInfo, appliedConfig);
+      });
+    }
 
     let importConfig = null;
     try {
@@ -664,6 +671,13 @@ class ToolbarController {
       if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') {
         app.geoJSONLayer.clearGeoJSON();
       }
+      if (typeof app.geoJSONImportModal.setOnApply === 'function') {
+        app.geoJSONImportModal.setOnApply(async (appliedConfig) => {
+          if (!appliedConfig || !appliedConfig.validation) return null;
+          const fInfo = appliedConfig.fileInfo || file;
+          return this._completeGeoJSONImport(this._geoJsonLoadRevision || revision, appliedConfig.validation, fInfo, appliedConfig);
+        });
+      }
       try {
         importConfig = await app.geoJSONImportModal.open(validation, { name: file.name, size: file.size });
       } catch (modalErr) {
@@ -746,10 +760,11 @@ class ToolbarController {
         const message = `GeoJSON preview loaded: ${file.name}. It is available in Layers and can be sent to AE after creating a composition.`;
         globalEventBus.emit('toast:show', { message, type: 'info', duration: 7000 });
         globalEventBus.emit('ui:status', { message: 'GeoJSON preview only — no active Map composition.', isError: false });
+        return previewPayload.featureId;
       } catch (error) {
         globalEventBus.emit('toast:show', { message: `GeoJSON is visible, but could not be added to Layers: ${error.message}`, type: 'error', duration: 7000 });
       }
-      return;
+      return null;
     }
     if (!app.vectorMapManager || typeof app.vectorMapManager.drawGeoJSONInAE !== 'function') {
       globalEventBus.emit('toast:show', { message: 'GeoJSON preview loaded, but the After Effects drawing service is unavailable.', type: 'error', duration: 6000 });
@@ -782,6 +797,7 @@ class ToolbarController {
         type: 'success', duration: 5000
       });
       globalEventBus.emit('ui:status', { message: isEditing ? 'GeoJSON map updated in After Effects.' : 'GeoJSON preview and AE drawing complete.', isError: false });
+      return (aeResult && aeResult.featureId) || previewPayload.featureId;
     } catch (error) {
       if (revision !== this._geoJsonLoadRevision) return;
       try { await registerPreviewOnly(); }

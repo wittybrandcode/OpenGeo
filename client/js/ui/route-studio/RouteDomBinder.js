@@ -145,6 +145,14 @@
       this._listen(el.fitBtn, 'click', () => this._fitEndpoints());
       if (el.toggleGhostsBtn) {
         this._listen(el.toggleGhostsBtn, 'click', () => {
+          const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+          if (scene && typeof scene.togglePopover === 'function') {
+            scene.togglePopover(el.toggleGhostsBtn, {
+              excludeFeatureId: this._editingFeatureId,
+              onFitScene: () => this._fitProjectScene && this._fitProjectScene()
+            });
+            return;
+          }
           this._showOtherRoutes = !this._showOtherRoutes;
           el.toggleGhostsBtn.classList.toggle('active-ghosts', this._showOtherRoutes);
           if (!this._showOtherRoutes) {
@@ -152,6 +160,12 @@
             this._activeSnapNode = null;
           }
           this._scheduleMapRender();
+        });
+      }
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function' && !this._scenePrefsUnsub) {
+        this._scenePrefsUnsub = globalEventBus.on('studio:scenePrefsChanged', () => {
+          if (this._syncSceneRefsBadge) this._syncSceneRefsBadge();
+          if (this.isOpen) this._scheduleMapRender();
         });
       }
       this._listen(el.zoomInBtn, 'click', () => this._zoomBy(0.9));

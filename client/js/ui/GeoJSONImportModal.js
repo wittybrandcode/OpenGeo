@@ -135,6 +135,7 @@
       this._elements.selectAllBtn = document.getElementById('geojson-select-all');
       this._elements.deselectAllBtn = document.getElementById('geojson-deselect-all');
       this._elements.invertBtn = document.getElementById('geojson-invert-selection');
+      this._elements.selectAlongSceneBtn = document.getElementById('geojson-select-along-scene-btn');
       this._elements.tableContainer = this._elements.overlay.querySelector('.geojson-table-container');
       this._elements.tbody = document.getElementById('geojson-features-tbody');
       this._elements.modeSeparate = document.getElementById('geojson-mode-opt-separate');
@@ -172,6 +173,7 @@
       this._elements.mapBoxBtn = document.getElementById('geojson-map-box-btn');
       this._elements.mapZoomInBtn = document.getElementById('geojson-map-zoom-in');
       this._elements.mapZoomOutBtn = document.getElementById('geojson-map-zoom-out');
+      this._elements.sceneRefsBtn = document.getElementById('geojson-scene-refs-btn');
       this._elements.mapHoverBadge = document.getElementById('geojson-map-hover-badge');
 
       this._bindEvents();
@@ -196,6 +198,26 @@
         });
       }
       this._listen(el.peekBtn, 'click', () => this.togglePeekMode());
+      if (el.selectAlongSceneBtn) {
+        this._listen(el.selectAlongSceneBtn, 'click', () => this.selectAlongScene && this.selectAlongScene());
+      }
+      if (el.sceneRefsBtn) {
+        this._listen(el.sceneRefsBtn, 'click', () => {
+          const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+          if (scene && typeof scene.togglePopover === 'function') {
+            scene.togglePopover(el.sceneRefsBtn, {
+              excludeFeatureId: this._editingFeatureId,
+              onFitScene: () => this._fitProjectScene && this._fitProjectScene()
+            });
+          }
+        });
+      }
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function' && !this._scenePrefsUnsub) {
+        this._scenePrefsUnsub = globalEventBus.on('studio:scenePrefsChanged', () => {
+          this._syncSceneRefsBadge();
+          if (this.isOpen) this._scheduleMapRender();
+        });
+      }
       this._listen(el.closeBtn, 'click', () => this.cancel());
       this._listen(el.cancelBtn, 'click', () => this.cancel());
       this._listen(el.importBtn, 'click', () => this._handleImport());
@@ -568,6 +590,9 @@
         });
       }
 
+      this._syncSceneRefsBadge();
+      const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+      if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
       this._resizeModalCanvas();
       if (this.features.length > 0) this._fitModalView();
       else this._scheduleTileRequests();
@@ -575,7 +600,10 @@
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => {
           if (!this.isOpen) return;
-          this._resizeModalCanvas();
+          this._syncSceneRefsBadge();
+      const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+      if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
+      this._resizeModalCanvas();
           if (this.features.length > 0) this._fitModalView();
           this._renderModalMap();
         });
@@ -598,7 +626,25 @@
       });
     }
 
+    _syncSceneRefsBadge() {
+      const btn = this._elements && this._elements.sceneRefsBtn;
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (!btn || !scene) return;
+      const prefs = scene.getPrefs();
+      const summary = scene.getSummary(this._editingFeatureId);
+      btn.classList.toggle('active', prefs.enabled !== false && summary.total > 0);
+      const lbl = btn.querySelector('span');
+      if (lbl) lbl.textContent = summary.total > 0 ? `Scene (${summary.total})` : 'Scene';
+    }
+
+    setOnApply(fn) {
+      this._onApply = typeof fn === 'function' ? fn : null;
+    }
+
     close(options = {}) {
+      this._onApply = null;
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.closePopover === 'function') scene.closePopover();
       const cancelling = !options || options.cancelling !== false;
       if (cancelling && this.app && this.app.toolbarController && typeof this.app.toolbarController.cancelPendingGeoJSONRead === 'function') {
         this.app.toolbarController.cancelPendingGeoJSONRead();
@@ -787,6 +833,23 @@
         blocColor
       };
 
+      if (typeof this._onApply === 'function') {
+        if (this._applying) return;
+        this._applying = true;
+        const btn = this._elements.importBtn, lbl = this._elements.importBtnLabel, prevText = lbl ? lbl.textContent : '';
+        if (btn) btn.disabled = true;
+        if (lbl) lbl.textContent = 'Applying...';
+        Promise.resolve(this._onApply(importPayload)).then((appliedId) => {
+          if (appliedId) this._editingFeatureId = appliedId;
+          if (this.app && this.app.featureManager && typeof this.app.featureManager.getGeoJSONFeatures === 'function') this._availableMaps = this.app.featureManager.getGeoJSONFeatures();
+          if (typeof this._syncMapSwitcherUI === 'function') this._syncMapSwitcherUI();
+          this._syncSceneRefsBadge();
+          const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+          if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
+          this._scheduleMapRender();
+        }).finally(() => { this._applying = false; if (btn) btn.disabled = false; if (lbl) lbl.textContent = prevText || 'Apply GeoJSON'; });
+        return;
+      }
       this.close({ cancelling: false });
       if (this._resolveConfirm) {
         this._resolveConfirm(importPayload);
@@ -812,6 +875,10 @@
       if (this._resizeObserver) {
         try { this._resizeObserver.disconnect(); } catch (_roErr) {}
         this._resizeObserver = null;
+      }
+      if (this._scenePrefsUnsub) {
+        try { this._scenePrefsUnsub(); } catch (_spErr) {}
+        this._scenePrefsUnsub = null;
       }
       this._onModalKeyDown = null;
       this._modalLayer = null;

@@ -1,6 +1,7 @@
   <!-- GeoJSON Interactive Map Import Modal (OpenGeo Native Toolbar + Right Selected Sidebar) -->
   <div id="geojson-import-modal" class="geojson-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="geojson-modal-title">
     <div class="geojson-modal-panel geojson-split-panel">
+      <div class="og-studio-tabbar-slot" data-studio-tabbar="geojson"></div>
       <!-- Unified Icon Top Bar matching OpenGeo Toolbar -->
       <div class="toolbar geojson-single-topbar">
         <div class="geojson-topbar-group geojson-topbar-file">
@@ -37,6 +38,10 @@
           <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-out" title="Zoom out" aria-label="Zoom out">
             <i data-lucide="zoom-out"></i>
           </button>
+          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-scene-refs-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins)" aria-label="Project Scene reference layers">
+            <i data-lucide="layers"></i>
+            <span>Scene</span>
+          </button>
         </div>
 
         <div class="toolbar-divider"></div>
@@ -51,6 +56,9 @@
           </button>
           <button type="button" class="toolbar-btn" id="geojson-invert-selection" title="Invert selection" aria-label="Invert selection">
             <i data-lucide="refresh-cw"></i>
+          </button>
+          <button type="button" class="toolbar-btn" id="geojson-select-along-scene-btn" title="Select regions intersecting active project Route Arcs, Ground Paths, and Spatial Pins" aria-label="Select regions along project scene">
+            <i data-lucide="waypoints"></i>
           </button>
         </div>
 
@@ -202,17 +210,17 @@
         </div>
       </div>
 
-      <!-- Slim Native Footer -->
-      <div class="geojson-modal-footer">
-        <div class="geojson-footer-left">
-          <span class="geojson-footer-status" id="geojson-footer-status">Ready</span>
+      <!-- Unified Studio Footer -->
+      <div class="og-studio-footer">
+        <div class="og-studio-footer-left">
+          <span class="og-studio-footer-summary" id="geojson-footer-status">Ready</span>
           <div id="geojson-lod-badge-container"></div>
         </div>
-        <div class="geojson-footer-actions">
-          <button type="button" class="geojson-btn geojson-btn-secondary" id="geojson-btn-cancel" title="Cancel GeoJSON import" aria-label="Cancel GeoJSON import">Cancel</button>
-          <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-btn-import" title="Import selected features to After Effects" aria-label="Import selected features to After Effects">
+        <div class="og-studio-footer-actions">
+          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="geojson-btn-cancel" title="Close GeoJSON Studio" aria-label="Close GeoJSON Studio">Close</button>
+          <button type="button" class="og-studio-btn og-studio-btn-primary" id="geojson-btn-import" title="Apply selected GeoJSON features to After Effects and stay in Studio" aria-label="Apply selected GeoJSON features">
             <i data-lucide="check"></i>
-            <span id="geojson-import-btn-label">Import Selected (0)</span>
+            <span id="geojson-import-btn-label">Apply GeoJSON (0)</span>
           </button>
         </div>
       </div>

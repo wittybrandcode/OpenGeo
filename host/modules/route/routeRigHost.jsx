@@ -100,6 +100,9 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
 }
 
 function opengeoRouteAddInOutMarkers(layer, tIn, tOut) {
+  if (typeof opengeoVectorAddInOutMarkers === 'function') {
+    return opengeoVectorAddInOutMarkers(layer, tIn, tOut);
+  }
   if (!layer) return false;
   try {
     var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
@@ -761,8 +764,10 @@ function opengeoRouteSetupRig(outerComp, mapLayerName, primaryShape, payload, fe
     }
   }
 
-  // D4: Timeline hygiene (unified label color + Auto-Shy supporting sub-layers)
-  opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload);
+  // D4: Timeline hygiene (unified label color + Auto-Shy supporting sub-layers;
+  // keep primaryShape + user-requested 3D Tracker Null visible as control layers)
+  var visibleControls = (payload.trackPathNull === true && tracker) ? [tracker] : null;
+  opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape, payload, visibleControls);
 
   return created;
 }

@@ -13,6 +13,7 @@
   "globals": [
     "GeoJSONValidator",
     "GeoJSONLayer",
+    "GeoJSONSceneMatcher",
     "GeoJSONCanvasView",
     "GeoJSONTableView",
     "GeoJSONImportModal"
@@ -27,6 +28,7 @@
     "scripts": [
       "js/core/GeoJSONValidator.js",
       "js/overlays/GeoJSONLayer.js",
+      "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
       "js/ui/geojson-studio/GeoJSONCanvasView.js",
       "js/ui/geojson-studio/GeoJSONTableView.js",
       "js/ui/GeoJSONImportModal.js"

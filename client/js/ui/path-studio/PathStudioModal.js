@@ -323,10 +323,18 @@
         if (this.canvasEditor) this.canvasEditor.scheduleRender();
       });
       this._listen(el.toggleGhostsBtn, 'click', () => {
+        const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+        if (scene && typeof scene.togglePopover === 'function') {
+          scene.togglePopover(el.toggleGhostsBtn, { excludeFeatureId: this.editingFeatureId, onFitScene: () => this.canvasEditor && this.canvasEditor.fitProjectScene() });
+          return;
+        }
         this.showOtherRoutes = !this.showOtherRoutes;
         if (el.toggleGhostsBtn) el.toggleGhostsBtn.classList.toggle('active-ghosts', this.showOtherRoutes);
         if (this.canvasEditor) this.canvasEditor.scheduleRender();
       });
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function' && !this._scenePrefsUnsub) {
+        this._scenePrefsUnsub = globalEventBus.on('studio:scenePrefsChanged', () => { this._syncSceneRefsBadge(); if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender(); });
+      }
       this._listen(el.zoomInBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(1); });
       this._listen(el.zoomOutBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(-1); });
 
@@ -503,14 +511,20 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
+      this._syncSceneRefsBadge();
+      const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+      if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
       if (this.canvasEditor) {
         this.canvasEditor.resize();
-        this.canvasEditor.fitToNodes(this.state.nodes);
+        const keepCam = options && options.preserveCamera && options.camera && Number.isFinite(Number(options.camera.centerLat));
+        if (keepCam) this.applyCamera(options.camera);
+        else this.canvasEditor.fitToNodes(this.state.nodes);
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => {
             if (!this.isOpen || !this.canvasEditor) return;
             this.canvasEditor.resize();
-            this.canvasEditor.fitToNodes(this.state.nodes);
+            if (keepCam) this.applyCamera(options.camera);
+            else this.canvasEditor.fitToNodes(this.state.nodes);
           });
         }
       }
@@ -538,9 +552,38 @@
       this.open({ featureId });
     }
 
+    getCamera() {
+      const vp = this.canvasEditor && this.canvasEditor.viewport;
+      return (vp && Number.isFinite(Number(vp.centerLat))) ? { centerLat: Number(vp.centerLat), centerLng: Number(vp.centerLng), zoom: Number(vp.zoom) || 4 } : null;
+    }
+
+    applyCamera(cam) {
+      const vp = this.canvasEditor && this.canvasEditor.viewport;
+      if (!cam || !vp || !Number.isFinite(Number(cam.centerLat)) || !Number.isFinite(Number(cam.centerLng))) return;
+      vp.centerLat = Math.max(-85, Math.min(85, Number(cam.centerLat)));
+      vp.centerLng = Number(cam.centerLng);
+      if (Number.isFinite(Number(cam.zoom))) vp.zoom = Math.max(1.0, Math.min(18, Number(cam.zoom)));
+      if (typeof vp.syncMapState === 'function') vp.syncMapState();
+      this.canvasEditor.scheduleTileRequests();
+      this.canvasEditor.scheduleRender();
+    }
+
+    _syncSceneRefsBadge() {
+      const btn = this._elements && this._elements.toggleGhostsBtn;
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (!btn || !scene) return;
+      const prefs = scene.getPrefs();
+      const summary = scene.getSummary(this.editingFeatureId);
+      btn.classList.toggle('active-ghosts', prefs.enabled !== false);
+      const lbl = btn.querySelector('span');
+      if (lbl) lbl.textContent = summary.total > 0 ? `Scene (${summary.total})` : 'Scene';
+    }
+
     close() {
       this._stopPreviewPlayback();
       this.isOpen = false;
+      const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
+      if (scene && typeof scene.closePopover === 'function') scene.closePopover();
       if (this._elements.modal) {
         this._elements.modal.style.display = 'none';
         this._elements.modal.classList.remove('visible');
@@ -568,6 +611,7 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
+      this._syncSceneRefsBadge();
       this._renderStopList();
       this._updateUndoRedoButtons();
       if (this.canvasEditor) this.canvasEditor.fitToNodes(this.state.nodes);
@@ -1202,7 +1246,8 @@
         el.footerSummary.textContent = `${modeTag} • ${styleName} • ${vehName} • ${distVal.toLocaleString()} ${unit}`;
       }
       if (el.createBtn) {
-        el.createBtn.textContent = this.editingFeatureId ? 'Update Ground Path' : 'Draw Ground Path';
+        const lbl = el.createBtn.querySelector ? (el.createBtn.querySelector('span') || el.createBtn) : el.createBtn;
+        lbl.textContent = 'Apply Ground Path';
       }
       if (this.canvasEditor) this.canvasEditor.scheduleRender();
     }
@@ -1569,46 +1614,45 @@
     }
 
     async _handleSubmit() {
-      if (typeof GeoPathMath === 'undefined') return;
+      if (typeof GeoPathMath === 'undefined' || this._submitting) return;
       if (!Array.isArray(this.state.nodes) || this.state.nodes.length < 2) {
         this._toast('Please place at least 2 points on the map.', 'warning');
         return;
       }
-
+      this._submitting = true;
+      const btn = this._elements && this._elements.createBtn;
+      const btnLbl = btn && btn.querySelector ? (btn.querySelector('span') || btn) : btn;
+      if (btn) btn.disabled = true;
+      if (btnLbl) btnLbl.textContent = 'Applying...';
       const fm = this.app && this.app.featureManager;
       const existing = this.editingFeatureId ? this._findPathFeature(this.editingFeatureId) : null;
       const featureId = this.editingFeatureId || `path-${Date.now().toString(36)}`;
-      const refZoom = (this.app && this.app.mapState && Number.isFinite(this.app.mapState.compZoom))
-        ? this.app.mapState.compZoom
-        : 5;
-
-      const payload = GeoPathMath.buildPathPayload(Object.assign({}, this.state, {
-        featureId,
-        referenceZoom: refZoom
-      }));
-
-      // Try fast non-destructive Live Patch when topology/structure is unchanged
-      if (existing && this._canLivePatch(existing) && fm && typeof fm.patchPathLive === 'function') {
-        try {
-          const patched = await fm.patchPathLive(featureId, payload);
-          if (patched) {
-            this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
-            this.close();
-            this._toast('Updated Ground Path properties live in After Effects!', 'success');
-            return;
-          }
-        } catch (_e) {
-          // Fall through to full redraw if live patch failed
+      const refZoom = (this.app && this.app.mapState && Number.isFinite(this.app.mapState.compZoom)) ? this.app.mapState.compZoom : 5;
+      const payload = GeoPathMath.buildPathPayload(Object.assign({}, this.state, { featureId, referenceZoom: refZoom }));
+      const refreshAfterApply = () => {
+        this.editingFeatureId = featureId;
+        this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        this._syncSwitcherUI(); this._renderManagerList(); this._syncSceneRefsBadge();
+        const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
+        if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
+        if (this.canvasEditor) this.canvasEditor.scheduleRender();
+      };
+      try {
+        if (existing && this._canLivePatch(existing) && fm && typeof fm.patchPathLive === 'function') {
+          if (await fm.patchPathLive(featureId, payload)) { refreshAfterApply(); this._toast('Applied Ground Path changes live in AE!', 'success'); return; }
         }
-      }
-
-      this.close();
-      if (fm && typeof fm.drawPayloadInAE === 'function' && this.app && this.app.activeCompId) {
-        await fm.drawPayloadInAE(payload, 'path');
-        this._toast(`Ground path "${payload.displayName}" ${existing ? 'updated' : 'created'} in AE!`, 'success');
-      } else if (fm && typeof fm.registerPreview === 'function') {
-        await fm.registerPreview(payload, 'path');
-        this._toast(`Ground path "${payload.displayName}" added to map preview.`, 'info');
+        if (fm && typeof fm.drawPayloadInAE === 'function' && this.app && this.app.activeCompId) {
+          await fm.drawPayloadInAE(payload, 'path');
+          this._toast(`Applied "${payload.displayName}" in AE!`, 'success');
+        } else if (fm && typeof fm.registerPreview === 'function') {
+          await fm.registerPreview(payload, 'path');
+          this._toast(`Applied "${payload.displayName}" to map preview.`, 'info');
+        }
+        refreshAfterApply();
+      } catch (err) {
+        this._toast('Ground path apply failed: ' + (err && err.message ? err.message : err), 'error');
+      } finally {
+        this._submitting = false; if (btn) btn.disabled = false; if (btnLbl) btnLbl.textContent = 'Apply Ground Path';
       }
     }
 
@@ -1628,6 +1672,10 @@
       if (this._registryUnsub) {
         try { this._registryUnsub(); } catch (_e) {}
         this._registryUnsub = null;
+      }
+      if (this._scenePrefsUnsub) {
+        try { this._scenePrefsUnsub(); } catch (_e) {}
+        this._scenePrefsUnsub = null;
       }
       if (this.canvasEditor) this.canvasEditor.dispose();
       while (this._domCleanups.length) {
