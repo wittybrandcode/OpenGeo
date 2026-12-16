@@ -37,6 +37,7 @@
         delete item._preChoroplethFillColor;
         this._syncMapPreview();
         this._renderSelectedSidebar();
+        this._scheduleGeoJSONLivePatch();
       });
 
       this._listen(tbody, 'click', (e) => {
@@ -109,6 +110,7 @@
         delete item._preChoroplethFillColor;
         this._syncMapPreview();
         this._renderVisibleWindow();
+        this._scheduleGeoJSONLivePatch();
       });
     },
 
@@ -652,6 +654,7 @@
       if (legendEl) legendEl.textContent = `${result.min.toLocaleString()} -> ${result.max.toLocaleString()}`;
       this._renderRows();
       this._syncMapPreview();
+      this._scheduleGeoJSONLivePatch({ immediate: true });
       this._renderSelectedSidebar();
     },
 
@@ -851,6 +854,30 @@
       const sizes = ['B', 'KB', 'MB'];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+    },
+
+    _computeGeoJSONStructuralSig() {
+      const selIdx = [];
+      for (let i = 0; i < this.features.length; i++) if (this.features[i].selected) selIdx.push(Number.isInteger(this.features[i].rawIndex) ? this.features[i].rawIndex : i);
+      return `${this.activeMode}|${this._elements && this._elements.optSimplify && !this._elements.optSimplify.checked ? 0 : 1}|${selIdx.join(',')}`;
+    },
+    _canGeoJSONLivePatch() {
+      const item = this._editingFeatureId && this._loadedStructuralSig && this.app && this.app.featureRegistry ? this.app.featureRegistry.get(this._editingFeatureId) : null;
+      return Boolean(item && item.hostPresent && this._computeGeoJSONStructuralSig() === this._loadedStructuralSig);
+    },
+    _scheduleGeoJSONLivePatch(opts = {}) {
+      const app = this.app, fid = this._editingFeatureId, lp = app && app.systemContext && app.systemContext.livePatch;
+      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !this._canGeoJSONLivePatch()) return;
+      lp.schedule(`geojson:${fid}`, async () => {
+        if (this._editingFeatureId !== fid || !this._canGeoJSONLivePatch() || !app.vectorMapManager || !app.featureManager) return false;
+        const selected = this.features.filter(f => f.selected);
+        if (!selected.length) return false;
+        const createLabels = this._elements.optLabels ? this._elements.optLabels.checked : true, standUpright = this._elements.optUpright ? Boolean(this._elements.optUpright.checked) : false;
+        const blocName = this._elements.blocName ? this._elements.blocName.value.trim() : 'Unified Bloc', blocColor = this._elements.blocColor ? this._elements.blocColor.value : '#10b981';
+        const importConfig = { mode: this.activeMode, editingFeatureId: fid, selectedFeatures: selected.map(s => s.rawFeature), featureMetas: selected, createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true };
+        const previewPayload = app.vectorMapManager.buildGeoJSONPreviewPayload(this.validation, (this.fileInfo && this.fileInfo.name) || 'GeoJSON', { importConfig });
+        return app.featureManager.patchGeoJSONStylesLive(fid, previewPayload, { showLabel: createLabels, standUpright });
+      }, opts);
     },
 
     _escapeHtml(str) {

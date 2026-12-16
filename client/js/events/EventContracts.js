@@ -38,7 +38,8 @@ const OpenGeoEvents = Object.freeze({
   COMPOSITION_RESIZED: 'composition:resized',
   STUDIO_TAB_CHANGED: 'studio:tabChanged',
   STUDIO_CAMERA_SYNCED: 'studio:cameraSynced',
-  STUDIO_SCENE_PREFS_CHANGED: 'studio:scenePrefsChanged'
+  STUDIO_SCENE_PREFS_CHANGED: 'studio:scenePrefsChanged',
+  STUDIO_LIVE_SYNC_STATE: 'studio:liveSyncState'
 });
 
 const isObject = value => !!value && typeof value === 'object';
@@ -85,7 +86,8 @@ const OpenGeoEventCatalog = Object.freeze({
   'composition:resized': { owner: 'AESyncEngine', mode: 'sync', publishers: ['AESyncEngine'], subscribers: ['App'], validate: value => isObject(value) && Number.isFinite(value.width) && Number.isFinite(value.height) },
   'studio:tabChanged': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && typeof value.tabId === 'string' },
   'studio:cameraSynced': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController', 'FeatureStudios'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && Number.isFinite(value.centerLat) && Number.isFinite(value.centerLng) },
-  'studio:scenePrefsChanged': { owner: 'SceneContextRenderer', mode: 'sync', publishers: ['SceneContextRenderer'], subscribers: ['FeatureStudios'], validate: isObject }
+  'studio:scenePrefsChanged': { owner: 'SceneContextRenderer', mode: 'sync', publishers: ['SceneContextRenderer'], subscribers: ['FeatureStudios'], validate: isObject },
+  'studio:liveSyncState': { owner: 'LivePropertyPatcher', mode: 'sync', publishers: ['LivePropertyPatcher'], subscribers: ['StudioWorkspaceController', 'FeatureStudios'], validate: isObject }
 });
 
 const OpenGeoEventContracts = {

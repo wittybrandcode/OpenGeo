@@ -14,7 +14,10 @@
     "GeoPathMath",
     "RoadRoutingService",
     "PathStopListView",
+    "PathCanvasRenderer",
     "PathCanvasEditor",
+    "PathStudioDomBinder",
+    "PathManagerView",
     "PathStudioModal"
   ],
   "client": {
@@ -28,12 +31,16 @@
       "js/core/geometry/GeoPathMath.js",
       "js/core/routing/RoadRoutingService.js",
       "js/ui/path-studio/PathStopListView.js",
+      "js/ui/path-studio/PathCanvasRenderer.js",
       "js/ui/path-studio/PathCanvasEditor.js",
+      "js/ui/path-studio/PathStudioDomBinder.js",
+      "js/ui/path-studio/PathManagerView.js",
       "js/ui/path-studio/PathStudioModal.js"
     ]
   },
   "host": {
     "includes": [
+      "modules/path/pathStopsHost.jsx",
       "modules/pathHost.jsx"
     ],
     "commands": [

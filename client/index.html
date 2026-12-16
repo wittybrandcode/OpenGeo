@@ -647,6 +647,7 @@
           <div class="og-studio-manager-head">
             <span class="og-studio-manager-head-title">Comp Pins</span>
             <div class="og-studio-manager-head-actions">
+              <button type="button" class="og-studio-tiny-btn" id="pin-new-btn" title="Start placing a new Spatial Pin">+ New</button>
               <button type="button" class="og-studio-tiny-btn" id="pin-use-center-btn" title="Place pin at current map center">Center</button>
             </div>
           </div>
@@ -658,7 +659,7 @@
           <canvas class="og-studio-map-canvas" id="pin-modal-map-canvas"></canvas>
 
           <div class="og-studio-map-toolbar">
-            <div class="og-studio-map-toolbar-group" role="group" aria-label="Pin placement tools">
+            <div class="og-studio-toolbar-group" role="group" aria-label="Pin placement tools">
               <button type="button" class="og-studio-tool-btn pin-tool-active" id="pin-mode-pick" title="Click or drag on map to position the 3D Spatial Pin (snaps to Arcs, Paths, Regions)">
                 <i data-lucide="map-pin"></i>
                 <span>Place Pin</span>
@@ -682,8 +683,8 @@
             </div>
           </div>
 
-          <div class="og-studio-map-bottom-hud">
-            <div class="og-studio-map-hint" id="pin-map-hint">Click anywhere on map or snap to any Arc / Path / Region node</div>
+          <div class="og-studio-map-bottom">
+            <div class="og-studio-hint-badge" id="pin-map-hint">Click anywhere on map or snap to any Arc / Path / Region node</div>
             <div class="og-studio-zoom-stack">
               <button type="button" class="og-studio-zoom-btn" id="pin-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
               <button type="button" class="og-studio-zoom-btn" id="pin-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
@@ -693,9 +694,11 @@
 
         <!-- Right: Spatial Pin Inspector -->
         <div class="og-studio-inspector pin-studio-inspector">
-          <div class="og-studio-inspector-scroll">
+          <div class="og-studio-inspector-body">
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>Pin Identity &amp; Coordinates</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="map-pin"></i>Pin Identity &amp; Coordinates</span>
+              </div>
               <div class="og-studio-field">
                 <label class="og-studio-label" for="pin-name-input">Pin Name / Label</label>
                 <input type="text" class="og-studio-input" id="pin-name-input" value="Spatial Pin" maxlength="80" placeholder="e.g. Landmark, Capital, Point of Interest" title="Spatial pin layer name">
@@ -713,20 +716,22 @@
             </div>
 
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>Attach AE Components</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="layers"></i>Attach AE Components</span>
+              </div>
               <div class="pin-options-grid">
                 <label class="pin-check-row">
                   <input type="checkbox" id="pin-opt-graphic" checked>
                   <span class="pin-check-text">
-                    <strong>Vector Marker</strong>
-                    <small>3D geometric marker with center core dot</small>
+                    <strong>Map Pin Icon</strong>
+                    <small>3D teardrop map pin with halo ring &amp; shadow</small>
                   </span>
                 </label>
                 <label class="pin-check-row">
                   <input type="checkbox" id="pin-opt-label" checked>
                   <span class="pin-check-text">
-                    <strong>Text Label</strong>
-                    <small>3D editable text layer offset above pin</small>
+                    <strong>Text Label Badge</strong>
+                    <small>3D boxed label with matching pin-color border</small>
                   </span>
                 </label>
                 <label class="pin-check-row">
@@ -740,7 +745,9 @@
             </div>
 
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>3D Behavior &amp; Appearance</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="sliders"></i>3D Behavior, Markers &amp; Style</span>
+              </div>
               <div class="pin-radio-grid">
                 <label class="pin-radio-row">
                   <input type="radio" name="pin-scale-mode" value="maintain" checked>
@@ -788,7 +795,7 @@
               </div>
 
               <div class="og-studio-field">
-                <label class="og-studio-label">Marker Color</label>
+                <label class="og-studio-label" for="pin-color-custom">Pin Color</label>
                 <div class="pin-color-palette" id="pin-color-palette">
                   <button type="button" class="pin-color-pill active" data-color="#1473e6" style="background: #1473e6;" title="Blue pin marker" aria-label="Blue pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#e74c3c" style="background: #e74c3c;" title="Red pin marker" aria-label="Red pin marker"></button>
@@ -796,6 +803,8 @@
                   <button type="button" class="pin-color-pill" data-color="#f39c12" style="background: #f39c12;" title="Gold pin marker" aria-label="Gold pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#9b59b6" style="background: #9b59b6;" title="Purple pin marker" aria-label="Purple pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#ffffff" style="background: #ffffff;" title="White pin marker" aria-label="White pin marker"></button>
+                  <input type="color" class="pin-color-custom" id="pin-color-custom" value="#1473e6" title="Pick any custom pin color" aria-label="Custom pin color">
+                  <span class="pin-color-hex" id="pin-color-hex">#1473E6</span>
                 </div>
               </div>
             </div>
@@ -947,7 +956,7 @@
               <div class="geojson-empty-icon"><i data-lucide="file-up"></i></div>
               <h4 id="geojson-empty-title">GeoJSON Map Import Studio</h4>
               <p id="geojson-empty-desc">Open a <code>.geojson</code> or <code>.json</code> file here (or drop it on the map), then click or box-select only the regions you want to send to After Effects.</p>
-              <button type="button" class="geojson-btn geojson-btn-primary" id="geojson-dropzone-browse-btn" title="Browse and load a GeoJSON file into the preview map" aria-label="Browse GeoJSON file">
+              <button type="button" class="og-studio-btn og-studio-btn-primary" id="geojson-dropzone-browse-btn" title="Browse and load a GeoJSON file into the preview map" aria-label="Browse GeoJSON file">
                 <i data-lucide="folder-open"></i>
                 <span>Open GeoJSON File...</span>
               </button>
@@ -1114,30 +1123,30 @@
 
   <!-- Modal: Route Arc Studio (Interactive Map Picker + Start/End Discs + 3D/2D Arch) -->
   <div class="og-studio-overlay" id="route-arc-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="route-modal-title">
-    <div class="og-studio-panel route-studio-panel">
+    <div class="og-studio-panel">
       <div class="og-studio-tabbar-slot" data-studio-tabbar="route"></div>
-      <div class="route-studio-topbar">
-        <div class="route-studio-title-group">
-          <div class="route-studio-badge"><i data-lucide="navigation"></i></div>
-          <h3 class="route-studio-title" id="route-modal-title">Route Arc Studio</h3>
-          <span class="route-studio-metrics" id="route-metrics-badge">5,837 km</span>
-          <select id="route-active-select" class="route-studio-switcher" style="display: none;" title="Switch existing route to edit" aria-label="Switch existing route to edit"></select>
+      <div class="og-studio-topbar">
+        <div class="og-studio-title-group">
+          <div class="og-studio-badge route-studio-badge"><i data-lucide="navigation"></i></div>
+          <h3 class="og-studio-title" id="route-modal-title">Route Arc Studio</h3>
+          <span class="og-studio-metrics route-studio-metrics" id="route-metrics-badge">5,837 km</span>
+          <select id="route-active-select" class="og-studio-switcher" style="display: none;" title="Switch existing route to edit" aria-label="Switch existing route to edit"></select>
         </div>
-        <div class="route-studio-topbar-actions">
-          <button type="button" class="route-topbar-btn active" id="route-manager-toggle-btn" title="Show or hide Composition Arc Manager">
+        <div class="og-studio-topbar-actions">
+          <button type="button" class="og-studio-topbar-btn active" id="route-manager-toggle-btn" title="Show or hide Composition Arc Manager">
             <i data-lucide="layers"></i>
             <span id="route-manager-count-label">Routes (0)</span>
           </button>
-          <button type="button" class="route-topbar-btn" id="route-scan-comp-btn" title="Scan active After Effects composition for existing routes">
+          <button type="button" class="og-studio-topbar-btn" id="route-scan-comp-btn" title="Scan active After Effects composition for existing routes">
             <i data-lucide="refresh-cw"></i>
             <span>Scan Comp</span>
           </button>
-          <button type="button" class="route-topbar-btn" id="route-import-file-btn" title="Import routes from a local CSV or GPX file">
+          <button type="button" class="og-studio-topbar-btn" id="route-import-file-btn" title="Import routes from a local CSV or GPX file">
             <i data-lucide="file-up"></i>
             <span>CSV / GPX</span>
           </button>
           <input type="file" id="route-import-file-input" accept=".csv,.gpx,.txt" style="display: none;">
-          <button type="button" class="route-topbar-btn" id="route-fly-camera-btn" title="Auto-keyframe AE camera flyover along this route">
+          <button type="button" class="og-studio-topbar-btn" id="route-fly-camera-btn" title="Auto-keyframe AE camera flyover along this route">
             <i data-lucide="video"></i>
             <span>Fly Camera</span>
           </button>
@@ -1148,152 +1157,151 @@
         </div>
       </div>
 
-      <div class="route-studio-workspace">
+      <div class="og-studio-workspace">
         <!-- Far Left: Arc Manager Drawer (Discovered Composition Routes) -->
-        <aside class="route-manager-drawer" id="route-manager-drawer" aria-label="Composition Route Arc Manager">
-          <div class="route-manager-head">
-            <span class="route-manager-head-title">Comp Routes</span>
-            <div class="route-manager-head-actions">
+        <aside class="og-studio-manager-drawer" id="route-manager-drawer" aria-label="Composition Route Arc Manager">
+          <div class="og-studio-manager-head">
+            <span class="og-studio-manager-head-title">Comp Routes</span>
+            <div class="og-studio-manager-head-actions">
               <button type="button" class="og-studio-tiny-btn" id="route-manager-new-btn" title="Create a brand-new route arc">+ New</button>
               <button type="button" class="og-studio-tiny-btn" id="route-stagger-btn" style="display: none;" title="Sequence all composition routes one after another">Stagger</button>
             </div>
           </div>
-          <div class="route-manager-list" id="route-manager-list"></div>
+          <div class="og-studio-manager-list" id="route-manager-list"></div>
         </aside>
 
-        <!-- Left: Interactive Map Picker (Matches GeoJSON Studio) -->
-        <div class="route-map-pane" id="route-modal-map-pane">
-          <canvas class="route-map-canvas" id="route-modal-map-canvas"></canvas>
+        <!-- Center: Interactive Map Picker -->
+        <div class="og-studio-map-pane" id="route-modal-map-pane">
+          <canvas class="og-studio-map-canvas route-map-canvas" id="route-modal-map-canvas"></canvas>
 
-          <div class="route-map-toolbar">
-            <div class="route-map-toolbar-group" role="group" aria-label="Map pick mode">
-              <button type="button" class="route-pick-btn active-start" id="route-mode-pick-start" title="Click map to place Start Point (A)">
-                <span class="route-pick-dot start"></span>
+          <div class="og-studio-map-toolbar">
+            <div class="og-studio-toolbar-group" role="group" aria-label="Map pick mode">
+              <button type="button" class="og-studio-tool-btn active-start" id="route-mode-pick-start" title="Click map to place Start Point (A)">
+                <span class="og-studio-dot route-dot-start"></span>
                 <span>Pick A</span>
               </button>
-              <button type="button" class="route-pick-btn" id="route-mode-pick-end" title="Click map to place End Point (B)">
-                <span class="route-pick-dot end"></span>
+              <button type="button" class="og-studio-tool-btn" id="route-mode-pick-end" title="Click map to place End Point (B)">
+                <span class="og-studio-dot route-dot-end"></span>
                 <span>Pick B</span>
               </button>
-              <button type="button" class="route-pick-btn" id="route-mode-pick-stop" data-pick-mode="pick-stop" title="Click map to add intermediate Multi-Stop Waypoints (A to W1 to B)">
-                <span class="route-pick-dot stop"></span>
+              <button type="button" class="og-studio-tool-btn" id="route-mode-pick-stop" data-pick-mode="pick-stop" title="Click map to add intermediate Multi-Stop Waypoints (A to W1 to B)">
+                <span class="og-studio-dot stop"></span>
                 <span>+ Stop</span>
               </button>
-              <button type="button" class="route-pick-btn" id="route-mode-pick-fan" data-pick-mode="pick-fan" title="Click map to add radiating Hub &amp; Spoke Fan Targets (A to B1, B2)">
-                <span class="route-pick-dot fan"></span>
+              <button type="button" class="og-studio-tool-btn" id="route-mode-pick-fan" data-pick-mode="pick-fan" title="Click map to add radiating Hub &amp; Spoke Fan Targets (A to B1, B2)">
+                <span class="og-studio-dot route-dot-fan"></span>
                 <span>+ Fan</span>
               </button>
-              <button type="button" class="route-pick-btn" id="route-mode-pan" title="Pan map without moving endpoints">
+              <button type="button" class="og-studio-tool-btn" id="route-mode-pan" title="Pan map without moving endpoints">
                 <i data-lucide="hand"></i>
               </button>
-              <button type="button" class="route-pick-btn" id="route-swap-btn" title="Swap Start (A) and End (B)">
+              <button type="button" class="og-studio-tool-btn" id="route-swap-btn" title="Swap Start (A) and End (B)">
                 <i data-lucide="arrow-left-right"></i>
               </button>
-              <button type="button" class="route-pick-btn" id="route-map-fit-btn" title="Fit map to Start and End">
+              <button type="button" class="og-studio-tool-btn" id="route-map-fit-btn" title="Fit map to Start and End">
                 <i data-lucide="maximize-2"></i>
               </button>
-              <button type="button" class="route-pick-btn active-ghosts" id="route-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
+              <button type="button" class="og-studio-tool-btn active-ghosts" id="route-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
                 <i data-lucide="layers"></i>
                 <span>Scene</span>
               </button>
             </div>
 
-            <div class="route-map-search-wrap">
+            <div class="og-studio-search-wrap">
               <i data-lucide="search"></i>
-              <input type="text" id="route-map-search-input" class="route-map-search-input" placeholder="Search city, country or paste URL..." autocomplete="off">
-              <div class="route-map-search-results" id="route-map-search-results"></div>
+              <input type="text" id="route-map-search-input" class="og-studio-search-input" placeholder="Search city, country or paste URL..." autocomplete="off">
+              <div class="og-studio-search-results" id="route-map-search-results"></div>
             </div>
           </div>
 
-          <div class="route-map-bottom-bar">
-            <div class="route-map-bottom-left">
-              <div class="route-playback-bar" id="route-playback-bar">
-                <button type="button" class="route-play-btn" id="route-play-btn" title="Preview route animation playback" aria-label="Play or pause route animation preview">▶</button>
-                <input type="range" id="route-scrub-input" class="route-scrub-input" min="0" max="100" step="1" value="100" title="Scrub route reveal progress">
-                <span class="route-scrub-val" id="route-scrub-val">100%</span>
+          <div class="og-studio-map-bottom">
+            <div class="og-studio-map-bottom-left">
+              <div class="og-studio-playback-bar" id="route-playback-bar">
+                <button type="button" class="og-studio-play-btn" id="route-play-btn" title="Preview route animation playback" aria-label="Play or pause route animation preview">▶</button>
+                <input type="range" id="route-scrub-input" class="og-studio-scrub-input" min="0" max="100" step="1" value="100" title="Scrub route reveal progress">
+                <span class="og-studio-scrub-val" id="route-scrub-val">100%</span>
               </div>
-              <div class="route-map-hint-badge" id="route-map-hint-badge">Click map to set Start (A) • Drag discs A / B or apex handle • Scroll to zoom</div>
+              <div class="og-studio-hint-badge" id="route-map-hint-badge">Click map to set Start (A) • Drag discs A / B or apex handle • Scroll to zoom</div>
             </div>
-            <div class="route-map-zoom-stack">
-              <button type="button" class="route-map-zoom-btn" id="route-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
-              <button type="button" class="route-map-zoom-btn" id="route-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
+            <div class="og-studio-zoom-stack">
+              <button type="button" class="og-studio-zoom-btn" id="route-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+              <button type="button" class="og-studio-zoom-btn" id="route-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
             </div>
           </div>
         </div>
 
-        <!-- Right: Simplified 3-Tab Studio Inspector -->
-        <div class="route-inspector-sidebar">
-          <!-- Always-Visible Quick Bar: 4 Presets + 3 Studio Tabs -->
-          <div class="route-inspector-top">
-            <div class="route-presets-grid" id="route-presets-bar" role="group" aria-label="Broadcast style presets">
-              <button type="button" class="route-preset-btn active" data-preset="news3d" title="News 3D: Golden 3D Arch, Gradient, Glow, Arrow and Pill Callouts">News 3D</button>
-              <button type="button" class="route-preset-btn" data-preset="documentary" title="Documentary: Dashed 2D Curve with Casing, Plane and Tag Callouts">Doc</button>
-              <button type="button" class="route-preset-btn" data-preset="tactical" title="Tactical: Crimson 3D Arch, Comet Trail, Taper, Glow and Pulse Target">Tactical</button>
-              <button type="button" class="route-preset-btn" data-preset="minimal" title="Minimal: Clean Cyan 2D Curve with Hollow Rings and Arrow">Minimal</button>
+        <!-- Right: 3-Tab Studio Inspector -->
+        <div class="og-studio-inspector">
+          <div class="og-studio-inspector-top">
+            <div class="og-studio-presets-grid" id="route-presets-bar" role="group" aria-label="Broadcast style presets">
+              <button type="button" class="og-studio-preset-btn active" data-preset="news3d" title="News 3D: Golden 3D Arch, Gradient, Glow, Arrow and Pill Callouts">News 3D</button>
+              <button type="button" class="og-studio-preset-btn" data-preset="documentary" title="Documentary: Dashed 2D Curve with Casing, Plane and Tag Callouts">Doc</button>
+              <button type="button" class="og-studio-preset-btn" data-preset="tactical" title="Tactical: Crimson 3D Arch, Comet Trail, Taper, Glow and Pulse Target">Tactical</button>
+              <button type="button" class="og-studio-preset-btn" data-preset="minimal" title="Minimal: Clean Cyan 2D Curve with Hollow Rings and Arrow">Minimal</button>
             </div>
-            <div class="route-studio-tabs" id="route-inspector-tabs" role="tablist" aria-label="Route inspector sections">
-              <button type="button" class="route-tab-btn active" data-route-tab="route" role="tab" aria-selected="true" title="Edit route name, endpoints and path shape">Route</button>
-              <button type="button" class="route-tab-btn" data-route-tab="style" role="tab" aria-selected="false" title="Edit stroke style, head marker and label box styling">Style</button>
-              <button type="button" class="route-tab-btn" data-route-tab="motion" role="tab" aria-selected="false" title="Edit animation timing, distance HUD and After Effects rig">Motion</button>
+            <div class="og-studio-tabs" id="route-inspector-tabs" role="tablist" aria-label="Route inspector sections">
+              <button type="button" class="og-studio-tab-btn active" data-route-tab="route" role="tab" aria-selected="true" title="Edit route name, endpoints and path shape">Route</button>
+              <button type="button" class="og-studio-tab-btn" data-route-tab="style" role="tab" aria-selected="false" title="Edit stroke style, head marker and label box styling">Style</button>
+              <button type="button" class="og-studio-tab-btn" data-route-tab="motion" role="tab" aria-selected="false" title="Edit animation timing, distance HUD and After Effects rig">Motion</button>
             </div>
           </div>
 
-          <div class="route-inspector-body">
+          <div class="og-studio-inspector-body">
             <!-- ==================== TAB 1: ROUTE ==================== -->
-            <div class="route-tab-pane active" data-route-pane="route">
-              <div class="route-section">
-                <div class="route-field">
+            <div class="og-studio-tab-pane active" data-route-pane="route">
+              <div class="og-studio-section">
+                <div class="og-studio-field">
                   <label for="route-name-input">Route Name</label>
-                  <input type="text" id="route-name-input" class="route-input" value="Paris → New York" maxlength="80" placeholder="e.g. Algiers → Paris">
+                  <input type="text" id="route-name-input" class="og-studio-input" value="Paris → New York" maxlength="80" placeholder="e.g. Algiers → Paris">
                 </div>
               </div>
 
               <!-- Multi-Stop Waypoints / Hub & Spoke Targets (shown when active) -->
-              <div class="route-section" id="route-extra-nodes-section" style="display: none;">
-                <div class="route-section-head">
-                  <span class="route-section-title" id="route-extra-nodes-title"><i data-lucide="git-branch"></i>Waypoints / Fan</span>
+              <div class="og-studio-section" id="route-extra-nodes-section" style="display: none;">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title" id="route-extra-nodes-title"><i data-lucide="git-branch"></i>Waypoints / Fan</span>
                   <button type="button" class="og-studio-tiny-btn" id="route-clear-extra-nodes-btn" title="Clear all intermediate stops and fan targets">Clear</button>
                 </div>
                 <div class="route-extra-chips" id="route-extra-nodes-list"></div>
               </div>
 
               <!-- Endpoints A & B -->
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="map-pin"></i>Endpoints</span>
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="map-pin"></i>Endpoints</span>
                 </div>
 
                 <!-- Start Point A -->
                 <div class="route-node-card start-card">
                   <div class="route-node-header">
-                    <span class="route-node-tag"><span class="route-pick-dot start"></span>Start (A)</span>
+                    <span class="route-node-tag"><span class="og-studio-dot route-dot-start"></span>Start (A)</span>
                     <div class="route-node-actions">
-                      <label class="route-pill-toggle mini" title="Show or hide Start disc"><input type="checkbox" id="route-start-show-disc" checked><span>Disc</span></label>
-                      <label class="route-pill-toggle mini" title="Show or hide Start label"><input type="checkbox" id="route-start-show-label" checked><span>Label</span></label>
+                      <label class="og-studio-pill-toggle mini" title="Show or hide Start disc"><input type="checkbox" id="route-start-show-disc" checked><span>Disc</span></label>
+                      <label class="og-studio-pill-toggle mini" title="Show or hide Start label"><input type="checkbox" id="route-start-show-label" checked><span>Label</span></label>
                       <button type="button" class="og-studio-tiny-btn" id="route-use-center-start" title="Snap Start to main map center">Center</button>
                     </div>
                   </div>
-                  <div class="route-field-row cols-swatch">
-                    <input type="color" id="route-start-color" class="route-color-input" value="#10b981" title="Start disc and badge accent color">
-                    <input type="text" id="route-start-name" class="route-input" value="Paris" maxlength="60" placeholder="Origin name" aria-label="Start Label">
+                  <div class="og-studio-field-row route-cols-swatch">
+                    <input type="color" id="route-start-color" class="og-studio-color-input" value="#10b981" title="Start disc and badge accent color">
+                    <input type="text" id="route-start-name" class="og-studio-input" value="Paris" maxlength="60" placeholder="Origin name" aria-label="Start Label">
                   </div>
-                  <div class="route-field-row cols-3">
-                    <div class="route-field">
+                  <div class="og-studio-field-row cols-3">
+                    <div class="og-studio-field">
                       <label for="route-start-disc-style">Disc</label>
-                      <select id="route-start-disc-style" class="route-select">
+                      <select id="route-start-disc-style" class="og-studio-select">
                         <option value="dot-ring" selected>Dot + Ring</option>
                         <option value="pulse">Pulse</option>
                         <option value="target">Target</option>
                         <option value="ring">Ring</option>
                       </select>
                     </div>
-                    <div class="route-field">
+                    <div class="og-studio-field">
                       <label for="route-start-disc-size">Size</label>
-                      <input type="number" id="route-start-disc-size" class="route-input" min="6" max="64" value="18">
+                      <input type="number" id="route-start-disc-size" class="og-studio-input" min="6" max="64" value="18">
                     </div>
-                    <div class="route-field">
+                    <div class="og-studio-field">
                       <label for="route-start-label-pos">Label Pos</label>
-                      <select id="route-start-label-pos" class="route-select">
+                      <select id="route-start-label-pos" class="og-studio-select">
                         <option value="auto" selected>Auto</option>
                         <option value="top">Top</option>
                         <option value="top-left">Top Left</option>
@@ -1309,24 +1317,24 @@
                   <details class="route-disclosure">
                     <summary>Coords &amp; Label Offset</summary>
                     <div class="route-disclosure-body">
-                      <div class="route-field-row">
-                        <div class="route-field">
+                      <div class="og-studio-field-row">
+                        <div class="og-studio-field">
                           <label for="route-start-lat">Lat</label>
-                          <input type="number" id="route-start-lat" class="route-input" step="0.0001" value="48.8566">
+                          <input type="number" id="route-start-lat" class="og-studio-input" step="0.0001" value="48.8566">
                         </div>
-                        <div class="route-field">
+                        <div class="og-studio-field">
                           <label for="route-start-lng">Lng</label>
-                          <input type="number" id="route-start-lng" class="route-input" step="0.0001" value="2.3522">
+                          <input type="number" id="route-start-lng" class="og-studio-input" step="0.0001" value="2.3522">
                         </div>
                       </div>
-                      <div class="route-field-row" style="margin-bottom: 0;">
-                        <div class="route-field">
+                      <div class="og-studio-field-row" style="margin-bottom: 0;">
+                        <div class="og-studio-field">
                           <label for="route-start-label-ox">Offset X</label>
-                          <input type="number" id="route-start-label-ox" class="route-input" min="-400" max="400" step="2" value="0">
+                          <input type="number" id="route-start-label-ox" class="og-studio-input" min="-400" max="400" step="2" value="0">
                         </div>
-                        <div class="route-field">
+                        <div class="og-studio-field">
                           <label for="route-start-label-oy">Offset Y</label>
-                          <input type="number" id="route-start-label-oy" class="route-input" min="-400" max="400" step="2" value="0">
+                          <input type="number" id="route-start-label-oy" class="og-studio-input" min="-400" max="400" step="2" value="0">
                         </div>
                       </div>
                     </div>
@@ -1336,34 +1344,34 @@
                 <!-- End Point B -->
                 <div class="route-node-card end-card">
                   <div class="route-node-header">
-                    <span class="route-node-tag"><span class="route-pick-dot end"></span>End (B)</span>
+                    <span class="route-node-tag"><span class="og-studio-dot route-dot-end"></span>End (B)</span>
                     <div class="route-node-actions">
-                      <label class="route-pill-toggle mini" title="Show or hide End disc"><input type="checkbox" id="route-end-show-disc" checked><span>Disc</span></label>
-                      <label class="route-pill-toggle mini" title="Show or hide End label"><input type="checkbox" id="route-end-show-label" checked><span>Label</span></label>
+                      <label class="og-studio-pill-toggle mini" title="Show or hide End disc"><input type="checkbox" id="route-end-show-disc" checked><span>Disc</span></label>
+                      <label class="og-studio-pill-toggle mini" title="Show or hide End label"><input type="checkbox" id="route-end-show-label" checked><span>Label</span></label>
                       <button type="button" class="og-studio-tiny-btn" id="route-use-center-end" title="Snap End to main map center">Center</button>
                     </div>
                   </div>
-                  <div class="route-field-row cols-swatch">
-                    <input type="color" id="route-end-color" class="route-color-input" value="#f59e0b" title="End disc and badge accent color">
-                    <input type="text" id="route-end-name" class="route-input" value="New York" maxlength="60" placeholder="Destination name" aria-label="End Label">
+                  <div class="og-studio-field-row route-cols-swatch">
+                    <input type="color" id="route-end-color" class="og-studio-color-input" value="#f59e0b" title="End disc and badge accent color">
+                    <input type="text" id="route-end-name" class="og-studio-input" value="New York" maxlength="60" placeholder="Destination name" aria-label="End Label">
                   </div>
-                  <div class="route-field-row cols-3">
-                    <div class="route-field">
+                  <div class="og-studio-field-row cols-3">
+                    <div class="og-studio-field">
                       <label for="route-end-disc-style">Disc</label>
-                      <select id="route-end-disc-style" class="route-select">
+                      <select id="route-end-disc-style" class="og-studio-select">
                         <option value="dot-ring">Dot + Ring</option>
                         <option value="pulse" selected>Pulse</option>
                         <option value="target">Target</option>
                         <option value="ring">Ring</option>
                       </select>
                     </div>
-                    <div class="route-field">
+                    <div class="og-studio-field">
                       <label for="route-end-disc-size">Size</label>
-                      <input type="number" id="route-end-disc-size" class="route-input" min="6" max="64" value="18">
+                      <input type="number" id="route-end-disc-size" class="og-studio-input" min="6" max="64" value="18">
                     </div>
-                    <div class="route-field">
+                    <div class="og-studio-field">
                       <label for="route-end-label-pos">Label Pos</label>
-                      <select id="route-end-label-pos" class="route-select">
+                      <select id="route-end-label-pos" class="og-studio-select">
                         <option value="auto" selected>Auto</option>
                         <option value="top">Top</option>
                         <option value="top-left">Top Left</option>
@@ -1379,24 +1387,24 @@
                   <details class="route-disclosure">
                     <summary>Coords &amp; Label Offset</summary>
                     <div class="route-disclosure-body">
-                      <div class="route-field-row">
-                        <div class="route-field">
+                      <div class="og-studio-field-row">
+                        <div class="og-studio-field">
                           <label for="route-end-lat">Lat</label>
-                          <input type="number" id="route-end-lat" class="route-input" step="0.0001" value="40.7128">
+                          <input type="number" id="route-end-lat" class="og-studio-input" step="0.0001" value="40.7128">
                         </div>
-                        <div class="route-field">
+                        <div class="og-studio-field">
                           <label for="route-end-lng">Lng</label>
-                          <input type="number" id="route-end-lng" class="route-input" step="0.0001" value="-74.0060">
+                          <input type="number" id="route-end-lng" class="og-studio-input" step="0.0001" value="-74.0060">
                         </div>
                       </div>
-                      <div class="route-field-row" style="margin-bottom: 0;">
-                        <div class="route-field">
+                      <div class="og-studio-field-row" style="margin-bottom: 0;">
+                        <div class="og-studio-field">
                           <label for="route-end-label-ox">Offset X</label>
-                          <input type="number" id="route-end-label-ox" class="route-input" min="-400" max="400" step="2" value="0">
+                          <input type="number" id="route-end-label-ox" class="og-studio-input" min="-400" max="400" step="2" value="0">
                         </div>
-                        <div class="route-field">
+                        <div class="og-studio-field">
                           <label for="route-end-label-oy">Offset Y</label>
-                          <input type="number" id="route-end-label-oy" class="route-input" min="-400" max="400" step="2" value="0">
+                          <input type="number" id="route-end-label-oy" class="og-studio-input" min="-400" max="400" step="2" value="0">
                         </div>
                       </div>
                     </div>
@@ -1405,9 +1413,9 @@
               </div>
 
               <!-- Path Shape -->
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="spline"></i>Path Shape</span>
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="spline"></i>Path Shape</span>
                 </div>
                 <div class="route-mode-pills" id="route-arc-mode-pills" role="group" aria-label="Arc geometry mode">
                   <button type="button" class="route-mode-pill" data-arc-mode="line" title="Straight line connecting Start (A) and End (B)">Line</button>
@@ -1415,69 +1423,69 @@
                   <button type="button" class="route-mode-pill active" data-arc-mode="arch3d" title="True 3D vertical arch soaring in Z-space above the map">3D Arch</button>
                   <button type="button" class="route-mode-pill" data-arc-mode="geodesic" title="Shortest Great-Circle SLERP geodesic route on Earth">Geodesic</button>
                 </div>
-                <div class="route-field" id="route-arch-curve-row" style="margin-bottom: 8px;">
-                  <div class="route-slider-head">
+                <div class="og-studio-field" id="route-arch-curve-row" style="margin-bottom: 8px;">
+                  <div class="og-studio-slider-head">
                     <label for="route-arch-curve-input">Arch Curvature</label>
-                    <span class="route-range-val" id="route-arch-curve-val">100%</span>
+                    <span class="og-studio-range-val" id="route-arch-curve-val">100%</span>
                   </div>
-                  <div class="route-range-row">
-                    <input type="range" id="route-arch-curve-input" class="route-slider" min="0" max="250" step="5" value="100">
+                  <div class="og-studio-range-row">
+                    <input type="range" id="route-arch-curve-input" class="og-studio-slider" min="0" max="250" step="5" value="100">
                   </div>
                 </div>
-                <div class="route-field-row" id="route-3d-controls-row">
-                  <div class="route-field">
+                <div class="og-studio-field-row" id="route-3d-controls-row">
+                  <div class="og-studio-field">
                     <label for="route-arch-input">Height (Z)</label>
-                    <input type="number" id="route-arch-input" class="route-input" min="0" max="2000" step="10" value="180">
+                    <input type="number" id="route-arch-input" class="og-studio-input" min="0" max="2000" step="10" value="180">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-arch-tilt">Tilt (°)</label>
-                    <input type="number" id="route-arch-tilt" class="route-input" min="15" max="90" step="5" value="68">
+                    <input type="number" id="route-arch-tilt" class="og-studio-input" min="15" max="90" step="5" value="68">
                   </div>
                 </div>
-                <div class="route-field" id="route-bend-controls-row" style="display: none; margin-bottom: 8px;">
-                  <div class="route-slider-head">
+                <div class="og-studio-field" id="route-bend-controls-row" style="display: none; margin-bottom: 8px;">
+                  <div class="og-studio-slider-head">
                     <label for="route-bend-input">Curve Bend</label>
-                    <span class="route-range-val" id="route-bend-val">+40%</span>
+                    <span class="og-studio-range-val" id="route-bend-val">+40%</span>
                   </div>
-                  <div class="route-range-row">
-                    <input type="range" id="route-bend-input" class="route-slider" min="-100" max="100" step="5" value="40">
+                  <div class="og-studio-range-row">
+                    <input type="range" id="route-bend-input" class="og-studio-slider" min="-100" max="100" step="5" value="40">
                   </div>
                 </div>
-                <div class="route-pills-row">
-                  <label class="route-pill-toggle" title="Scale 3D arch height automatically to route distance"><input type="checkbox" id="route-auto-height-check" checked><span>Auto Height</span></label>
-                  <label class="route-pill-toggle" title="Render soft ground shadow under the arc"><input type="checkbox" id="route-shadow-check" checked><span>Shadow</span></label>
+                <div class="og-studio-pills-row">
+                  <label class="og-studio-pill-toggle" title="Scale 3D arch height automatically to route distance"><input type="checkbox" id="route-auto-height-check" checked><span>Auto Height</span></label>
+                  <label class="og-studio-pill-toggle" title="Render soft ground shadow under the arc"><input type="checkbox" id="route-shadow-check" checked><span>Shadow</span></label>
                 </div>
               </div>
             </div>
 
             <!-- ==================== TAB 2: STYLE ==================== -->
-            <div class="route-tab-pane" data-route-pane="style">
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="pen-tool"></i>Arc Stroke &amp; Head</span>
+            <div class="og-studio-tab-pane" data-route-pane="style">
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="pen-tool"></i>Arc Stroke &amp; Head</span>
                 </div>
-                <div class="route-field-row cols-color">
-                  <div class="route-field">
+                <div class="og-studio-field-row cols-color">
+                  <div class="og-studio-field">
                     <label for="route-color-input">Color</label>
-                    <input type="color" id="route-color-input" class="route-color-input" value="#f59e0b">
+                    <input type="color" id="route-color-input" class="og-studio-color-input" value="#f59e0b">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-width-input">Width</label>
-                    <input type="number" id="route-width-input" class="route-input" min="1" max="24" value="4">
+                    <input type="number" id="route-width-input" class="og-studio-input" min="1" max="24" value="4">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-line-style">Line</label>
-                    <select id="route-line-style" class="route-select">
+                    <select id="route-line-style" class="og-studio-select">
                       <option value="solid" selected>Solid</option>
                       <option value="dashed">Dashed</option>
                       <option value="dotted">Dotted</option>
                     </select>
                   </div>
                 </div>
-                <div class="route-field-row">
-                  <div class="route-field">
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
                     <label for="route-head-style">Head Marker</label>
-                    <select id="route-head-style" class="route-select">
+                    <select id="route-head-style" class="og-studio-select">
                       <option value="none">None</option>
                       <option value="arrow" selected>Arrow</option>
                       <option value="plane">Plane</option>
@@ -1485,120 +1493,120 @@
                       <option value="dot">Dot</option>
                     </select>
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-head-size">Head Size</label>
-                    <input type="number" id="route-head-size" class="route-input" min="8" max="64" value="22">
+                    <input type="number" id="route-head-size" class="og-studio-input" min="8" max="64" value="22">
                   </div>
                 </div>
-                <div class="route-pills-row">
-                  <label class="route-pill-toggle" title="Color gradient from Start (A) to End (B)"><input type="checkbox" id="route-gradient-check" checked><span>Gradient</span></label>
-                  <label class="route-pill-toggle" title="Add dark high-contrast outline behind stroke"><input type="checkbox" id="route-casing-check"><span>Casing</span></label>
-                  <label class="route-pill-toggle" title="Add native After Effects glow effect"><input type="checkbox" id="route-glow-check" checked><span>Glow</span></label>
-                  <label class="route-pill-toggle" title="Taper stroke thickness along path"><input type="checkbox" id="route-taper-check"><span>Taper</span></label>
+                <div class="og-studio-pills-row">
+                  <label class="og-studio-pill-toggle" title="Color gradient from Start (A) to End (B)"><input type="checkbox" id="route-gradient-check" checked><span>Gradient</span></label>
+                  <label class="og-studio-pill-toggle" title="Add dark high-contrast outline behind stroke"><input type="checkbox" id="route-casing-check"><span>Casing</span></label>
+                  <label class="og-studio-pill-toggle" title="Add native After Effects glow effect"><input type="checkbox" id="route-glow-check" checked><span>Glow</span></label>
+                  <label class="og-studio-pill-toggle" title="Taper stroke thickness along path"><input type="checkbox" id="route-taper-check"><span>Taper</span></label>
                 </div>
               </div>
 
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="type"></i>Location Labels</span>
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="type"></i>Location Labels</span>
                 </div>
-                <div class="route-field-row">
-                  <div class="route-field">
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
                     <label for="route-label-style">Box Style</label>
-                    <select id="route-label-style" class="route-select">
+                    <select id="route-label-style" class="og-studio-select">
                       <option value="plain">Plain Text</option>
                       <option value="pill" selected>Callout Box</option>
                       <option value="tag">News Tag</option>
                     </select>
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-label-rotation-input">Angle (°)</label>
-                    <input type="number" id="route-label-rotation-input" class="route-input" min="-180" max="180" step="5" value="0">
+                    <input type="number" id="route-label-rotation-input" class="og-studio-input" min="-180" max="180" step="5" value="0">
                   </div>
                 </div>
-                <div class="route-field" style="margin-bottom: 8px;">
-                  <div class="route-slider-head">
+                <div class="og-studio-field" style="margin-bottom: 8px;">
+                  <div class="og-studio-slider-head">
                     <label for="route-label-radius-input">Corner Radius</label>
-                    <span class="route-range-val" id="route-label-radius-val">16px</span>
+                    <span class="og-studio-range-val" id="route-label-radius-val">16px</span>
                   </div>
-                  <div class="route-range-row">
-                    <input type="range" id="route-label-radius-input" class="route-slider" min="0" max="40" step="1" value="16">
-                    <label class="route-pill-toggle mini" title="Enable rounded corners or uncheck for sharp 0px corners"><input type="checkbox" id="route-label-rounded-check" checked><span>Round</span></label>
+                  <div class="og-studio-range-row">
+                    <input type="range" id="route-label-radius-input" class="og-studio-slider" min="0" max="40" step="1" value="16">
+                    <label class="og-studio-pill-toggle mini" title="Enable rounded corners or uncheck for sharp 0px corners"><input type="checkbox" id="route-label-rounded-check" checked><span>Round</span></label>
                   </div>
                 </div>
-                <div class="route-field-row cols-3">
-                  <div class="route-field">
+                <div class="og-studio-field-row cols-3">
+                  <div class="og-studio-field">
                     <label for="route-label-pad-x">Pad X</label>
-                    <input type="number" id="route-label-pad-x" class="route-input" min="4" max="48" step="1" value="14">
+                    <input type="number" id="route-label-pad-x" class="og-studio-input" min="4" max="48" step="1" value="14">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-label-pad-y">Pad Y</label>
-                    <input type="number" id="route-label-pad-y" class="route-input" min="2" max="32" step="1" value="8">
+                    <input type="number" id="route-label-pad-y" class="og-studio-input" min="2" max="32" step="1" value="8">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-label-bg-opacity">BG %</label>
-                    <input type="number" id="route-label-bg-opacity" class="route-input" min="0" max="100" step="5" value="86">
+                    <input type="number" id="route-label-bg-opacity" class="og-studio-input" min="0" max="100" step="5" value="86">
                   </div>
                 </div>
-                <div class="route-pills-row">
-                  <label class="route-pill-toggle" title="Auto-face labels toward the 3D camera"><input type="checkbox" id="route-label-auto-orient-check" checked><span>Auto-Orient</span></label>
-                  <label class="route-pill-toggle" title="Stand labels upright 90 degrees off the map"><input type="checkbox" id="route-upright-check"><span>Stand 90°</span></label>
+                <div class="og-studio-pills-row">
+                  <label class="og-studio-pill-toggle" title="Auto-face labels toward the 3D camera"><input type="checkbox" id="route-label-auto-orient-check" checked><span>Auto-Orient</span></label>
+                  <label class="og-studio-pill-toggle" title="Stand labels upright 90 degrees off the map"><input type="checkbox" id="route-upright-check"><span>Stand 90°</span></label>
                 </div>
               </div>
             </div>
 
             <!-- ==================== TAB 3: MOTION ==================== -->
-            <div class="route-tab-pane" data-route-pane="motion">
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="play"></i>Timing &amp; Motion</span>
+            <div class="og-studio-tab-pane" data-route-pane="motion">
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="play"></i>Timing &amp; Motion</span>
                 </div>
-                <div class="route-field-row cols-3">
-                  <div class="route-field">
+                <div class="og-studio-field-row cols-3">
+                  <div class="og-studio-field">
                     <label for="route-reveal-input">Duration (s)</label>
-                    <input type="number" id="route-reveal-input" class="route-input" min="0.2" max="30" step="0.5" value="2.5">
+                    <input type="number" id="route-reveal-input" class="og-studio-input" min="0.2" max="30" step="0.5" value="2.5">
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-easing-select">Easing</label>
-                    <select id="route-easing-select" class="route-select">
+                    <select id="route-easing-select" class="og-studio-select">
                       <option value="easeInOut" selected>Easy Ease</option>
                       <option value="easeOut">Ease Out</option>
                       <option value="linear">Linear</option>
                     </select>
                   </div>
-                  <div class="route-field">
+                  <div class="og-studio-field">
                     <label for="route-trail-select">Trail</label>
-                    <select id="route-trail-select" class="route-select">
+                    <select id="route-trail-select" class="og-studio-select">
                       <option value="draw" selected>Draw On</option>
                       <option value="comet">Comet</option>
                     </select>
                   </div>
                 </div>
-                <div class="route-pills-row">
-                  <label class="route-pill-toggle" title="Animate path reveal with IN and OUT markers"><input type="checkbox" id="route-animate-check" checked><span>Animate Reveal</span></label>
-                  <label class="route-pill-toggle" title="Pop in endpoint discs and labels on start and arrival"><input type="checkbox" id="route-animate-endpoints-check" checked><span>Arrival Pop-In</span></label>
+                <div class="og-studio-pills-row">
+                  <label class="og-studio-pill-toggle" title="Animate path reveal with IN and OUT markers"><input type="checkbox" id="route-animate-check" checked><span>Animate Reveal</span></label>
+                  <label class="og-studio-pill-toggle" title="Pop in endpoint discs and labels on start and arrival"><input type="checkbox" id="route-animate-endpoints-check" checked><span>Arrival Pop-In</span></label>
                 </div>
               </div>
 
-              <div class="route-section">
-                <div class="route-section-head">
-                  <span class="route-section-title"><i data-lucide="sliders"></i>HUD &amp; AE Rig</span>
+              <div class="og-studio-section">
+                <div class="og-studio-section-head">
+                  <span class="og-studio-section-title"><i data-lucide="sliders"></i>HUD &amp; AE Rig</span>
                 </div>
-                <div class="route-field-row">
-                  <div class="route-field">
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
                     <label for="route-dist-unit">Distance Unit</label>
-                    <select id="route-dist-unit" class="route-select">
+                    <select id="route-dist-unit" class="og-studio-select">
                       <option value="km" selected>Kilometers (km)</option>
                       <option value="mi">Miles (mi)</option>
                     </select>
                   </div>
-                  <div class="route-field" style="justify-content: flex-end;">
-                    <label class="route-pill-toggle" title="Show live animated distance counter in After Effects"><input type="checkbox" id="route-counter-check" checked><span>Live Distance HUD</span></label>
+                  <div class="og-studio-field" style="justify-content: flex-end;">
+                    <label class="og-studio-pill-toggle" title="Show live animated distance counter in After Effects"><input type="checkbox" id="route-counter-check" checked><span>Live Distance HUD</span></label>
                   </div>
                 </div>
-                <div class="route-pills-row">
-                  <label class="route-pill-toggle" title="Create 3D Tracker Null following path tip"><input type="checkbox" id="route-tracker-check" checked><span>3D Tracker Null</span></label>
-                  <label class="route-pill-toggle" title="Auto-shy helper layers in AE timeline"><input type="checkbox" id="route-auto-shy-check" checked><span>Auto-Shy Layers</span></label>
+                <div class="og-studio-pills-row">
+                  <label class="og-studio-pill-toggle" title="Create 3D Tracker Null following path tip"><input type="checkbox" id="route-tracker-check" checked><span>3D Tracker Null</span></label>
+                  <label class="og-studio-pill-toggle" title="Auto-shy helper layers in AE timeline"><input type="checkbox" id="route-auto-shy-check" checked><span>Auto-Shy Layers</span></label>
                 </div>
               </div>
             </div>
@@ -1677,11 +1685,13 @@
         </div>
       </div>
 
-      <div class="geojson-modal-footer">
-        <span class="geojson-footer-status">Ready to merge</span>
-        <div class="geojson-footer-actions">
-          <button type="button" class="geojson-btn geojson-btn-secondary" id="merge-cancel-btn" title="Cancel merge" aria-label="Cancel merge">Cancel</button>
-          <button type="button" class="geojson-btn geojson-btn-primary" id="merge-confirm-btn" title="Merge selected maps and draw new layer in After Effects" aria-label="Merge selected maps and draw new layer in After Effects">
+      <div class="og-studio-footer">
+        <div class="og-studio-footer-left">
+          <span class="og-studio-footer-summary">Ready to merge</span>
+        </div>
+        <div class="og-studio-footer-actions">
+          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="merge-cancel-btn" title="Cancel merge" aria-label="Cancel merge">Cancel</button>
+          <button type="button" class="og-studio-btn og-studio-btn-primary" id="merge-confirm-btn" title="Merge selected maps and draw new layer in After Effects" aria-label="Merge selected maps and draw new layer in After Effects">
             <i data-lucide="merge"></i>
             <span id="merge-confirm-btn-text">Merge &amp; Draw in AE</span>
           </button>
@@ -1710,6 +1720,21 @@
       <div class="opengeo-dialog-actions">
         <button id="opengeo-dialog-cancel" class="opengeo-dialog-btn secondary" type="button" title="Cancel action" aria-label="Cancel action">Cancel</button>
         <button id="opengeo-dialog-confirm" class="opengeo-dialog-btn primary" type="button" title="Confirm action" aria-label="Confirm action">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Apply / Execution Busy Overlay (blocks interaction during AE operations) -->
+  <div id="og-studio-busy-overlay" class="og-busy-overlay" role="alertdialog" aria-modal="true" aria-live="polite" aria-hidden="true" aria-labelledby="og-busy-title">
+    <div class="og-busy-content">
+      <div class="og-busy-logo-wrap" aria-hidden="true">
+        <img src="assets/logos/opengeo-logo.svg" alt="" class="og-busy-logo">
+        <span class="og-busy-logo-sheen"></span>
+      </div>
+      <div class="og-busy-title" id="og-busy-title">Applying in After Effects…</div>
+      <div class="og-busy-detail" id="og-busy-detail"></div>
+      <div class="og-busy-progress-track">
+        <div class="og-busy-progress-fill indeterminate" id="og-busy-progress-fill"></div>
       </div>
     </div>
   </div>
@@ -2132,6 +2157,7 @@
   <script src="js/core/MapSession.js?v=5"></script>
   <script src="js/core/FeatureRegistry.js?v=3"></script>
   <script src="js/core/FeatureTypeRegistry.js?v=1"></script>
+  <script src="js/core/LivePropertyPatcher.js?v=1"></script>
   <script src="js/core/SystemContext.js?v=1"></script>
   <script src="js/core/StateHydrator.js?v=2"></script>
   <script src="js/core/OperationLogger.js?v=1"></script>
@@ -2179,6 +2205,7 @@
   <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
   <script src="js/ui/SceneRefsPopover.js?v=1"></script>
+  <script src="js/ui/StudioBusyOverlay.js?v=1"></script>
   <script src="js/ui/StudioWorkspaceController.js?v=1"></script>
   <script src="js/ui/LayersPanel.js?v=7"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
@@ -2196,8 +2223,11 @@
   <script src="js/ui/route-studio/RouteCanvasRenderer.js?v=1"></script>
   <script src="js/ui/RouteArcModal.js?v=8"></script>
   <script src="js/ui/path-studio/PathStopListView.js?v=4"></script>
-  <script src="js/ui/path-studio/PathCanvasEditor.js?v=6"></script>
-  <script src="js/ui/path-studio/PathStudioModal.js?v=8"></script>
+  <script src="js/ui/path-studio/PathCanvasRenderer.js?v=1"></script>
+  <script src="js/ui/path-studio/PathCanvasEditor.js?v=7"></script>
+  <script src="js/ui/path-studio/PathStudioDomBinder.js?v=1"></script>
+  <script src="js/ui/path-studio/PathManagerView.js?v=1"></script>
+  <script src="js/ui/path-studio/PathStudioModal.js?v=9"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>

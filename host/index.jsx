@@ -19,6 +19,7 @@
 #include "modules/vectorHost.jsx"
 #include "modules/route/routeEndpointsHost.jsx"
 #include "modules/route/routeRigHost.jsx"
+#include "modules/path/pathStopsHost.jsx"
 #include "modules/pathHost.jsx"
 #include "modules/projectMapsHost.jsx"
 #include "modules/bridgeDispatcher.jsx"

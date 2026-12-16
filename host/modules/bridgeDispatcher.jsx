@@ -59,6 +59,7 @@ var opengeoBridgeHandlers = {
   'path.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
   'path.flyCamera': { kind: 'json', run: function(args) { return opengeoRouteFlyCamera(args.compId, args.keyframes); } },
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
+  'pin.patchLive': { kind: 'json', run: function(args) { return opengeoPatchSpatialPinLive(args.compId, args.featureId, args.patch); } },
   'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
   'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } }
 };

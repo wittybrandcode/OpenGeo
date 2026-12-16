@@ -116,6 +116,7 @@
           Object.assign(n, patch);
           this._autoSyncPathName();
           this.onNodesMutated({ skipUndo: true, skipListRebuild: !(opts && opts.rebuildList) });
+          this._scheduleLivePatch();
         },
         onSetPointType: (idx, pointType) => this.setNodePointType(idx, pointType),
         onToggleStop: (idx) => this.toggleStopAt(idx),
@@ -132,347 +133,8 @@
       });
     }
 
-    _cacheDom() {
-      if (typeof document === 'undefined') return;
-      const byId = id => document.getElementById(id);
-      this._elements = {
-        modal: byId('path-studio-modal'),
-        title: byId('path-modal-title'),
-        metricsBadge: byId('path-metrics-badge'),
-        activeSelect: byId('path-active-select'),
-        managerToggleBtn: byId('path-manager-toggle-btn'),
-        managerCountLabel: byId('path-manager-count-label'),
-        managerDrawer: byId('path-manager-drawer'),
-        managerList: byId('path-manager-list'),
-        managerNewBtn: byId('path-manager-new-btn'),
-        staggerBtn: byId('path-stagger-btn'),
-        scanCompBtn: byId('path-scan-comp-btn'),
-        importFileBtn: byId('path-import-file-btn'),
-        importFileInput: byId('path-import-file-input'),
-        exportGeoJsonBtn: byId('path-export-geojson-btn'),
-        flyCameraBtn: byId('path-fly-camera-btn'),
-        newBtn: byId('path-new-btn'),
-        closeBtn: byId('path-modal-close'),
-        cancelBtn: byId('path-modal-cancel'),
-        createBtn: byId('path-modal-create'),
-        footerSummary: byId('path-footer-summary'),
-
-        // Map & tools
-        mapPane: byId('path-modal-map-pane'),
-        mapCanvas: byId('path-modal-map-canvas'),
-        modeDraw: byId('path-mode-draw'),
-        modeEdit: byId('path-mode-edit'),
-        modeStop: byId('path-mode-stop'),
-        modePan: byId('path-mode-pan'),
-        undoBtn: byId('path-undo-btn'),
-        redoBtn: byId('path-redo-btn'),
-        reverseBtn: byId('path-reverse-btn'),
-        snapRoadsBtn: byId('path-snap-roads-btn'),
-        fitBtn: byId('path-fit-btn'),
-        toggleBezierBtn: byId('path-toggle-bezier-btn'),
-        toggleGhostsBtn: byId('path-toggle-ghosts-btn'),
-        searchInput: byId('path-map-search-input'),
-        searchResults: byId('path-map-search-results'),
-        playBtn: byId('path-play-btn'),
-        scrubInput: byId('path-scrub-input'),
-        scrubVal: byId('path-scrub-val'),
-        hintBadge: byId('path-map-hint-badge'),
-        zoomInBtn: byId('path-map-zoom-in'),
-        zoomOutBtn: byId('path-map-zoom-out'),
-
-        // Presets & tabs
-        presetsBar: byId('path-presets-bar'),
-        tabsBar: byId('path-inspector-tabs'),
-
-        // Tab 1: Path
-        nameInput: byId('path-name-input'),
-        stopsList: byId('path-stops-list'),
-        addStopCenterBtn: byId('path-add-stop-center-btn'),
-        clearNodesBtn: byId('path-clear-nodes-btn'),
-        smoothingInput: byId('path-smoothing-input'),
-        smoothingVal: byId('path-smoothing-val'),
-        routingProfile: byId('path-routing-profile'),
-        guideCheck: byId('path-guide-check'),
-
-        // Tab 2: Style
-        colorInput: byId('path-color-input'),
-        widthInput: byId('path-width-input'),
-        lineStyle: byId('path-line-style'),
-        casingCheck: byId('path-casing-check'),
-        glowCheck: byId('path-glow-check'),
-        gradientCheck: byId('path-gradient-check'),
-        vehicleColor: byId('path-vehicle-color'),
-        vehicleStyle: byId('path-vehicle-style'),
-        vehicleSize: byId('path-vehicle-size'),
-        orientationMode: byId('path-orientation-mode'),
-        vehicleAngle: byId('path-vehicle-angle'),
-        turnSmoothInput: byId('path-turn-smooth-input'),
-        turnSmoothVal: byId('path-turn-smooth-val'),
-        labelStyle: byId('path-label-style'),
-        labelRotationInput: byId('path-label-rotation-input'),
-        labelRadiusInput: byId('path-label-radius-input'),
-        labelRadiusVal: byId('path-label-radius-val'),
-        labelRoundedCheck: byId('path-label-rounded-check'),
-        labelPadX: byId('path-label-pad-x'),
-        labelPadY: byId('path-label-pad-y'),
-        labelBgOpacity: byId('path-label-bg-opacity'),
-        labelAutoOrientCheck: byId('path-label-auto-orient-check'),
-        uprightCheck: byId('path-upright-check'),
-
-        // Tab 3: Motion
-        revealInput: byId('path-reveal-input'),
-        easingSelect: byId('path-easing-select'),
-        trailSelect: byId('path-trail-select'),
-        animateCheck: byId('path-animate-check'),
-        animateStopsCheck: byId('path-animate-stops-check'),
-        dwellCheck: byId('path-dwell-check'),
-        distUnit: byId('path-dist-unit'),
-        counterCheck: byId('path-counter-check'),
-        trackerCheck: byId('path-tracker-check'),
-        autoShyCheck: byId('path-auto-shy-check')
-      };
-    }
-
-    _bindEvents() {
-      if (this._bound) return;
-      this._cacheDom();
-      const el = this._elements;
-      if (!el.modal) return;
-      this._bound = true;
-
-      if (this.canvasEditor) this.canvasEditor.attach(el.mapPane, el.mapCanvas);
-      if (this.stopListView) this.stopListView.setContainer(el.stopsList);
-
-      // Modal close/cancel/submit
-      this._listen(el.closeBtn, 'click', () => this.close());
-      this._listen(el.cancelBtn, 'click', () => this.close());
-      this._listen(el.createBtn, 'click', () => this._handleSubmit());
-
-      // Keyboard shortcuts (Esc, Ctrl+Z, Ctrl+Y)
-      this._listen(window, 'keydown', (e) => {
-        if (!this.isOpen) return;
-        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          this.close();
-          return;
-        }
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-          e.preventDefault();
-          if (e.shiftKey) this.redo();
-          else this.undo();
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-          e.preventDefault();
-          this.redo();
-        } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.state.nodes.length > 2) {
-          e.preventDefault();
-          this.deleteNodeAt(this.selectedNodeIndex);
-        }
-      });
-
-      // Topbar actions
-      this._listen(el.managerToggleBtn, 'click', () => {
-        this._managerOpen = !this._managerOpen;
-        if (el.managerDrawer) el.managerDrawer.classList.toggle('collapsed', !this._managerOpen);
-        if (el.managerToggleBtn) el.managerToggleBtn.classList.toggle('active', this._managerOpen);
-        if (this.canvasEditor) setTimeout(() => this.canvasEditor.resize(), 40);
-      });
-      this._listen(el.scanCompBtn, 'click', () => this._scanCompositionPaths());
-      this._listen(el.managerNewBtn, 'click', () => this.startNewPath());
-      this._listen(el.newBtn, 'click', () => this.startNewPath());
-      this._listen(el.staggerBtn, 'click', () => this._staggerAllPaths());
-      this._listen(el.flyCameraBtn, 'click', () => this._flyChaseCamera());
-      this._listen(el.activeSelect, 'change', () => {
-        const val = el.activeSelect.value;
-        if (!val) this.startNewPath();
-        else {
-          const item = this._findPathFeature(val);
-          if (item) this._loadPathFeatureForEdit(item);
-        }
-      });
-
-      // Import / Export
-      this._listen(el.importFileBtn, 'click', () => {
-        if (el.importFileInput) {
-          el.importFileInput.value = '';
-          el.importFileInput.click();
-        }
-      });
-      this._listen(el.importFileInput, 'change', (e) => {
-        const file = e.target && e.target.files && e.target.files[0];
-        if (file) this._handleImportFile(file);
-      });
-      this._listen(el.exportGeoJsonBtn, 'click', () => this._handleExportGeoJSON());
-
-      // Map tool buttons
-      this._listen(el.modeDraw, 'click', () => this.setToolMode('draw'));
-      this._listen(el.modeEdit, 'click', () => this.setToolMode('edit'));
-      this._listen(el.modeStop, 'click', () => this.setToolMode('stop'));
-      this._listen(el.modePan, 'click', () => this.setToolMode('pan'));
-      this._listen(el.undoBtn, 'click', () => this.undo());
-      this._listen(el.redoBtn, 'click', () => this.redo());
-      this._listen(el.reverseBtn, 'click', () => this.reversePath());
-      this._listen(el.snapRoadsBtn, 'click', () => this._handleSnapToRoads());
-      this._listen(el.fitBtn, 'click', () => {
-        if (this.canvasEditor) this.canvasEditor.fitToNodes(this.state.nodes);
-      });
-      this._listen(el.toggleBezierBtn, 'click', () => {
-        this.showBezierHandles = !this.showBezierHandles;
-        if (el.toggleBezierBtn) el.toggleBezierBtn.classList.toggle('active-bezier', this.showBezierHandles);
-        if (this.canvasEditor) this.canvasEditor.scheduleRender();
-      });
-      this._listen(el.toggleGhostsBtn, 'click', () => {
-        const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
-        if (scene && typeof scene.togglePopover === 'function') {
-          scene.togglePopover(el.toggleGhostsBtn, { excludeFeatureId: this.editingFeatureId, onFitScene: () => this.canvasEditor && this.canvasEditor.fitProjectScene() });
-          return;
-        }
-        this.showOtherRoutes = !this.showOtherRoutes;
-        if (el.toggleGhostsBtn) el.toggleGhostsBtn.classList.toggle('active-ghosts', this.showOtherRoutes);
-        if (this.canvasEditor) this.canvasEditor.scheduleRender();
-      });
-      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function' && !this._scenePrefsUnsub) {
-        this._scenePrefsUnsub = globalEventBus.on('studio:scenePrefsChanged', () => { this._syncSceneRefsBadge(); if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender(); });
-      }
-      this._listen(el.zoomInBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(1); });
-      this._listen(el.zoomOutBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(-1); });
-
-      // Playback bar
-      this._listen(el.playBtn, 'click', () => this._togglePreviewPlayback());
-      this._listen(el.scrubInput, 'input', () => {
-        this._stopPreviewPlayback();
-        this.previewProgress = Math.max(0, Math.min(1, (Number(el.scrubInput.value) || 0) / 100));
-        if (el.scrubVal) el.scrubVal.textContent = `${Math.round(this.previewProgress * 100)}%`;
-        if (this.canvasEditor) this.canvasEditor.scheduleRender();
-      });
-
-      // Search input
-      this._listen(el.searchInput, 'input', () => this._onSearchInput());
-      this._listen(el.searchInput, 'keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this._onSearchInput(true);
-        }
-      });
-
-      // Presets bar
-      if (el.presetsBar) {
-        const btns = el.presetsBar.querySelectorAll('[data-path-preset]');
-        for (let i = 0; i < btns.length; i++) {
-          const btn = btns[i];
-          this._listen(btn, 'click', () => this.applyPreset(btn.getAttribute('data-path-preset')));
-        }
-      }
-
-      // 3-Tab Switcher
-      if (el.tabsBar) {
-        const tabs = el.tabsBar.querySelectorAll('[data-path-tab]');
-        for (let i = 0; i < tabs.length; i++) {
-          const tab = tabs[i];
-          this._listen(tab, 'click', () => this._switchTab(tab.getAttribute('data-path-tab')));
-        }
-      }
-
-      // Stop quick buttons
-      this._listen(el.addStopCenterBtn, 'click', () => {
-        const vp = this.canvasEditor ? this.canvasEditor.viewport : null;
-        if (!vp) return;
-        this.appendNode(vp.centerLat, vp.centerLng, `Stop ${this.state.nodes.length}`, true);
-      });
-      this._listen(el.clearNodesBtn, 'click', () => {
-        this.pushUndoSnapshot();
-        const vp = this.canvasEditor ? this.canvasEditor.viewport : null;
-        const fresh = this._defaultState(vp ? vp.centerLat : 36.2, vp ? vp.centerLng : 1.5, 1.0);
-        this.state.nodes = [fresh.nodes[0], fresh.nodes[2]];
-        this.selectedNodeIndex = 0;
-        this.onNodesMutated({ skipUndo: true });
-      });
-
-      // Inspector inputs binding helper
-      const bindVal = (inputEl, key, parseFn, onAfter) => {
-        if (!inputEl) return;
-        const ev = (inputEl.type === 'checkbox' || inputEl.tagName === 'SELECT') ? 'change' : 'input';
-        this._listen(inputEl, ev, () => {
-          this.state[key] = parseFn ? parseFn(inputEl) : inputEl.value;
-          if (onAfter) onAfter();
-          this._invalidateGeometry();
-          this._refreshSummaryAndCanvas();
-        });
-      };
-
-      bindVal(el.nameInput, 'name', e => { this._userEditedName = true; return e.value; });
-      bindVal(el.smoothingInput, 'smoothing', e => Number(e.value) || 0, () => {
-        if (el.smoothingVal) el.smoothingVal.textContent = `${Math.round(this.state.smoothing)}%`;
-      });
-      bindVal(el.routingProfile, 'routingProfile', e => e.value);
-      bindVal(el.guideCheck, 'guideLineEnabled', e => Boolean(e.checked));
-
-      bindVal(el.colorInput, 'color', e => e.value);
-      bindVal(el.widthInput, 'strokeWidth', e => Math.max(1, Math.min(32, Number(e.value) || 6)));
-      bindVal(el.lineStyle, 'lineStyle', e => e.value);
-      bindVal(el.casingCheck, 'casingEnabled', e => Boolean(e.checked));
-      bindVal(el.glowCheck, 'glowEnabled', e => Boolean(e.checked));
-      bindVal(el.gradientCheck, 'gradientStroke', e => Boolean(e.checked));
-
-      bindVal(el.vehicleColor, 'vehicleColor', e => e.value);
-      bindVal(el.vehicleStyle, 'vehicleStyle', e => e.value);
-      bindVal(el.vehicleSize, 'vehicleSize', e => Math.max(8, Math.min(96, Number(e.value) || 26)));
-      bindVal(el.orientationMode, 'orientationMode', e => e.value);
-      bindVal(el.vehicleAngle, 'vehicleAngleOffset', e => Number(e.value) || 0);
-      bindVal(el.turnSmoothInput, 'turnSmoothing', e => Number(e.value) || 0, () => {
-        if (el.turnSmoothVal) el.turnSmoothVal.textContent = `${Math.round(this.state.turnSmoothing)}%`;
-      });
-
-      bindVal(el.labelStyle, 'labelStyle', e => e.value);
-      bindVal(el.labelRotationInput, 'labelRotation', e => Number(e.value) || 0);
-      bindVal(el.labelRadiusInput, 'labelCornerRadius', e => Number(e.value) || 0, () => {
-        if (el.labelRadiusVal) el.labelRadiusVal.textContent = `${Math.round(this.state.labelCornerRadius)}px`;
-        if (this.state.labelCornerRadius > 0 && !this.state.labelRounded) {
-          this.state.labelRounded = true;
-          if (el.labelRoundedCheck) el.labelRoundedCheck.checked = true;
-        }
-      });
-      bindVal(el.labelRoundedCheck, 'labelRounded', e => Boolean(e.checked), () => {
-        if (!this.state.labelRounded) {
-          if (el.labelRadiusVal) el.labelRadiusVal.textContent = '0px (Sharp)';
-        } else {
-          if (el.labelRadiusVal) el.labelRadiusVal.textContent = `${Math.round(this.state.labelCornerRadius)}px`;
-        }
-      });
-      bindVal(el.labelPadX, 'labelPaddingX', e => Math.max(4, Math.min(48, Number(e.value) || 14)));
-      bindVal(el.labelPadY, 'labelPaddingY', e => Math.max(2, Math.min(32, Number(e.value) || 7)));
-      bindVal(el.labelBgOpacity, 'labelBgOpacity', e => Math.max(0, Math.min(100, Number(e.value) || 88)));
-      bindVal(el.labelAutoOrientCheck, 'labelAutoOrient', e => Boolean(e.checked));
-      bindVal(el.uprightCheck, 'standUpright', e => Boolean(e.checked));
-
-      bindVal(el.revealInput, 'revealDuration', e => Math.max(0.5, Math.min(60, Number(e.value) || 5)));
-      bindVal(el.easingSelect, 'easing', e => e.value);
-      bindVal(el.trailSelect, 'trailMode', e => e.value);
-      bindVal(el.animateCheck, 'animateReveal', e => Boolean(e.checked));
-      bindVal(el.animateStopsCheck, 'animateStops', e => Boolean(e.checked));
-      bindVal(el.dwellCheck, 'dwellAtStops', e => Boolean(e.checked));
-      bindVal(el.distUnit, 'distanceUnit', e => e.value);
-      bindVal(el.counterCheck, 'showDistanceCounter', e => Boolean(e.checked));
-      bindVal(el.trackerCheck, 'trackPathNull', e => Boolean(e.checked));
-      bindVal(el.autoShyCheck, 'autoShy', e => Boolean(e.checked));
-
-      // Subscribe to tile updates and featureRegistry changes so Comp Paths drawer stays 100% live
-      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function') {
-        this._tileBusUnsub = globalEventBus.on('tiles:loaded', () => {
-          if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender();
-        });
-      }
-      const reg = this.app && this.app.featureManager && this.app.featureManager.registry;
-      if (reg && typeof reg.onChange === 'function') {
-        this._registryUnsub = reg.onChange(() => {
-          if (!this.isOpen) return;
-          this._syncSwitcherUI();
-          this._renderManagerList();
-          if (this.canvasEditor) this.canvasEditor.scheduleRender();
-        });
-      }
-    }
+    // DOM caching, event wiring, tool modes, presets, playback & sync live in PathStudioDomBinder.js
+    // Search dropdown, Comp Paths Manager drawer & stagger/camera actions live in PathManagerView.js
 
     open(options = {}) {
       this._bindEvents();
@@ -904,56 +566,6 @@
       return this._cachedGeometry;
     }
 
-    setToolMode(mode) {
-      this.toolMode = mode;
-      const el = this._elements;
-      if (el.modeDraw) el.modeDraw.classList.toggle('active-draw', mode === 'draw');
-      if (el.modeEdit) el.modeEdit.classList.toggle('active-edit', mode === 'edit');
-      if (el.modeStop) el.modeStop.classList.toggle('active-stop', mode === 'stop');
-      if (el.modePan) el.modePan.classList.toggle('active-pan', mode === 'pan');
-      if (el.mapCanvas) {
-        el.mapCanvas.classList.toggle('mode-pan', mode === 'pan');
-      }
-      if (el.hintBadge) {
-        const hints = {
-          edit: 'Edit: Drag nodes or Bezier knobs (Alt=Break, Shift=15°) • Double-click node=Smooth/Sharp • Del=Remove',
-          draw: 'Draw: Click map to add points • Drag Bezier knobs (Alt=Break) or + midpoints • Del=Remove',
-          stop: 'Stop Mode: Click any node to toggle it as a labeled Stop checkpoint',
-          pan: 'Pan Mode: Drag to move map • Scroll to zoom'
-        };
-        el.hintBadge.textContent = hints[mode] || hints.edit;
-      }
-      if (this.canvasEditor) {
-        this.canvasEditor._updateCursor(null);
-        this.canvasEditor.scheduleRender();
-      }
-    }
-
-    applyPreset(presetId) {
-      if (typeof GeoPathMath === 'undefined' || !GeoPathMath.PRESETS || !GeoPathMath.PRESETS[presetId]) return;
-      this._activePreset = presetId;
-      const preset = GeoPathMath.PRESETS[presetId];
-      Object.assign(this.state, preset);
-      this._invalidateGeometry();
-      this._syncDomFromState();
-      this._refreshSummaryAndCanvas();
-    }
-
-    _switchTab(tabId) {
-      const modal = this._elements.modal;
-      if (!modal) return;
-      const btns = modal.querySelectorAll('[data-path-tab]');
-      const panes = modal.querySelectorAll('[data-path-pane]');
-      for (let i = 0; i < btns.length; i++) {
-        const active = btns[i].getAttribute('data-path-tab') === tabId;
-        btns[i].classList.toggle('active', active);
-        btns[i].setAttribute('aria-selected', active ? 'true' : 'false');
-      }
-      for (let i = 0; i < panes.length; i++) {
-        panes[i].classList.toggle('active', panes[i].getAttribute('data-path-pane') === tabId);
-      }
-    }
-
     // ------------------------------------------------------------------
     // Road Snapping (Optional OSRM HTTPS via RoadRoutingService)
     // ------------------------------------------------------------------
@@ -1045,184 +657,6 @@
       this._toast(`Exported ${slug}.geojson`, 'success');
     }
 
-    // ------------------------------------------------------------------
-    // Search Bar (Offline Gazetteer + UniversalGeoParser URL/Coords)
-    // ------------------------------------------------------------------
-    _onSearchInput(immediate) {
-      if (this._searchDebounceTimer) clearTimeout(this._searchDebounceTimer);
-      const run = () => {
-        const el = this._elements;
-        if (!el.searchInput || !el.searchResults) return;
-        const query = String(el.searchInput.value || '').trim();
-        while (el.searchResults.firstChild) el.searchResults.removeChild(el.searchResults.firstChild);
-        if (!query) {
-          el.searchResults.style.display = 'none';
-          return;
-        }
-        const matches = [];
-        const searchCtx = this.app && this.app.systemContext && this.app.systemContext.search;
-        if (searchCtx && typeof searchCtx.parseGeoInput === 'function') {
-          try {
-            const p = searchCtx.parseGeoInput(query);
-            if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
-              matches.push({ name: p.label || `${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`, lat: p.lat, lng: p.lng, sub: p.source || 'Coordinates' });
-            }
-          } catch (_e) {}
-        }
-        if (searchCtx && typeof searchCtx.searchLocalPlaces === 'function') {
-          try {
-            const local = searchCtx.searchLocalPlaces(query, 6) || [];
-            for (let i = 0; i < local.length; i++) {
-              if (Number.isFinite(local[i].lat) && Number.isFinite(local[i].lng)) {
-                matches.push({ name: local[i].name || local[i].display_name || query, lat: local[i].lat, lng: local[i].lng, sub: local[i].country || 'Place' });
-              }
-            }
-          } catch (_e) {}
-        } else {
-          const sp = this.app && this.app.searchPanel;
-          if (sp && typeof sp.searchLocal === 'function') {
-            try {
-              const local = sp.searchLocal(query, 6) || [];
-              for (let i = 0; i < local.length; i++) {
-                if (Number.isFinite(local[i].lat) && Number.isFinite(local[i].lng)) {
-                  matches.push({ name: local[i].name || local[i].display_name || query, lat: local[i].lat, lng: local[i].lng, sub: local[i].country || 'Place' });
-                }
-              }
-            } catch (_e) {}
-          }
-        }
-        if (!matches.length) {
-          el.searchResults.style.display = 'none';
-          return;
-        }
-        el.searchResults.style.display = 'block';
-        for (let i = 0; i < Math.min(6, matches.length); i++) {
-          const item = matches[i];
-          const row = document.createElement('button');
-          row.type = 'button';
-          row.className = 'og-studio-search-item';
-          row.title = `Add ${item.name} to path`;
-          const strong = document.createElement('strong');
-          strong.textContent = item.name;
-          const sub = document.createElement('span');
-          sub.textContent = item.sub;
-          row.appendChild(strong);
-          row.appendChild(sub);
-          row.addEventListener('click', () => {
-            this.appendNode(item.lat, item.lng, item.name, true);
-            if (this.canvasEditor) this.canvasEditor.focusLatLng(item.lat, item.lng, 6);
-            el.searchInput.value = '';
-            el.searchResults.style.display = 'none';
-          });
-          el.searchResults.appendChild(row);
-        }
-      };
-      if (immediate) run();
-      else this._searchDebounceTimer = setTimeout(run, 160);
-    }
-
-    // ------------------------------------------------------------------
-    // Preview Playback
-    // ------------------------------------------------------------------
-    _togglePreviewPlayback() {
-      if (this._isPlayingPreview) {
-        this._stopPreviewPlayback();
-        return;
-      }
-      this._isPlayingPreview = true;
-      if (this.previewProgress >= 0.99) this.previewProgress = 0;
-      const durMs = Math.max(800, (Number(this.state.revealDuration) || 5) * 1000);
-      this._playStartMs = performance.now() - this.previewProgress * durMs;
-      if (this._elements.playBtn) this._elements.playBtn.textContent = '❚❚';
-      const tick = (now) => {
-        if (!this._isPlayingPreview || !this.isOpen) return;
-        const p = Math.min(1, (now - this._playStartMs) / durMs);
-        this.previewProgress = p;
-        if (this._elements.scrubInput) this._elements.scrubInput.value = String(Math.round(p * 100));
-        if (this._elements.scrubVal) this._elements.scrubVal.textContent = `${Math.round(p * 100)}%`;
-        if (this.canvasEditor) this.canvasEditor.scheduleRender();
-        if (p >= 1) {
-          this._stopPreviewPlayback();
-        } else {
-          this._playRafId = requestAnimationFrame(tick);
-        }
-      };
-      this._playRafId = requestAnimationFrame(tick);
-    }
-
-    _stopPreviewPlayback() {
-      this._isPlayingPreview = false;
-      if (this._playRafId) {
-        cancelAnimationFrame(this._playRafId);
-        this._playRafId = null;
-      }
-      if (this._elements.playBtn) this._elements.playBtn.textContent = '▶';
-    }
-
-    // ------------------------------------------------------------------
-    // DOM Sync & Comp Paths Manager
-    // ------------------------------------------------------------------
-    _syncDomFromState() {
-      const el = this._elements;
-      const s = this.state;
-      if (!el.modal) return;
-      if (el.nameInput) el.nameInput.value = s.name || '';
-      if (el.smoothingInput) el.smoothingInput.value = String(Math.round(s.smoothing || 0));
-      if (el.smoothingVal) el.smoothingVal.textContent = `${Math.round(s.smoothing || 0)}%`;
-      if (el.routingProfile) el.routingProfile.value = s.routingProfile || 'driving';
-      if (el.guideCheck) el.guideCheck.checked = Boolean(s.guideLineEnabled);
-
-      if (el.colorInput) el.colorInput.value = s.color || '#f59e0b';
-      if (el.widthInput) el.widthInput.value = String(s.strokeWidth || 6);
-      if (el.lineStyle) el.lineStyle.value = s.lineStyle || 'double-road';
-      if (el.casingCheck) el.casingCheck.checked = Boolean(s.casingEnabled);
-      if (el.glowCheck) el.glowCheck.checked = Boolean(s.glowEnabled);
-      if (el.gradientCheck) el.gradientCheck.checked = Boolean(s.gradientStroke);
-
-      if (el.vehicleColor) el.vehicleColor.value = s.vehicleColor || '#ffffff';
-      if (el.vehicleStyle) el.vehicleStyle.value = s.vehicleStyle || 'car';
-      if (el.vehicleSize) el.vehicleSize.value = String(s.vehicleSize || 26);
-      if (el.orientationMode) el.orientationMode.value = s.orientationMode || 'top-down';
-      if (el.vehicleAngle) el.vehicleAngle.value = String(s.vehicleAngleOffset || 0);
-      if (el.turnSmoothInput) el.turnSmoothInput.value = String(Math.round(s.turnSmoothing || 60));
-      if (el.turnSmoothVal) el.turnSmoothVal.textContent = `${Math.round(s.turnSmoothing || 60)}%`;
-
-      if (el.labelStyle) el.labelStyle.value = s.labelStyle || 'pill';
-      if (el.labelRotationInput) el.labelRotationInput.value = String(s.labelRotation || 0);
-      if (el.labelRadiusInput) el.labelRadiusInput.value = String(s.labelCornerRadius || 10);
-      if (el.labelRoundedCheck) el.labelRoundedCheck.checked = s.labelRounded !== false;
-      if (el.labelRadiusVal) el.labelRadiusVal.textContent = s.labelRounded === false ? '0px (Sharp)' : `${Math.round(s.labelCornerRadius || 0)}px`;
-      if (el.labelPadX) el.labelPadX.value = String(s.labelPaddingX || 14);
-      if (el.labelPadY) el.labelPadY.value = String(s.labelPaddingY || 7);
-      if (el.labelBgOpacity) el.labelBgOpacity.value = String(s.labelBgOpacity !== undefined ? s.labelBgOpacity : 88);
-      if (el.labelAutoOrientCheck) el.labelAutoOrientCheck.checked = s.labelAutoOrient !== false;
-      if (el.uprightCheck) el.uprightCheck.checked = Boolean(s.standUpright);
-
-      if (el.revealInput) el.revealInput.value = String(s.revealDuration || 5);
-      if (el.easingSelect) el.easingSelect.value = s.easing || 'easeInOut';
-      if (el.trailSelect) el.trailSelect.value = s.trailMode || 'draw';
-      if (el.animateCheck) el.animateCheck.checked = s.animateReveal !== false;
-      if (el.animateStopsCheck) el.animateStopsCheck.checked = s.animateStops !== false;
-      if (el.dwellCheck) el.dwellCheck.checked = s.dwellAtStops !== false;
-      if (el.distUnit) el.distUnit.value = s.distanceUnit || 'km';
-      if (el.counterCheck) el.counterCheck.checked = s.showDistanceCounter !== false;
-      if (el.trackerCheck) el.trackerCheck.checked = s.trackPathNull !== false;
-      if (el.autoShyCheck) el.autoShyCheck.checked = s.autoShy !== false;
-
-      if (el.presetsBar) {
-        const btns = el.presetsBar.querySelectorAll('[data-path-preset]');
-        for (let i = 0; i < btns.length; i++) {
-          btns[i].classList.toggle('active', btns[i].getAttribute('data-path-preset') === this._activePreset);
-        }
-      }
-      if (el.scrubInput) el.scrubInput.value = String(Math.round(this.previewProgress * 100));
-      if (el.scrubVal) el.scrubVal.textContent = `${Math.round(this.previewProgress * 100)}%`;
-
-      this.setToolMode(this.toolMode);
-      this._renderStopList();
-      this._refreshSummaryAndCanvas();
-    }
-
     _renderStopList() {
       if (!this.stopListView) return;
       this.stopListView.render(this.state.nodes, this.selectedNodeIndex, this.getCurrentGeometry());
@@ -1252,320 +686,6 @@
       if (this.canvasEditor) this.canvasEditor.scheduleRender();
     }
 
-    _getExistingPathFeatures() {
-      const fm = this.app && this.app.featureManager;
-      const list = (fm && fm.registry && typeof fm.registry.list === 'function')
-        ? fm.registry.list()
-        : (fm && typeof fm.getFeatures === 'function' ? fm.getFeatures() : []);
-      return list.filter(f => f && (
-        f.type === 'path' ||
-        (f.previewPayload && f.previewPayload.dataset === 'ground-path') ||
-        String(f.id || '').indexOf('path-') === 0
-      ));
-    }
-
-    _findPathFeature(featureId) {
-      return this._getExistingPathFeatures().find(f => f.id === featureId) || null;
-    }
-
-    _loadPathFeatureForEdit(item, opts = {}) {
-      if (!item) return;
-      this.editingFeatureId = item.id;
-      const saved = (item.previewPayload && item.previewPayload.pathState) || null;
-      this.state = Object.assign(this._defaultState(), saved || { name: item.name || 'Road Route' });
-      if (saved && Array.isArray(saved.nodes) && saved.nodes.length >= 2) {
-        this.state.nodes = cloneNodes(saved.nodes);
-      }
-      this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
-      this._undoStack = [];
-      this._redoStack = [];
-      this._userEditedName = true;
-      this.selectedNodeIndex = 0;
-      this.previewProgress = 1;
-      this._invalidateGeometry();
-      this._syncSwitcherUI();
-      this._syncDomFromState();
-      this._renderManagerList();
-      if (!opts.skipFit && this.canvasEditor) this.canvasEditor.fitToNodes(this.state.nodes);
-    }
-
-    _syncSwitcherUI() {
-      const el = this._elements;
-      const items = this._getExistingPathFeatures();
-      if (el.managerCountLabel) el.managerCountLabel.textContent = `Paths (${items.length})`;
-      if (el.staggerBtn) el.staggerBtn.style.display = items.length >= 2 ? 'inline-flex' : 'none';
-      if (el.newBtn) el.newBtn.style.display = this.editingFeatureId ? 'inline-flex' : 'none';
-      if (el.activeSelect) {
-        while (el.activeSelect.firstChild) el.activeSelect.removeChild(el.activeSelect.firstChild);
-        if (items.length > 0) {
-          el.activeSelect.style.display = 'inline-block';
-          const newOpt = document.createElement('option');
-          newOpt.value = '';
-          newOpt.textContent = '+ New Ground Path';
-          el.activeSelect.appendChild(newOpt);
-          for (let i = 0; i < items.length; i++) {
-            const opt = document.createElement('option');
-            opt.value = items[i].id;
-            opt.textContent = items[i].name || items[i].id;
-            if (items[i].id === this.editingFeatureId) opt.selected = true;
-            el.activeSelect.appendChild(opt);
-          }
-        } else {
-          el.activeSelect.style.display = 'none';
-        }
-      }
-    }
-
-    _createActionIconSvg(kind) {
-      if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') {
-        const s = document.createElement('span');
-        s.textContent = kind;
-        return s;
-      }
-      const ns = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(ns, 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      svg.setAttribute('fill', 'none');
-      svg.setAttribute('stroke', 'currentColor');
-      svg.setAttribute('stroke-width', '2');
-      svg.setAttribute('stroke-linecap', 'round');
-      svg.setAttribute('stroke-linejoin', 'round');
-      const addPath = d => {
-        const p = document.createElementNS(ns, 'path');
-        p.setAttribute('d', d);
-        svg.appendChild(p);
-      };
-      if (kind === 'eye') {
-        addPath('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z');
-        const c = document.createElementNS(ns, 'circle');
-        c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '3');
-        svg.appendChild(c);
-      } else if (kind === 'eye-off') {
-        addPath('M9.88 9.88a3 3 0 1 0 4.24 4.24');
-        addPath('M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68');
-        addPath('M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61');
-        addPath('m2 2 20 20');
-      } else if (kind === 'copy') {
-        addPath('M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2');
-        addPath('M8 2h8v4H8z');
-      } else if (kind === 'crosshair') {
-        const c = document.createElementNS(ns, 'circle');
-        c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '7');
-        svg.appendChild(c);
-        addPath('M12 2v3M12 19v3M2 12h3M19 12h3');
-      } else if (kind === 'video') {
-        addPath('m22 8-6 4 6 4V8Z');
-        const r = document.createElementNS(ns, 'rect');
-        r.setAttribute('x', '2'); r.setAttribute('y', '6'); r.setAttribute('width', '14'); r.setAttribute('height', '12'); r.setAttribute('rx', '2');
-        svg.appendChild(r);
-      } else if (kind === 'trash') {
-        addPath('M3 6h18');
-        addPath('M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6');
-        addPath('M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2');
-      }
-      return svg;
-    }
-
-    _renderManagerList() {
-      const listEl = this._elements.managerList;
-      if (!listEl || typeof document === 'undefined') return;
-      while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
-
-      const items = this._getExistingPathFeatures();
-      if (this._elements.managerCountLabel) {
-        this._elements.managerCountLabel.textContent = `Paths (${items.length})`;
-      }
-      if (this._elements.staggerBtn) {
-        const aeCount = items.filter(p => p.hostPresent).length;
-        this._elements.staggerBtn.style.display = aeCount >= 2 ? 'inline-block' : 'none';
-      }
-
-      if (!items.length) {
-        const empty = document.createElement('div');
-        empty.className = 'og-studio-manager-empty';
-        empty.textContent = 'No ground paths in this composition yet. Edit or draw a path on the map, import GeoJSON / GPX, or click Scan Comp.';
-        listEl.appendChild(empty);
-        return;
-      }
-
-      const fm = this.app && this.app.featureManager;
-      items.forEach(item => {
-        const p = item.previewPayload || {};
-        const ps = p.pathState || {};
-        const nodes = Array.isArray(ps.nodes) ? ps.nodes : [];
-        const stops = Array.isArray(p.pathStops) ? p.pathStops : [];
-        const firstNode = nodes[0] || stops[0] || {};
-        const lastNode = nodes[nodes.length - 1] || stops[stops.length - 1] || {};
-        const startCol = firstNode.color || '#10b981';
-        const endCol = lastNode.color || ps.color || '#f59e0b';
-        const roadCol = ps.color || '#f59e0b';
-        const vehLabel = (ps.vehicleStyle && ps.vehicleStyle !== 'none') ? String(ps.vehicleStyle).toUpperCase() : 'PATH';
-        const distText = Number.isFinite(Number(p.distanceKm)) ? `${Math.round(p.distanceKm).toLocaleString()} km` : '';
-        const stopsText = stops.length ? `${stops.length} stops` : '';
-        const layersText = (item.ae && item.ae.layerCount) ? `${item.ae.layerCount} layers` : (item.hostPresent ? 'In AE' : 'Preview');
-
-        const card = document.createElement('div');
-        card.className = 'og-studio-card' + (item.id === this.editingFeatureId ? ' active' : '');
-        card.setAttribute('data-path-id', item.id);
-
-        // Top row: Name + Vehicle badge
-        const top = document.createElement('div');
-        top.className = 'og-studio-card-top';
-        const title = document.createElement('span');
-        title.className = 'og-studio-card-title';
-        title.textContent = item.name || ps.name || item.id;
-        const badge = document.createElement('span');
-        badge.className = 'og-studio-card-badge';
-        badge.textContent = vehLabel;
-        top.appendChild(title);
-        top.appendChild(badge);
-
-        // Visual strip: Start dot + name -- road bar -- End name + dot
-        const visual = document.createElement('div');
-        visual.className = 'og-studio-card-visual';
-        const dA = document.createElement('span');
-        dA.className = 'og-studio-card-dot';
-        dA.style.backgroundColor = startCol;
-        const nA = document.createElement('span');
-        nA.className = 'og-studio-card-endpoint';
-        nA.textContent = firstNode.name || 'Start';
-        const line = document.createElement('span');
-        line.className = 'og-studio-card-line';
-        line.style.backgroundColor = roadCol;
-        const nB = document.createElement('span');
-        nB.className = 'og-studio-card-endpoint';
-        nB.textContent = lastNode.name || 'End';
-        const dB = document.createElement('span');
-        dB.className = 'og-studio-card-dot';
-        dB.style.backgroundColor = endCol;
-        visual.appendChild(dA);
-        visual.appendChild(nA);
-        visual.appendChild(line);
-        visual.appendChild(nB);
-        visual.appendChild(dB);
-
-        // Meta row
-        const metaRow = document.createElement('div');
-        metaRow.className = 'og-studio-card-meta';
-        const leftMeta = document.createElement('span');
-        leftMeta.textContent = [distText, stopsText, layersText].filter(Boolean).join(' • ');
-        const rightMeta = document.createElement('span');
-        rightMeta.textContent = item.hostPresent ? ((item.ae && item.ae.pathMeta && item.ae.pathMeta.pathState) ? 'AE Synced' : 'In AE') : 'Preview';
-        metaRow.appendChild(leftMeta);
-        metaRow.appendChild(rightMeta);
-
-        // Action buttons (shared Ring 0 studio card actions)
-        const actions = document.createElement('div');
-        actions.className = 'og-studio-card-actions';
-
-        const makeBtn = (icon, titleTxt, isDanger, onClick) => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'og-studio-card-btn' + (isDanger ? ' danger' : '');
-          b.title = titleTxt;
-          b.setAttribute('aria-label', titleTxt);
-          b.appendChild(this._createActionIconSvg(icon));
-          b.addEventListener('click', (e) => {
-            e.stopPropagation();
-            onClick();
-          });
-          return b;
-        };
-
-        actions.appendChild(makeBtn(item.visible !== false ? 'eye' : 'eye-off', item.visible !== false ? 'Hide path' : 'Show path', false, async () => {
-          if (fm && typeof fm.setVisibility === 'function') {
-            await fm.setVisibility(item.id, item.visible === false);
-            this._renderManagerList();
-            if (this.canvasEditor) this.canvasEditor.scheduleRender();
-          }
-        }));
-        if (item.hostPresent) {
-          actions.appendChild(makeBtn('crosshair', 'Select path layers in After Effects', false, async () => {
-            if (fm && typeof fm.selectPathInAE === 'function') await fm.selectPathInAE(item.id);
-          }));
-          actions.appendChild(makeBtn('video', 'Auto-keyframe AE Chase Camera along this path', false, async () => {
-            if (fm && typeof fm.flyCameraAlongPath === 'function' && typeof GeoPathMath !== 'undefined' && nodes.length >= 2) {
-              const keys = GeoPathMath.computeChaseCameraKeyframes(ps, { duration: ps.revealDuration || 5 });
-              if (keys.length) {
-                await fm.flyCameraAlongPath(keys);
-                this._toast(`Created ${keys.length} Chase Camera keyframes for "${item.name}"!`, 'success');
-              }
-            }
-          }));
-        }
-        actions.appendChild(makeBtn('copy', 'Duplicate ground path', false, async () => {
-          if (fm && typeof fm.duplicatePath === 'function') {
-            const dup = await fm.duplicatePath(item.id);
-            this._syncSwitcherUI();
-            this._renderManagerList();
-            if (dup && dup.featureId) {
-              const created = this._findPathFeature(dup.featureId);
-              if (created) this._loadPathFeatureForEdit(created);
-            }
-          }
-        }));
-        actions.appendChild(makeBtn('trash', 'Delete path from AE and OpenGeo', true, async () => {
-          if (!fm || typeof fm.deleteFeature !== 'function') return;
-          const ok = (this.app && this.app.dialog && typeof this.app.dialog.confirm === 'function')
-            ? await this.app.dialog.confirm({
-                title: 'Delete Ground Path',
-                message: `Delete “${item.name}” from After Effects and OpenGeo?`,
-                confirmLabel: 'Delete', cancelLabel: 'Cancel', danger: true
-              })
-            : true;
-          if (!ok) return;
-          await fm.deleteFeature(item.id);
-          if (this.editingFeatureId === item.id) this.startNewPath();
-          this._syncSwitcherUI();
-          this._renderManagerList();
-        }));
-
-        card.appendChild(top);
-        card.appendChild(visual);
-        card.appendChild(metaRow);
-        card.appendChild(actions);
-        card.addEventListener('click', () => this._loadPathFeatureForEdit(item));
-        listEl.appendChild(card);
-      });
-    }
-
-    async _scanCompositionPaths() {
-      const fm = this.app && this.app.featureManager;
-      if (!fm || typeof fm.reconcileHost !== 'function') return;
-      try {
-        await fm.reconcileHost();
-        this._syncSwitcherUI();
-        this._renderManagerList();
-        const count = this._getExistingPathFeatures().length;
-        this._toast(`Found ${count} ground path${count === 1 ? '' : 's'} in active composition.`, 'info');
-      } catch (err) {
-        this._toast(`Scan failed: ${(err && err.message) || err}`, 'error');
-      }
-    }
-
-    async _staggerAllPaths() {
-      const fm = this.app && this.app.featureManager;
-      if (!fm || typeof fm.staggerPaths !== 'function') return;
-      const items = this._getExistingPathFeatures().filter(f => f.hostPresent);
-      if (items.length < 2) {
-        this._toast('Need at least 2 ground paths in AE to stagger.', 'warning');
-        return;
-      }
-      await fm.staggerPaths(items.map(f => f.id), 0.5);
-      this._toast(`Staggered ${items.length} ground paths sequentially in AE timeline!`, 'success');
-    }
-
-    async _flyChaseCamera() {
-      const fm = this.app && this.app.featureManager;
-      if (!fm || typeof fm.flyCameraAlongPath !== 'function' || typeof GeoPathMath === 'undefined') return;
-      const keyframes = GeoPathMath.computeChaseCameraKeyframes(this.state, {
-        duration: this.state.revealDuration
-      });
-      if (!keyframes.length) return;
-      await fm.flyCameraAlongPath(keyframes);
-      this._toast(`Created ${keyframes.length} Chase Camera keyframes along path!`, 'success');
-    }
-
     // ------------------------------------------------------------------
     // Smart Submit (Live Patch vs Full Rebuild)
     // ------------------------------------------------------------------
@@ -1586,10 +706,6 @@
         if (Boolean(a.nodes[i].isStop) !== Boolean(b.nodes[i].isStop)) return false;
         if (String(a.nodes[i].pointType || '') !== String(b.nodes[i].pointType || '')) return false;
         if (String(a.nodes[i].discStyle || '') !== String(b.nodes[i].discStyle || '')) return false;
-        if (Number(a.nodes[i].discSize || 16) !== Number(b.nodes[i].discSize || 16)) return false;
-        if (Boolean(a.nodes[i].showDisc !== false) !== Boolean(b.nodes[i].showDisc !== false)) return false;
-        if (Boolean(a.nodes[i].showLabel !== false) !== Boolean(b.nodes[i].showLabel !== false)) return false;
-        if (String(a.nodes[i].name || '') !== String(b.nodes[i].name || '')) return false;
         if (Math.abs((Number(a.nodes[i].pauseSec) || 0) - (Number(b.nodes[i].pauseSec) || 0)) > 1e-4) return false;
         if (String(a.nodes[i].handleMode || 'auto') !== String(b.nodes[i].handleMode || 'auto')) return false;
         if (!sameHandle(a.nodes[i].inHandle, b.nodes[i].inHandle)) return false;
@@ -1608,9 +724,25 @@
         Boolean(a.showDistanceCounter) === Boolean(b.showDistanceCounter) &&
         String(a.labelStyle || '') === String(b.labelStyle || '') &&
         Boolean(a.animateReveal) === Boolean(b.animateReveal) &&
-        Boolean(a.dwellAtStops) === Boolean(b.dwellAtStops) &&
-        Boolean(a.autoShy) === Boolean(b.autoShy)
+        Boolean(a.dwellAtStops) === Boolean(b.dwellAtStops)
       );
+    }
+
+    _scheduleLivePatch(opts = {}) {
+      const app = this.app;
+      const fid = this.editingFeatureId;
+      const lp = app && app.systemContext && app.systemContext.livePatch;
+      const fm = app && app.featureManager;
+      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !fm || typeof fm.patchPathLive !== 'function') return;
+      if (typeof GeoPathMath === 'undefined' || !this._canLivePatch(this._findPathFeature(fid))) return;
+      lp.schedule(`path:${fid}`, async () => {
+        if (this.editingFeatureId !== fid || !this._canLivePatch(this._findPathFeature(fid))) return false;
+        const refZoom = (app.mapState && Number.isFinite(app.mapState.compZoom)) ? app.mapState.compZoom : 5;
+        const payload = GeoPathMath.buildPathPayload(Object.assign({}, this.state, { featureId: fid, referenceZoom: refZoom }));
+        const ok = await fm.patchPathLive(fid, payload);
+        if (ok) this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        return ok;
+      }, opts);
     }
 
     async _handleSubmit() {
@@ -1637,8 +769,16 @@
         if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
         if (this.canvasEditor) this.canvasEditor.scheduleRender();
       };
-      try {
-        if (existing && this._canLivePatch(existing) && fm && typeof fm.patchPathLive === 'function') {
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this.editingFeatureId) lp.cancel(`path:${this.editingFeatureId}`);
+      const isLivePatch = Boolean(existing && this._canLivePatch(existing) && fm && typeof fm.patchPathLive === 'function');
+      const busy = !isLivePatch && this.app && this.app.systemContext && this.app.systemContext.busy;
+      const busyOpts = {
+        title: isLivePatch ? 'Updating Ground Path in AE…' : 'Applying Ground Path in After Effects…',
+        detail: `${payload.displayName || 'Ground Path'} • ${this.state.nodes.length} points`
+      };
+      const execSubmit = async () => {
+        if (isLivePatch) {
           if (await fm.patchPathLive(featureId, payload)) { refreshAfterApply(); this._toast('Applied Ground Path changes live in AE!', 'success'); return; }
         }
         if (fm && typeof fm.drawPayloadInAE === 'function' && this.app && this.app.activeCompId) {
@@ -1649,6 +789,9 @@
           this._toast(`Applied "${payload.displayName}" to map preview.`, 'info');
         }
         refreshAfterApply();
+      };
+      try {
+        await (busy ? busy.run(busyOpts, execSubmit) : execSubmit());
       } catch (err) {
         this._toast('Ground path apply failed: ' + (err && err.message ? err.message : err), 'error');
       } finally {
@@ -1684,6 +827,9 @@
       }
     }
   }
+
+  if (typeof PathStudioDomBinder !== 'undefined') Object.assign(PathStudioModal.prototype, PathStudioDomBinder);
+  if (typeof PathManagerView !== 'undefined') Object.assign(PathStudioModal.prototype, PathManagerView);
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = PathStudioModal;

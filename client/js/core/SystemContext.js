@@ -17,6 +17,8 @@
       this._sceneRenderer = options.sceneRenderer || null;
       this._scenePopover = options.scenePopover || null;
       this._workspace = options.workspace || null;
+      this._busyOverlay = options.busyOverlay || null;
+      this._livePatcher = options.livePatcher || null;
     }
 
     setSceneServices(renderer, popover) {
@@ -26,6 +28,14 @@
 
     setWorkspaceController(workspace) {
       this._workspace = workspace || null;
+    }
+
+    setBusyOverlay(busyOverlay) {
+      this._busyOverlay = busyOverlay || null;
+    }
+
+    setLivePatcher(livePatcher) {
+      this._livePatcher = livePatcher || null;
     }
 
     setGeoParser(parserFn) {
@@ -296,6 +306,57 @@
             if (self._workspace && typeof self._workspace.refreshTabStrips === 'function') {
               self._workspace.refreshTabStrips();
             }
+          }
+        }),
+        busy: Object.freeze({
+          show(opts) {
+            if (self._busyOverlay && typeof self._busyOverlay.show === 'function') self._busyOverlay.show(opts);
+          },
+          update(opts) {
+            if (self._busyOverlay && typeof self._busyOverlay.update === 'function') self._busyOverlay.update(opts);
+          },
+          hide(force) {
+            if (self._busyOverlay && typeof self._busyOverlay.hide === 'function') self._busyOverlay.hide(force);
+          },
+          isVisible() {
+            return Boolean(self._busyOverlay && typeof self._busyOverlay.isVisible === 'function' && self._busyOverlay.isVisible());
+          },
+          run(opts, taskFn) {
+            if (self._busyOverlay && typeof self._busyOverlay.run === 'function') {
+              return self._busyOverlay.run(opts, taskFn);
+            }
+            const fn = typeof opts === 'function' ? opts : taskFn;
+            return typeof fn === 'function' ? Promise.resolve(fn({ update: () => {} })) : Promise.resolve(null);
+          }
+        }),
+        livePatch: Object.freeze({
+          isEnabled() {
+            return Boolean(self._livePatcher && typeof self._livePatcher.isEnabled === 'function' && self._livePatcher.isEnabled());
+          },
+          setEnabled(enabled) {
+            return self._livePatcher && typeof self._livePatcher.setEnabled === 'function'
+              ? self._livePatcher.setEnabled(enabled) : false;
+          },
+          toggle() {
+            return self._livePatcher && typeof self._livePatcher.toggle === 'function'
+              ? self._livePatcher.toggle() : false;
+          },
+          isSyncing() {
+            return Boolean(self._livePatcher && typeof self._livePatcher.isSyncing === 'function' && self._livePatcher.isSyncing());
+          },
+          schedule(key, patchFn, opts) {
+            return self._livePatcher && typeof self._livePatcher.schedule === 'function'
+              ? self._livePatcher.schedule(key, patchFn, opts) : Promise.resolve(false);
+          },
+          cancel(key) {
+            if (self._livePatcher && typeof self._livePatcher.cancel === 'function') self._livePatcher.cancel(key);
+          },
+          cancelAll() {
+            if (self._livePatcher && typeof self._livePatcher.cancelAll === 'function') self._livePatcher.cancelAll();
+          },
+          onChange(listener) {
+            return self._livePatcher && typeof self._livePatcher.onChange === 'function'
+              ? self._livePatcher.onChange(listener) : (() => {});
           }
         })
       });

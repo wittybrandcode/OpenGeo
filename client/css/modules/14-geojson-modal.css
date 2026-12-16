@@ -1098,75 +1098,7 @@
   cursor: pointer;
 }
 
-/* --- Footer --- */
-.geojson-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 8px 12px;
-  background: var(--bg-toolbar, #141414);
-  border-top: 1px solid var(--border-color, #2a2a2a);
-}
-
-.geojson-footer-status {
-  font-size: 10px;
-  color: var(--text-secondary, #9ca3af);
-  min-width: 0;
-  flex: 1 1 120px;
-}
-
-.geojson-footer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.geojson-btn {
-  height: 28px;
-  padding: 0 14px;
-  font-size: 11px;
-  font-weight: 500;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.geojson-btn-secondary {
-  color: var(--text-primary, #e5e7eb);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-color, #3a3a3a);
-}
-
-.geojson-btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: #555;
-}
-
-.geojson-btn-primary {
-  color: #0d1117;
-  font-weight: 600;
-  background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
-  border: 1px solid #10b981;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
-}
-
-.geojson-btn-primary:hover {
-  color: #0d1117;
-  background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
-}
-
-.geojson-btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
-}
+/* Footer & primary action buttons now live in Ring 0 (.og-studio-footer / .og-studio-btn) */
 
 /* --- Merge Vector Maps Modal Enhancements --- */
 .merge-vector-panel {
@@ -1270,5 +1202,14 @@
     overflow-x: visible;
   }
 }
+
+/* Unified Sharp 0px Adobe-Native Inputs & Selects inside GeoJSON Studio */
+#geojson-import-modal input, #geojson-import-modal select, #geojson-import-modal button { border-radius: 0px; color-scheme: dark; }
+#geojson-import-modal select {
+  -webkit-appearance: none; appearance: none; padding-right: 20px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 5px center; background-size: 11px 11px;
+}
+#geojson-import-modal select option { background: var(--bg-panel, #181818); color: var(--text-primary, #ededed); }
 
 

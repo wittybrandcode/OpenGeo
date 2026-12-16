@@ -222,6 +222,7 @@
               if (this._elements.endLabelOy) this._elements.endLabelOy.value = String(nextOy);
             }
             this._scheduleMapRender();
+            this._scheduleLivePatch();
           }
           return;
         }
@@ -507,9 +508,6 @@
         sameNum(a.startLng, b.startLng) &&
         sameNum(a.endLat, b.endLat) &&
         sameNum(a.endLng, b.endLng) &&
-        String(a.startName || '') === String(b.startName || '') &&
-        String(a.endName || '') === String(b.endName || '') &&
-        String(a.name || '') === String(b.name || '') &&
         String(a.arcMode || '') === String(b.arcMode || '') &&
         String(a.lineStyle || '') === String(b.lineStyle || '') &&
         Boolean(a.groundShadow) === Boolean(b.groundShadow) &&
@@ -521,7 +519,6 @@
         Boolean(a.glowEnabled) === Boolean(b.glowEnabled) &&
         Boolean(a.showDistanceCounter) === Boolean(b.showDistanceCounter) &&
         Boolean(a.autoArchHeight) === Boolean(b.autoArchHeight) &&
-        Boolean(a.autoShy) === Boolean(b.autoShy) &&
         String(a.headStyle || 'none') === String(b.headStyle || 'none') &&
         String(a.labelStyle || 'plain') === String(b.labelStyle || 'plain') &&
         String(a.startLabelPosition || 'auto') === String(b.startLabelPosition || 'auto') &&
@@ -616,6 +613,24 @@
       }
       this._updateMetricsAndFooter();
       this._scheduleMapRender();
+      this._scheduleLivePatch();
+    }
+
+    _scheduleLivePatch(opts = {}) {
+      const app = this.app;
+      const fid = this._editingFeatureId;
+      const lp = app && app.systemContext && app.systemContext.livePatch;
+      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId) return;
+      if (this._fanTargets.length > 0 || this._waypoints.length > 0) return;
+      const existing = this._findRouteFeature(fid);
+      if (!this._canLivePatchExistingRoute(existing) || !app.featureManager || typeof app.featureManager.patchRouteLive !== 'function') return;
+      lp.schedule(`route:${fid}`, async () => {
+        if (this._editingFeatureId !== fid || !this._canLivePatchExistingRoute(this._findRouteFeature(fid))) return false;
+        const baseOpts = Object.assign({}, this.state, { referenceZoom: app && app.mapState ? app.mapState.compZoom : 4 });
+        const ok = await app.featureManager.patchRouteLive(fid, baseOpts);
+        if (ok) this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        return ok;
+      }, opts);
     }
 
     /**
@@ -763,7 +778,18 @@
         if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
         this._scheduleMapRender();
       };
-      try {
+      const lp = app && app.systemContext && app.systemContext.livePatch;
+      if (lp && this._editingFeatureId) lp.cancel(`route:${this._editingFeatureId}`);
+      const existingNow = this._editingFeatureId ? this._findRouteFeature(this._editingFeatureId) : null;
+      const willLivePatch = this._fanTargets.length === 0 && this._waypoints.length === 0 &&
+        Boolean(this._editingFeatureId && this._canLivePatchExistingRoute(existingNow) && app && app.featureManager && typeof app.featureManager.patchRouteLive === 'function');
+      const busy = !willLivePatch && app && app.systemContext && app.systemContext.busy;
+      const busyOpts = this._fanTargets.length > 0
+        ? { title: 'Applying Hub & Spoke Fan in AE…', detail: `${this._fanTargets.length} routes from ${this.state.startName || 'Origin'}` }
+        : (this._waypoints.length > 0
+          ? { title: 'Applying Multi-Stop Route in AE…', detail: `${this._waypoints.length + 1} legs • ${this.state.name || 'Route'}` }
+          : { title: this._editingFeatureId ? 'Updating Route Arc in AE…' : 'Applying Route Arc in After Effects…', detail: this.state.name || `${this.state.startName || 'Origin'} → ${this.state.endName || 'Destination'}` });
+      const execSubmit = async () => {
         if (this._fanTargets.length > 0 && typeof GeoRouteMath.buildHubFanPayloads === 'function') {
           const payloads = GeoRouteMath.buildHubFanPayloads(baseOpts, this._fanTargets);
           if (app && app.featureManager && typeof app.featureManager.drawBatchRoutes === 'function') await app.featureManager.drawBatchRoutes(payloads, 0.25);
@@ -799,6 +825,9 @@
         this._editingFeatureId = payload.featureId;
         this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
         refreshAfterApply();
+      };
+      try {
+        await (busy ? busy.run(busyOpts, execSubmit) : execSubmit());
       } catch (err) {
         if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: 'Route apply failed: ' + err.message, type: 'error' });
       } finally {

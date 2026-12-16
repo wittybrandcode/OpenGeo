@@ -445,6 +445,36 @@ class FeatureManager {
     });
   }
 
+  async patchGeoJSONStylesLive(id, previewPayload, opts = {}) {
+    return this._queueFeatureOperation(id, async () => {
+      this._assertFeatureMutationAllowed();
+      const item = this.registry.get(id), compId = this.app.activeCompId;
+      if (!item || !previewPayload || !Array.isArray(previewPayload.layers)) return false;
+      const perLayer = {}, perGroup = {};
+      for (const l of previewPayload.layers) {
+        if (!l || !l.id) continue;
+        perLayer[l.id] = { fillColor: Array.isArray(l.fillColor) ? l.fillColor.slice() : undefined, fillOpacity: l.fillOpacity !== undefined ? Number(l.fillOpacity) : undefined, strokeColor: Array.isArray(l.strokeColor) ? l.strokeColor.slice() : undefined, strokeWidth: l.strokeWidth !== undefined ? Number(l.strokeWidth) : undefined };
+        if (l.perFeatureStyle === true && Array.isArray(l.features)) {
+          perGroup[l.id] = l.features.map(f => ({ fillColor: Array.isArray(f.fillColor) ? f.fillColor.slice() : undefined, fillOpacity: f.fillOpacity !== undefined ? Number(f.fillOpacity) : undefined, strokeColor: Array.isArray(f.strokeColor) ? f.strokeColor.slice() : undefined }));
+        }
+      }
+      const style = { perLayer, perGroup, showLabel: opts.showLabel !== undefined ? Boolean(opts.showLabel) : undefined, standUpright: opts.standUpright !== undefined ? Boolean(opts.standUpright) : undefined };
+      if (item.hostPresent && compId && this.app.aeBridge) {
+        const res = await this.app.aeBridge.invoke('feature.updateStyle', { compId, featureId: id, style });
+        if (!res || Number(res.updated || 0) <= 0) return false;
+      }
+      const latest = this.registry.get(id);
+      if (this.app.activeCompId !== compId || !latest) return false;
+      const nextPayload = Object.assign({}, previewPayload, { featureId: id });
+      const nextItem = Object.assign({}, latest, { name: nextPayload.displayName || latest.name, previewPayload: nextPayload });
+      if (this.storageDir) { try { nextItem.sourcePath = await this._persistPayload(nextItem.id, nextPayload); } catch (_pErr) {} }
+      this.registry.upsert(nextItem);
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') globalEventBus.emit('overlay:changed');
+      this.app._scheduleMetadataSave();
+      return true;
+    });
+  }
+
   async patchRouteLive(id, routeState) {
     return this._queueFeatureOperation(id, async () => {
       this._assertFeatureMutationAllowed();
@@ -456,33 +486,19 @@ class FeatureManager {
 
       if (item.hostPresent && compId && this.app.aeBridge) {
         const curvature = payload.arcMode === 'arch3d' ? payload.archCurvature : (payload.arcMode === 'line' ? 0 : payload.curveBend);
+        const sn = payload.routeNodes && payload.routeNodes.start, en = payload.routeNodes && payload.routeNodes.end;
         await this.app.aeBridge.invoke('route.patchLive', {
-          compId,
-          featureId: id,
+          compId, featureId: id,
           patch: {
-            curvature,
-            archTilt: payload.archTilt,
-            strokeColor: payload.strokeColor,
-            strokeWidth: payload.strokeWidth,
-            standUpright: payload.standUpright,
-            labelAutoOrient: payload.labelAutoOrient,
+            curvature, archTilt: payload.archTilt, strokeColor: payload.strokeColor, strokeWidth: payload.strokeWidth,
+            standUpright: payload.standUpright, labelAutoOrient: payload.labelAutoOrient,
             labelCornerRadius: payload.labelRounded === false ? 0 : payload.labelCornerRadius,
-            labelPaddingX: payload.labelPaddingX,
-            labelPaddingY: payload.labelPaddingY,
-            labelBgOpacity: payload.labelBgOpacity,
-            labelRotation: payload.labelRotation,
-            startLabelOffsetX: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.labelOffsetX : 0,
-            startLabelOffsetY: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.labelOffsetY : 0,
-            endLabelOffsetX: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.labelOffsetX : 0,
-            endLabelOffsetY: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.labelOffsetY : 0,
-            showStartDisc: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.showDisc : true,
-            startDiscSize: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discSize : 18,
-            startDiscColor: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.discColor : undefined,
-            showStartLabel: payload.routeNodes && payload.routeNodes.start ? payload.routeNodes.start.showLabel : true,
-            showEndDisc: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.showDisc : true,
-            endDiscSize: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.discSize : 18,
-            endDiscColor: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.discColor : undefined,
-            showEndLabel: payload.routeNodes && payload.routeNodes.end ? payload.routeNodes.end.showLabel : true,
+            labelPaddingX: payload.labelPaddingX, labelPaddingY: payload.labelPaddingY, labelBgOpacity: payload.labelBgOpacity, labelRotation: payload.labelRotation,
+            startLabelOffsetX: sn ? sn.labelOffsetX : 0, startLabelOffsetY: sn ? sn.labelOffsetY : 0,
+            endLabelOffsetX: en ? en.labelOffsetX : 0, endLabelOffsetY: en ? en.labelOffsetY : 0,
+            showStartDisc: sn ? sn.showDisc : true, startDiscSize: sn ? sn.discSize : 18, startDiscColor: sn ? sn.discColor : undefined, showStartLabel: sn ? sn.showLabel : true,
+            showEndDisc: en ? en.showDisc : true, endDiscSize: en ? en.discSize : 18, endDiscColor: en ? en.discColor : undefined, showEndLabel: en ? en.showLabel : true,
+            startName: sn ? sn.name : undefined, endName: en ? en.name : undefined, headSize: payload.headSize, revealDuration: payload.revealDuration, autoShy: payload.autoShy,
             routeState: payload.routeState
           }
         });
@@ -572,21 +588,15 @@ class FeatureManager {
       const compId = this.app.activeCompId;
       if (item.hostPresent && compId && this.app.aeBridge) {
         await this.app.aeBridge.invoke('path.patchLive', {
-          compId,
-          featureId: id,
+          compId, featureId: id,
           patch: {
-            strokeColor: payload.strokeColor,
-            strokeWidth: payload.strokeWidth,
-            turnSmoothing: payload.turnSmoothing,
-            vehicleAngleOffset: payload.vehicleAngleOffset,
-            vehicleSize: payload.vehicleSize,
-            standUpright: payload.standUpright,
-            labelAutoOrient: payload.labelAutoOrient,
+            strokeColor: payload.strokeColor, strokeWidth: payload.strokeWidth, turnSmoothing: payload.turnSmoothing,
+            vehicleAngleOffset: payload.vehicleAngleOffset, vehicleSize: payload.vehicleSize, vehicleColor: payload.vehicleColor,
+            standUpright: payload.standUpright, labelAutoOrient: payload.labelAutoOrient,
             labelCornerRadius: payload.labelRounded === false ? 0 : payload.labelCornerRadius,
-            labelPaddingX: payload.labelPaddingX,
-            labelPaddingY: payload.labelPaddingY,
-            labelBgOpacity: payload.labelBgOpacity,
-            labelRotation: payload.labelRotation,
+            labelPaddingX: payload.labelPaddingX, labelPaddingY: payload.labelPaddingY, labelBgOpacity: payload.labelBgOpacity, labelRotation: payload.labelRotation,
+            autoShy: payload.autoShy,
+            stops: Array.isArray(payload.stops) ? payload.stops.map(st => ({ name: st.name, discColor: st.discColor, discSize: st.discSize, showDisc: st.showDisc, showLabel: st.showLabel })) : undefined,
             pathState: payload.pathState
           }
         });
@@ -660,6 +670,7 @@ class FeatureManager {
     const rgb = /^[0-9a-fA-F]{6}$/.test(hex)
       ? [parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255, 1.0]
       : [0.08, 0.45, 0.9, 1.0];
+    const prev = this.registry.get(id);
     const descriptor = {
       id,
       type: 'pin',
@@ -667,10 +678,22 @@ class FeatureManager {
       sourceId: `${lat.toFixed(4)},${lng.toFixed(4)}`,
       featureSignature: id,
       layerName: name,
-      visible: true,
+      visible: prev ? prev.visible !== false : true,
       hostPresent: pinSpec.hostPresent !== false,
       anchor: { lat, lng },
       bounds: [lat - 0.1, lat + 0.1, lng - 0.1, lng + 0.1],
+      pinMeta: {
+        color: pinSpec.color || (prev && prev.pinMeta && prev.pinMeta.color) || '#1473e6',
+        altitude: Number.isFinite(Number(pinSpec.altitude)) ? Number(pinSpec.altitude) : ((prev && prev.pinMeta && prev.pinMeta.altitude) || 0),
+        attachGraphic: pinSpec.attachGraphic !== undefined ? Boolean(pinSpec.attachGraphic) : (prev && prev.pinMeta ? prev.pinMeta.attachGraphic !== false : true),
+        attachLabel: pinSpec.attachLabel !== undefined ? Boolean(pinSpec.attachLabel) : (prev && prev.pinMeta ? prev.pinMeta.attachLabel !== false : true),
+        autoOrient: pinSpec.autoOrient !== undefined ? Boolean(pinSpec.autoOrient) : (prev && prev.pinMeta ? Boolean(prev.pinMeta.autoOrient) : false),
+        animateMarkers: pinSpec.animateMarkers !== undefined ? Boolean(pinSpec.animateMarkers) : (prev && prev.pinMeta ? prev.pinMeta.animateMarkers !== false : true),
+        pinDuration: Number.isFinite(Number(pinSpec.pinDuration)) ? Number(pinSpec.pinDuration) : ((prev && prev.pinMeta && prev.pinMeta.pinDuration) || 4),
+        autoShy: pinSpec.autoShy !== undefined ? Boolean(pinSpec.autoShy) : (prev && prev.pinMeta ? prev.pinMeta.autoShy !== false : true),
+        maintainScreenSize: pinSpec.maintainScreenSize !== undefined ? Boolean(pinSpec.maintainScreenSize) : (prev && prev.pinMeta ? prev.pinMeta.maintainScreenSize !== false : true),
+        iconStyle: pinSpec.iconStyle || (prev && prev.pinMeta && prev.pinMeta.iconStyle) || 'teardrop'
+      },
       previewPayload: {
         featureId: id,
         displayName: name,
@@ -691,7 +714,7 @@ class FeatureManager {
           strokeOpacity: 100
         }]
       },
-      ae: pinSpec.pinLayerId ? { controllerId: Number(pinSpec.pinLayerId) || null, layerCount: 1 } : null
+      ae: pinSpec.pinLayerId ? { controllerId: Number(pinSpec.pinLayerId) || null, layerCount: 1 } : (prev ? prev.ae : null)
     };
     const expectedCompId = this.app.activeCompId;
     const expectedDocId = this.app.session ? this.app.session.documentId : null;

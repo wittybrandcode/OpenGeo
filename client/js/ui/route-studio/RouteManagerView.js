@@ -69,7 +69,7 @@
 
       if (!routes.length) {
         const empty = document.createElement('div');
-        empty.className = 'route-manager-empty';
+        empty.className = 'og-studio-manager-empty';
         empty.textContent = 'No routes in this composition yet. Pick Start (A) and End (B) on the map or click Scan Comp.';
         listEl.appendChild(empty);
         return;
@@ -92,36 +92,36 @@
         const layersCount = (item.ae && item.ae.layerCount) ? `${item.ae.layerCount} layers` : (item.hostPresent ? 'In AE' : 'Preview');
 
         const card = document.createElement('div');
-        card.className = 'route-card' + (item.id === this._editingFeatureId ? ' active' : '');
+        card.className = 'og-studio-card' + (item.id === this._editingFeatureId ? ' active' : '');
         card.setAttribute('data-route-id', item.id);
 
         const top = document.createElement('div');
-        top.className = 'route-card-top';
+        top.className = 'og-studio-card-top';
         const title = document.createElement('span');
-        title.className = 'route-card-title';
+        title.className = 'og-studio-card-title';
         title.textContent = item.name || rs.name || item.id;
         const badge = document.createElement('span');
-        badge.className = 'route-card-badge';
+        badge.className = 'og-studio-card-badge route-card-badge';
         badge.textContent = modeText;
         top.appendChild(title);
         top.appendChild(badge);
 
         const visual = document.createElement('div');
-        visual.className = 'route-card-visual';
+        visual.className = 'og-studio-card-visual';
         const dA = document.createElement('span');
-        dA.className = 'route-card-dot';
+        dA.className = 'og-studio-card-dot';
         dA.style.backgroundColor = startCol;
         const nA = document.createElement('span');
-        nA.className = 'route-card-endpoint';
+        nA.className = 'og-studio-card-endpoint';
         nA.textContent = rs.startName || 'A';
         const line = document.createElement('span');
-        line.className = 'route-card-line';
+        line.className = 'og-studio-card-line';
         line.style.backgroundColor = arcCol;
         const nB = document.createElement('span');
-        nB.className = 'route-card-endpoint';
+        nB.className = 'og-studio-card-endpoint';
         nB.textContent = rs.endName || 'B';
         const dB = document.createElement('span');
-        dB.className = 'route-card-dot';
+        dB.className = 'og-studio-card-dot';
         dB.style.backgroundColor = endCol;
         visual.appendChild(dA);
         visual.appendChild(nA);
@@ -130,7 +130,7 @@
         visual.appendChild(dB);
 
         const metaRow = document.createElement('div');
-        metaRow.className = 'route-card-meta';
+        metaRow.className = 'og-studio-card-meta';
         const leftMeta = document.createElement('span');
         leftMeta.textContent = [distText, layersCount].filter(Boolean).join(' • ');
         const rightMeta = document.createElement('span');
@@ -139,12 +139,12 @@
         metaRow.appendChild(rightMeta);
 
         const actions = document.createElement('div');
-        actions.className = 'route-card-actions';
+        actions.className = 'og-studio-card-actions';
 
         const makeBtn = (icon, label, titleTxt, isDanger, onClick) => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'route-card-btn' + (isDanger ? ' danger' : '');
+          b.className = 'og-studio-card-btn' + (isDanger ? ' danger' : '');
           b.title = titleTxt;
           b.setAttribute('aria-label', titleTxt);
           b.appendChild(this._createActionIconSvg(icon));
@@ -474,7 +474,7 @@
       matches.slice(0, 8).forEach(m => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'route-search-item';
+        btn.className = 'og-studio-search-item';
         const nameSpan = document.createElement('span');
         nameSpan.textContent = m.name;
         const meta = document.createElement('small');

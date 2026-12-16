@@ -12,13 +12,15 @@
     constructor(app, listenFn) {
       this.app = app || {};
       this.isOpen = false;
+      this._editingFeatureId = null;
       this._selectedPinColor = '#1473e6';
       this.state = {
         name: 'Spatial Pin',
         lat: 36.7538,
         lng: 3.0588,
         altitude: 0,
-        color: '#1473e6'
+        color: '#1473e6',
+        iconStyle: 'teardrop'
       };
       this.canvasEditor = typeof PinCanvasEditor !== 'undefined' ? new PinCanvasEditor(this) : null;
       this._tileBusUnsub = null;
@@ -48,6 +50,7 @@
       const pickBtn = byId('pin-mode-pick');
       const panBtn = byId('pin-mode-pan');
       const fitBtn = byId('pin-map-fit-btn');
+      const newBtn = byId('pin-new-btn');
       const centerBtn = byId('pin-use-center-btn');
       const zoomInBtn = byId('pin-map-zoom-in');
       const zoomOutBtn = byId('pin-map-zoom-out');
@@ -67,6 +70,7 @@
       if (nameInput) this._listen(nameInput, 'input', () => {
         this.state.name = nameInput.value.trim() || 'Spatial Pin';
         if (this.canvasEditor) this.canvasEditor.scheduleRender();
+        this._scheduleLivePatch();
       });
       if (latInput) this._listen(latInput, 'change', () => {
         const v = Number(latInput.value);
@@ -79,7 +83,18 @@
       if (altInput) this._listen(altInput, 'input', () => {
         this.state.altitude = Number(altInput.value) || 0;
         if (this.canvasEditor) this.canvasEditor.scheduleRender();
+        this._scheduleLivePatch();
       });
+      for (const chkId of ['pin-opt-graphic', 'pin-opt-label', 'pin-opt-orient', 'pin-opt-markers', 'pin-opt-autoshy']) {
+        const el = byId(chkId);
+        if (el) this._listen(el, 'change', () => this._scheduleLivePatch({ immediate: true }));
+      }
+      const durInput = byId('pin-duration-input');
+      if (durInput) this._listen(durInput, 'change', () => this._scheduleLivePatch({ immediate: true }));
+      modal.querySelectorAll('input[name="pin-scale-mode"]').forEach((r) => {
+        this._listen(r, 'change', () => this._scheduleLivePatch({ immediate: true }));
+      });
+      if (newBtn) this._listen(newBtn, 'click', () => this._startNewPin());
 
       if (pickBtn) this._listen(pickBtn, 'click', () => {
         if (this.canvasEditor) this.canvasEditor.setMode('pick');
@@ -132,16 +147,36 @@
         this._listen(searchInput, 'input', () => this._runSearch(searchInput.value));
       }
 
+      const customColorInput = byId('pin-color-custom');
+      const colorHexEl = byId('pin-color-hex');
+      const applyPinColor = (hex, syncCustomInput, triggerLive) => {
+        const clean = /^#[0-9a-f]{6}$/i.test(String(hex || '')) ? String(hex).toLowerCase() : '#1473e6';
+        this._selectedPinColor = clean;
+        this.state.color = clean;
+        if (palette) {
+          palette.querySelectorAll('.pin-color-pill').forEach((p) => {
+            p.classList.toggle('active', String(p.getAttribute('data-color') || '').toLowerCase() === clean);
+          });
+        }
+        if (syncCustomInput && customColorInput && customColorInput.value.toLowerCase() !== clean) {
+          customColorInput.value = clean;
+        }
+        if (colorHexEl) colorHexEl.textContent = clean.toUpperCase();
+        if (this.canvasEditor) this.canvasEditor.scheduleRender();
+        if (triggerLive) this._scheduleLivePatch({ immediate: Boolean(syncCustomInput) });
+      };
+      this._applyPinColorDom = (hex) => applyPinColor(hex, true, false);
+
       if (palette) {
         this._listen(palette, 'click', (e) => {
           const pill = e.target && e.target.closest ? e.target.closest('.pin-color-pill') : null;
           if (!pill) return;
-          palette.querySelectorAll('.pin-color-pill').forEach(p => p.classList.remove('active'));
-          pill.classList.add('active');
-          this._selectedPinColor = pill.getAttribute('data-color') || '#1473e6';
-          this.state.color = this._selectedPinColor;
-          if (this.canvasEditor) this.canvasEditor.scheduleRender();
+          applyPinColor(pill.getAttribute('data-color') || '#1473e6', true, true);
         });
+      }
+      if (customColorInput) {
+        this._listen(customColorInput, 'input', () => applyPinColor(customColorInput.value, false, true));
+        this._listen(customColorInput, 'change', () => applyPinColor(customColorInput.value, false, true));
       }
 
       if (createBtn) {
@@ -182,6 +217,7 @@
       }
       this._syncCoordsDom();
       if (this.canvasEditor) this.canvasEditor.scheduleRender();
+      this._scheduleLivePatch();
     }
 
     _syncCoordsDom() {
@@ -276,10 +312,10 @@
       for (let i = 0; i < pins.length; i++) {
         const pin = pins[i];
         const card = document.createElement('div');
-        card.className = 'pin-manager-card';
+        card.className = 'pin-manager-card' + (this._editingFeatureId === pin.id ? ' active' : '');
         const dot = document.createElement('span');
         dot.className = 'pin-manager-dot';
-        dot.style.backgroundColor = '#1473e6';
+        dot.style.backgroundColor = (pin.pinMeta && pin.pinMeta.color) || '#1473e6';
         const body = document.createElement('div');
         body.className = 'pin-manager-body';
         const nm = document.createElement('div');
@@ -300,19 +336,13 @@
         delBtn.textContent = '×';
         delBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (this._editingFeatureId === pin.id) this._startNewPin();
           if (this.app && this.app.featureManager) this.app.featureManager.deleteFeature(pin.id);
         });
         acts.appendChild(delBtn);
 
         card.addEventListener('click', () => {
-          if (pin.anchor && this.canvasEditor) {
-            this.canvasEditor.viewport.centerLat = Number(pin.anchor.lat);
-            this.canvasEditor.viewport.centerLng = Number(pin.anchor.lng);
-            this.canvasEditor.viewport.zoom = Math.max(this.canvasEditor.viewport.zoom, 6);
-            this.canvasEditor.viewport.syncMapState();
-            this.canvasEditor.scheduleTileRequests();
-            this.canvasEditor.scheduleRender();
-          }
+          this._loadPinForEdit(pin);
         });
 
         card.appendChild(dot);
@@ -322,15 +352,77 @@
       }
     }
 
-    async _submitPin() {
-      const app = this.app;
-      if (!app.activeCompId) {
-        globalEventBus.emit('toast:show', { message: 'No active comp! Create one first.', type: 'error' });
-        return;
+    _syncModeUI() {
+      if (typeof document === 'undefined') return;
+      const lbl = document.getElementById('pin-modal-create-label');
+      const sum = document.getElementById('pin-footer-summary');
+      const live = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      const liveOn = Boolean(live && live.isEnabled());
+      if (this._editingFeatureId) {
+        if (lbl) lbl.textContent = 'Update Pin Live';
+        if (sum) sum.textContent = liveOn ? `Editing "${this.state.name}" • Live Sync ON` : `Editing "${this.state.name}" • Click Update to apply`;
+      } else {
+        if (lbl) lbl.textContent = 'Apply Pin';
+        if (sum) sum.textContent = 'Ready to place new 3D Pin';
       }
-      const byId = id => document.getElementById(id);
+    }
+
+    _startNewPin() {
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this._editingFeatureId) lp.cancel(`pin:${this._editingFeatureId}`);
+      this._editingFeatureId = null;
+      this.state.name = 'Spatial Pin';
+      const nameInput = typeof document !== 'undefined' ? document.getElementById('pin-name-input') : null;
+      if (nameInput) nameInput.value = this.state.name;
+      this._syncModeUI();
+      this._renderPinManagerList();
+      if (this.canvasEditor) this.canvasEditor.scheduleRender();
+    }
+
+    _loadPinForEdit(pin) {
+      if (!pin || !pin.id) return;
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this._editingFeatureId && this._editingFeatureId !== pin.id) lp.cancel(`pin:${this._editingFeatureId}`);
+      this._editingFeatureId = pin.id;
+      const pm = pin.pinMeta || {};
+      this.state.name = pin.name || 'Spatial Pin';
+      if (pin.anchor && Number.isFinite(Number(pin.anchor.lat)) && Number.isFinite(Number(pin.anchor.lng))) {
+        this.state.lat = Number(Number(pin.anchor.lat).toFixed(5));
+        this.state.lng = Number(Number(pin.anchor.lng).toFixed(5));
+      }
+      this.state.altitude = Number.isFinite(Number(pm.altitude)) ? Number(pm.altitude) : 0;
+      const byId = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+      const nameInput = byId('pin-name-input'); if (nameInput) nameInput.value = this.state.name;
+      const altInput = byId('pin-altitude-input'); if (altInput) altInput.value = String(this.state.altitude);
+      const optG = byId('pin-opt-graphic'); if (optG) optG.checked = pm.attachGraphic !== false;
+      const optL = byId('pin-opt-label'); if (optL) optL.checked = pm.attachLabel !== false;
+      const optO = byId('pin-opt-orient'); if (optO) optO.checked = Boolean(pm.autoOrient);
+      const optM = byId('pin-opt-markers'); if (optM) optM.checked = pm.animateMarkers !== false;
+      const optS = byId('pin-opt-autoshy'); if (optS) optS.checked = pm.autoShy !== false;
+      const durI = byId('pin-duration-input'); if (durI && Number.isFinite(Number(pm.pinDuration))) durI.value = String(pm.pinDuration);
+      if (typeof document !== 'undefined') {
+        const modeVal = pm.maintainScreenSize === false ? 'world' : 'maintain';
+        const rad = document.querySelector(`input[name="pin-scale-mode"][value="${modeVal}"]`);
+        if (rad) rad.checked = true;
+      }
+      if (typeof this._applyPinColorDom === 'function') this._applyPinColorDom(pm.color || '#1473e6');
+      this._syncCoordsDom();
+      this._syncModeUI();
+      this._renderPinManagerList();
+      if (pin.anchor && this.canvasEditor) {
+        this.canvasEditor.viewport.centerLat = Number(pin.anchor.lat);
+        this.canvasEditor.viewport.centerLng = Number(pin.anchor.lng);
+        this.canvasEditor.viewport.zoom = Math.max(this.canvasEditor.viewport.zoom, 6);
+        this.canvasEditor.viewport.syncMapState();
+        this.canvasEditor.scheduleTileRequests();
+        this.canvasEditor.scheduleRender();
+      }
+    }
+
+    _readPinFormOptions(featureId) {
+      const byId = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
       const nameInput = byId('pin-name-input');
-      const name = (nameInput && nameInput.value.trim()) || 'Spatial Pin';
+      const name = (nameInput && nameInput.value.trim()) || this.state.name || 'Spatial Pin';
       const optGraphic = byId('pin-opt-graphic');
       const optLabel = byId('pin-opt-label');
       const optSelected = byId('pin-opt-selected');
@@ -339,14 +431,16 @@
       const optAutoShy = byId('pin-opt-autoshy');
       const durInput = byId('pin-duration-input');
       const altInput = byId('pin-altitude-input');
-      const scaleRadio = document.querySelector('input[name="pin-scale-mode"]:checked');
-      const pinSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pin';
-      const pinFeatureId = `pin-${pinSlug}-${Date.now().toString(36)}`;
-      const pinAltitude = altInput ? (Number(altInput.value) || 0) : 0;
+      const scaleRadio = typeof document !== 'undefined' ? document.querySelector('input[name="pin-scale-mode"]:checked') : null;
+      const pinAltitude = altInput ? (Number(altInput.value) || 0) : (Number(this.state.altitude) || 0);
       const pinDuration = durInput ? Math.max(0.5, Math.min(60, Number(durInput.value) || 4)) : 4;
-
-      const options = {
-        featureId: pinFeatureId,
+      const lat = Number.isFinite(this.state.lat) ? this.state.lat : (this.app.mapState ? this.app.mapState.latitude : 0);
+      const lng = Number.isFinite(this.state.lng) ? this.state.lng : (this.app.mapState ? this.app.mapState.longitude : 0);
+      return {
+        featureId,
+        name,
+        lat,
+        lng,
         attachGraphic: optGraphic ? optGraphic.checked : true,
         attachLabel: optLabel ? optLabel.checked : true,
         attachSelected: optSelected ? optSelected.checked : false,
@@ -356,41 +450,91 @@
         autoShy: optAutoShy ? optAutoShy.checked : true,
         maintainScreenSize: scaleRadio ? scaleRadio.value === 'maintain' : true,
         altitude: pinAltitude,
-        color: this._selectedPinColor || '#1473e6'
+        color: this._selectedPinColor || '#1473e6',
+        iconStyle: this.state.iconStyle || 'teardrop'
       };
+    }
 
+    _scheduleLivePatch(opts = {}) {
+      const app = this.app;
+      const fid = this._editingFeatureId;
+      if (!fid || !this.isOpen || !app || !app.activeCompId || !app.spatialPin || typeof app.spatialPin.patchPinLive !== 'function') return;
+      const lp = app.systemContext && app.systemContext.livePatch;
+      if (!lp || !lp.isEnabled()) return;
+      const existing = app.featureRegistry && typeof app.featureRegistry.get === 'function' ? app.featureRegistry.get(fid) : null;
+      if (!existing || existing.hostPresent === false) return;
+
+      lp.schedule(`pin:${fid}`, async () => {
+        if (this._editingFeatureId !== fid || !app.activeCompId) return false;
+        const patch = this._readPinFormOptions(fid);
+        await app.spatialPin.patchPinLive(app.activeCompId, fid, patch);
+        if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
+          app.featureManager.registerPin(Object.assign({}, patch, { hostPresent: true }));
+        }
+        return true;
+      }, opts);
+    }
+
+    async _submitPin() {
+      const app = this.app;
+      if (!app.activeCompId) {
+        globalEventBus.emit('toast:show', { message: 'No active comp! Create one first.', type: 'error' });
+        return;
+      }
+      if (this._submitting) return;
+      this._submitting = true;
+      const byId = id => document.getElementById(id);
       const createBtn = byId('pin-modal-create');
       const createLbl = byId('pin-modal-create-label') || createBtn;
       if (createBtn) createBtn.disabled = true;
       if (createLbl) createLbl.textContent = 'Applying...';
 
+      const existing = this._editingFeatureId && app.featureRegistry && typeof app.featureRegistry.get === 'function'
+        ? app.featureRegistry.get(this._editingFeatureId) : null;
+
       try {
-        const pinLat = Number.isFinite(this.state.lat) ? this.state.lat : app.mapState.latitude;
-        const pinLng = Number.isFinite(this.state.lng) ? this.state.lng : app.mapState.longitude;
-        const pinLayerId = await app.spatialPin.addPin(app.activeCompId, pinLat, pinLng, name, options);
-        if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
-          app.featureManager.registerPin({
-            featureId: pinFeatureId,
-            name,
-            lat: pinLat,
-            lng: pinLng,
-            color: options.color,
-            altitude: pinAltitude,
-            pinLayerId,
-            hostPresent: true
-          });
+        if (existing && existing.hostPresent !== false && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
+          const lp = app.systemContext && app.systemContext.livePatch;
+          if (lp) lp.cancel(`pin:${existing.id}`);
+          const patch = this._readPinFormOptions(existing.id);
+          await app.spatialPin.patchPinLive(app.activeCompId, existing.id, patch);
+          if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
+            app.featureManager.registerPin(Object.assign({}, patch, { hostPresent: true }));
+          }
+          this._renderPinManagerList();
+          this._syncModeUI();
+          if (this.canvasEditor) this.canvasEditor.scheduleRender();
+          globalEventBus.emit('toast:show', { message: `Updated Spatial Pin "${patch.name}" live in AE!`, type: 'success' });
+          return;
         }
-        this._renderPinManagerList();
-        this._syncSceneRefsBadge();
-        const ws = app.systemContext && app.systemContext.workspace;
-        if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
-        if (this.canvasEditor) this.canvasEditor.scheduleRender();
-        globalEventBus.emit('toast:show', { message: `Applied Spatial Pin "${name}" in AE!`, type: 'success' });
+
+        const rawName = (byId('pin-name-input') && byId('pin-name-input').value.trim()) || 'Spatial Pin';
+        const pinSlug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pin';
+        const pinFeatureId = `pin-${pinSlug}-${Date.now().toString(36)}`;
+        const options = this._readPinFormOptions(pinFeatureId);
+        const busy = app && app.systemContext && app.systemContext.busy;
+        const busyOpts = { title: 'Applying Spatial Pin in After Effects…', detail: options.name };
+        const execCreate = async () => {
+          const pinLayerId = await app.spatialPin.addPin(app.activeCompId, options.lat, options.lng, options.name, options);
+          if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
+            app.featureManager.registerPin(Object.assign({}, options, { pinLayerId, hostPresent: true }));
+          }
+          this._editingFeatureId = pinFeatureId;
+          this._renderPinManagerList();
+          this._syncSceneRefsBadge();
+          this._syncModeUI();
+          const ws = app.systemContext && app.systemContext.workspace;
+          if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
+          if (this.canvasEditor) this.canvasEditor.scheduleRender();
+          globalEventBus.emit('toast:show', { message: `Applied Spatial Pin "${options.name}" in AE!`, type: 'success' });
+        };
+        await (busy ? busy.run(busyOpts, execCreate) : execCreate());
       } catch (error) {
-        globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
+        globalEventBus.emit('toast:show', { message: 'Failed to apply Spatial Pin: ' + error.message, type: 'error' });
       } finally {
+        this._submitting = false;
         if (createBtn) createBtn.disabled = false;
-        if (createLbl) createLbl.textContent = 'Apply Pin';
+        this._syncModeUI();
       }
     }
 
@@ -440,6 +584,7 @@
         this.state.lat = Number(initLat.toFixed(5));
         this.state.lng = Number(initLng.toFixed(5));
         this.state.name = 'Spatial Pin';
+        this._editingFeatureId = null;
         const nameInput = document.getElementById('pin-name-input');
         if (nameInput) nameInput.value = this.state.name;
         this._syncCoordsDom();
@@ -447,7 +592,14 @@
         modal.style.display = 'flex';
         modal.classList.add('visible');
         this.isOpen = true;
-        this._renderPinManagerList();
+        const jumpPin = options.featureId && app.featureRegistry && typeof app.featureRegistry.get === 'function'
+          ? app.featureRegistry.get(options.featureId) : null;
+        if (jumpPin && jumpPin.type === 'pin') {
+          this._loadPinForEdit(jumpPin);
+        } else {
+          this._syncModeUI();
+          this._renderPinManagerList();
+        }
         this._syncSceneRefsBadge();
 
         const ws = app.systemContext && app.systemContext.workspace;

@@ -1308,58 +1308,36 @@ function opengeoFeatureUpdateStyle(compId, featureId, style) {
       if (cmt.indexOf(prefix) !== 0) continue;
       var role = cmt.substring(prefix.length);
       if (role.indexOf('shape:') === 0) {
+        var shapeKey = role.substring('shape:'.length);
+        var ls = (s.perLayer && s.perLayer[shapeKey] && typeof s.perLayer[shapeKey] === 'object') ? s.perLayer[shapeKey] : s;
         var fx = layer.property('ADBE Effect Parade');
         if (fx) {
-          try {
-            if (s.fillColor instanceof Array && fx.property('Fill Color') && fx.property('Fill Color').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Fill Color').property(1), comp, s.fillColor);
-            }
-          } catch (eFc) {}
-          try {
-            if (s.fillOpacity !== undefined && fx.property('Fill Opacity') && fx.property('Fill Opacity').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Fill Opacity').property(1), comp, Number(s.fillOpacity));
-            }
-            if (s.fillOpacity !== undefined && fx.property('Show Fill') && fx.property('Show Fill').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Show Fill').property(1), comp, Number(s.fillOpacity) > 0 ? 1 : 0);
-            }
-          } catch (eFo) {}
-          try {
-            if (s.strokeColor instanceof Array && fx.property('Stroke Color') && fx.property('Stroke Color').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Stroke Color').property(1), comp, s.strokeColor);
-            }
-          } catch (eSc) {}
-          try {
-            if (s.strokeWidth !== undefined && fx.property('Stroke Width') && fx.property('Stroke Width').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Stroke Width').property(1), comp, Math.max(0, Number(s.strokeWidth)));
-            }
-          } catch (eSw) {}
-          try {
-            if (s.showLabel !== undefined && fx.property('Show Label') && fx.property('Show Label').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Show Label').property(1), comp, s.showLabel ? 1 : 0);
-            }
-          } catch (eSl) {}
-          try {
-            if (s.standUpright !== undefined) {
-              opengeoVectorEnsureShapeControl(layer, 'Stand Upright 90', 'checkbox', s.standUpright ? 1 : 0, true);
-            }
-          } catch (eSu) {}
-          try {
-            if (s.altitude !== undefined && fx.property('Altitude (Z Offset)') && fx.property('Altitude (Z Offset)').property(1)) {
-              opengeoSetPropValueSafe(fx.property('Altitude (Z Offset)').property(1), comp, Number(s.altitude) || 0);
-            }
-          } catch (eAlt) {}
+          var fc = (ls.fillColor instanceof Array) ? ls.fillColor : (s.fillColor instanceof Array ? s.fillColor : null);
+          var fo = ls.fillOpacity !== undefined ? ls.fillOpacity : s.fillOpacity;
+          var sc = (ls.strokeColor instanceof Array) ? ls.strokeColor : (s.strokeColor instanceof Array ? s.strokeColor : null);
+          var sw = ls.strokeWidth !== undefined ? ls.strokeWidth : s.strokeWidth;
+          var sl = ls.showLabel !== undefined ? ls.showLabel : s.showLabel;
+          var su = ls.standUpright !== undefined ? ls.standUpright : s.standUpright;
+          var alt = ls.altitude !== undefined ? ls.altitude : s.altitude;
+          var setFx = function(nm, val) { try { if (fx.property(nm) && fx.property(nm).property(1)) opengeoSetPropValueSafe(fx.property(nm).property(1), comp, val); } catch (eF) {} };
+          if (fc) setFx('Fill Color', fc);
+          if (fo !== undefined) { setFx('Fill Opacity', Number(fo)); setFx('Show Fill', Number(fo) > 0 ? 1 : 0); }
+          if (sc) setFx('Stroke Color', sc);
+          if (sw !== undefined) setFx('Stroke Width', Math.max(0, Number(sw)));
+          if (sl !== undefined) setFx('Show Label', sl ? 1 : 0);
+          if (su !== undefined) { try { opengeoVectorEnsureShapeControl(layer, 'Stand Upright 90', 'checkbox', su ? 1 : 0, true); } catch (eSu) {} }
+          if (alt !== undefined) setFx('Altitude (Z Offset)', Number(alt) || 0);
           if (s.animateReveal === true) {
             try {
-              var ts = fx.property('Trim Start');
-              var te = fx.property('Trim End');
+              var ts = fx.property('Trim Start'), te = fx.property('Trim End');
               if (ts && te && ts.property(1) && te.property(1)) {
-                var dur = Math.max(0.2, Math.min(30, Number(s.revealDuration) || 2));
-                var tStart = comp.time;
-                ts.property(1).setValueAtTime(tStart, 0);
-                te.property(1).setValueAtTime(tStart, 0);
-                te.property(1).setValueAtTime(tStart + dur, 100);
+                var dur = Math.max(0.2, Math.min(30, Number(s.revealDuration) || 2)), tStart = comp.time;
+                ts.property(1).setValueAtTime(tStart, 0); te.property(1).setValueAtTime(tStart, 0); te.property(1).setValueAtTime(tStart + dur, 100);
               }
             } catch (eRev) {}
+          }
+          if (s.perGroup && s.perGroup[shapeKey] instanceof Array && $._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine && typeof $._opengeo.vector.styleEngine.patchPerGroupStyles === 'function') {
+            $._opengeo.vector.styleEngine.patchPerGroupStyles(layer, comp, s.perGroup[shapeKey]);
           }
           updated++;
         }

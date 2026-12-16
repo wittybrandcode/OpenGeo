@@ -165,7 +165,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
 
         var offsetCtrl = effects.addProperty('ADBE Point Control');
         offsetCtrl.name = 'Label Offset';
-        var defOffset = (options.labelOffset && options.labelOffset.length >= 2) ? options.labelOffset : [0, -45];
+        var defOffset = (options.labelOffset && options.labelOffset.length >= 2) ? options.labelOffset : [0, -76];
         offsetCtrl.property(1).setValue(defOffset);
       }
 
@@ -376,7 +376,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
       var pinSubLayers = [];
       var childOpacityExpr = opengeoPinBuildMarkerAnimExprBlock('parent.', 'opacity') + 'animVal;';
 
-      // Attach Built-in Vector Shape Graphic Marker
+      // Attach Built-in Vector Shape Graphic Marker (Teardrop Map Pin matching Pin Studio + extensible iconStyle)
       if (options.attachGraphic !== false) {
         try {
           var marker = comp.layers.addShape();
@@ -387,37 +387,9 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           opengeoTransformProp(marker, 'ADBE Position', 'Position').setValue([0, 0, 0]);
           opengeoTransformProp(marker, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
-          var contents = marker.property("ADBE Root Vectors Group") || marker.property("Contents") || marker.property(2);
+          var contents = marker.property('ADBE Root Vectors Group') || marker.property('Contents') || marker.property(2);
           if (contents) {
-            // Group 1: Outer Marker Ring
-            var outerGroup = contents.addProperty("ADBE Vector Group");
-            outerGroup.name = "Pin Ring";
-            var outerContents = outerGroup.property("ADBE Vectors Group") || outerGroup.property("Contents") || outerGroup.property(2);
-
-            var outerEllipse = outerContents.addProperty("ADBE Vector Shape - Ellipse");
-            outerEllipse.property("ADBE Vector Ellipse Size").setValue([26, 26]);
-
-            var outerStroke = outerContents.addProperty("ADBE Vector Graphic - Stroke");
-            outerStroke.property("ADBE Vector Stroke Color").setValue([1, 1, 1, 1]);
-            outerStroke.property("ADBE Vector Stroke Width").setValue(2.5);
-
-            var outerFill = outerContents.addProperty("ADBE Vector Graphic - Fill");
-            var outerFillColorProp = outerFill.property("ADBE Vector Fill Color");
-            outerFillColorProp.setValue(markerColor);
-            try {
-              outerFillColorProp.expression = 'try { parent.effect("Marker Color")(1).value; } catch(e) { value; }';
-            } catch (fcExprErr) {}
-
-            // Group 2: Inner Core Dot
-            var innerGroup = contents.addProperty("ADBE Vector Group");
-            innerGroup.name = "Core Dot";
-            var innerContents = innerGroup.property("ADBE Vectors Group") || innerGroup.property("Contents") || innerGroup.property(2);
-
-            var innerEllipse = innerContents.addProperty("ADBE Vector Shape - Ellipse");
-            innerEllipse.property("ADBE Vector Ellipse Size").setValue([9, 9]);
-
-            var innerFill = innerContents.addProperty("ADBE Vector Graphic - Fill");
-            innerFill.property("ADBE Vector Fill Color").setValue([1, 1, 1, 1]);
+            opengeoPinBuildMarkerGeometry(contents, options.iconStyle || 'teardrop', markerColor);
           }
           pinSubLayers.push(marker);
         } catch (markerErr) {
@@ -425,7 +397,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         }
       }
 
-      // Attach Built-in Styled Text Label
+      // Attach Built-in Styled Text Label + Sharp Dark Callout Box matching Pin Studio
       if (options.attachLabel !== false) {
         try {
           var textLayer = comp.layers.addText(name || 'Pin Label');
@@ -438,15 +410,16 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
               'try { var r = sourceRectAtTime(time, false); [r.left + r.width / 2, r.top + r.height / 2, 0]; } catch(e) { value; }';
           } catch (pinAnchorErr) { /* anchor fallback */ }
           opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
-            'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], 0]; } catch(e) { [0, -45, 0]; }';
+            'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], -0.5]; } catch(e) { [0, -76, -0.5]; }';
           opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
           var sourceText = opengeoProp(opengeoProp(textLayer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || textLayer.property('Source Text');
           if (sourceText) {
             var textDoc = sourceText.value;
-            textDoc.fontSize = 30;
+            textDoc.fontSize = 20;
             textDoc.fillColor = [1, 1, 1];
             textDoc.applyFill = true;
+            try { textDoc.fauxBold = true; } catch (fbErr) {}
             try {
               textDoc.justification = ParagraphJustification.CENTER_JUSTIFY;
             } catch (jErr) {
@@ -455,6 +428,71 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             sourceText.setValue(textDoc);
           }
           pinSubLayers.push(textLayer);
+
+          // Dynamic dark callout plate with pin-color border directly behind the label
+          try {
+            var labelBg = comp.layers.addShape();
+            if (labelBg) {
+              labelBg.name = (name || 'Spatial Pin') + ' Label BG';
+              if (cleanPinId) labelBg.comment = 'opengeo:pin_child:' + cleanPinId + ':label_bg';
+              labelBg.threeDLayer = true;
+              labelBg.parent = textLayer;
+              try { if (typeof labelBg.moveAfter === 'function') labelBg.moveAfter(textLayer); } catch (bgMvErr) {}
+              try { opengeoTransformProp(labelBg, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (bgaErr) {}
+              opengeoTransformProp(labelBg, 'ADBE Position', 'Position').setValue([0, 0, 1.5]);
+              opengeoTransformProp(labelBg, 'ADBE Scale', 'Scale').setValue([100, 100, 100]);
+              try { opengeoTransformProp(labelBg, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (bgoErr) {}
+              try { opengeoTransformProp(labelBg, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (bgrxErr) {}
+              try { opengeoTransformProp(labelBg, 'ADBE Rotate Y', 'Y Rotation').setValue(0); } catch (bgryErr) {}
+              try { opengeoTransformProp(labelBg, 'ADBE Rotate Z', 'Z Rotation').setValue(0); } catch (bgrzErr) {}
+              opengeoTransformProp(labelBg, 'ADBE Opacity', 'Opacity').expression = 'try { parent.transform.opacity; } catch(e) { 100; }';
+
+              var bgContents = labelBg.property('ADBE Root Vectors Group') || labelBg.property('Contents') || labelBg.property(2);
+              if (bgContents) {
+                var bgGrp = bgContents.addProperty('ADBE Vector Group');
+                bgGrp.name = 'Label Box';
+                var bgC = bgGrp.property('ADBE Vectors Group') || bgGrp.property('Contents') || bgGrp.property(2);
+
+                var bgRect = bgC.addProperty('ADBE Vector Shape - Rect');
+                if (bgRect) {
+                  var rSz = bgRect.property('ADBE Vector Rect Size') || bgRect.property(2);
+                  var rPos = bgRect.property('ADBE Vector Rect Position') || bgRect.property(3);
+                  var rRnd = bgRect.property('ADBE Vector Rect Roundness') || bgRect.property(4);
+                  if (rSz) {
+                    rSz.expression =
+                      'try { var r = parent.sourceRectAtTime(time, false); [Math.max(40, r.width + 24), Math.max(24, r.height + 14)]; } catch(e) { [120, 34]; }';
+                  }
+                  if (rPos) {
+                    rPos.expression =
+                      'try { var r = parent.sourceRectAtTime(time, false); [r.left + r.width / 2, r.top + r.height / 2]; } catch(e) { [0, 0]; }';
+                  }
+                  if (rRnd) rRnd.setValue(0);
+                }
+
+                var bgStroke = bgC.addProperty('ADBE Vector Graphic - Stroke');
+                if (bgStroke) {
+                  var bsCol = bgStroke.property('ADBE Vector Stroke Color') || bgStroke.property(3);
+                  if (bsCol) {
+                    bsCol.setValue(markerColor);
+                    try { bsCol.expression = 'try { parent.parent.effect("Marker Color")(1).value; } catch(e) { value; }'; } catch (bsExprErr) {}
+                  }
+                  var bsW = bgStroke.property('ADBE Vector Stroke Width') || bgStroke.property(5);
+                  if (bsW) bsW.setValue(2);
+                }
+
+                var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
+                if (bgFill) {
+                  var bfCol = bgFill.property('ADBE Vector Fill Color') || bgFill.property(4);
+                  if (bfCol) bfCol.setValue([0.043, 0.059, 0.09, 1]);
+                  var bfOp = bgFill.property('ADBE Vector Fill Opacity') || bgFill.property(5);
+                  if (bfOp) bfOp.setValue(92);
+                }
+              }
+              pinSubLayers.push(labelBg);
+            }
+          } catch (labelBgErr) {
+            hError('addSpatialPin labelBg: ' + labelBgErr.toString());
+          }
         } catch (textErr) {
           hError('addSpatialPin text: ' + textErr.toString());
         }
@@ -512,8 +550,288 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
   });
 }
 
+function opengeoPinBuildMarkerGeometry(contents, iconStyle, markerColor) {
+  var style = String(iconStyle || 'teardrop');
+  var liveColorExpr = 'try { parent.effect("Marker Color")(1).value; } catch(e) { value; }';
+  var contrastDotExpr =
+    'var c = [0.078, 0.45, 0.9, 1];\n' +
+    'try { c = parent.effect("Marker Color")(1).value; } catch(e) {}\n' +
+    'var lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];\n' +
+    'lum > 0.85 ? [0.10, 0.12, 0.16, 1] : [1, 1, 1, 1];';
+
+  if (style === 'classic-dot') {
+    // Legacy flat circle dot (kept for backward-compatible icon library)
+    var coreGrp = contents.addProperty('ADBE Vector Group');
+    coreGrp.name = 'Core Dot';
+    var coreC = coreGrp.property('ADBE Vectors Group') || coreGrp.property('Contents') || coreGrp.property(2);
+    var coreEll = coreC.addProperty('ADBE Vector Shape - Ellipse');
+    coreEll.property('ADBE Vector Ellipse Size').setValue([9, 9]);
+    var coreFill = coreC.addProperty('ADBE Vector Graphic - Fill');
+    coreFill.property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]);
+
+    var ringGrp = contents.addProperty('ADBE Vector Group');
+    ringGrp.name = 'Pin Ring';
+    var ringC = ringGrp.property('ADBE Vectors Group') || ringGrp.property('Contents') || ringGrp.property(2);
+    var ringEll = ringC.addProperty('ADBE Vector Shape - Ellipse');
+    ringEll.property('ADBE Vector Ellipse Size').setValue([26, 26]);
+    var ringStr = ringC.addProperty('ADBE Vector Graphic - Stroke');
+    ringStr.property('ADBE Vector Stroke Color').setValue([1, 1, 1, 1]);
+    ringStr.property('ADBE Vector Stroke Width').setValue(2.5);
+    var ringFill = ringC.addProperty('ADBE Vector Graphic - Fill');
+    var ringFillCol = ringFill.property('ADBE Vector Fill Color');
+    ringFillCol.setValue(markerColor);
+    try { ringFillCol.expression = liveColorExpr; } catch (rExprErr) {}
+    return;
+  }
+
+  // Default: 'teardrop' - Exact Pin Studio map-pin icon (bottom-up AE shape render order: Group 1 = front-most)
+  // Group 1 (Front-most): White Inner Dot centered in teardrop head [0, -34]
+  var dotGrp = contents.addProperty('ADBE Vector Group');
+  dotGrp.name = 'Pin Inner Dot';
+  var dotC = dotGrp.property('ADBE Vectors Group') || dotGrp.property('Contents') || dotGrp.property(2);
+  var dotEll = dotC.addProperty('ADBE Vector Shape - Ellipse');
+  if (dotEll) {
+    if (dotEll.property('ADBE Vector Ellipse Size')) dotEll.property('ADBE Vector Ellipse Size').setValue([13, 13]);
+    if (dotEll.property('ADBE Vector Ellipse Position')) dotEll.property('ADBE Vector Ellipse Position').setValue([0, -34]);
+  }
+  var dotFill = dotC.addProperty('ADBE Vector Graphic - Fill');
+  if (dotFill) {
+    var dotCol = dotFill.property('ADBE Vector Fill Color') || dotFill.property(4);
+    if (dotCol) {
+      dotCol.setValue([1, 1, 1, 1]);
+      try { dotCol.expression = contrastDotExpr; } catch (dcExprErr) {}
+    }
+  }
+
+  // Group 2: Teardrop Pin Body (sharp tip pinned at [0, 0], head center [0, -34], radius 17.5)
+  var bodyGrp = contents.addProperty('ADBE Vector Group');
+  bodyGrp.name = 'Pin Teardrop';
+  var bodyC = bodyGrp.property('ADBE Vectors Group') || bodyGrp.property('Contents') || bodyGrp.property(2);
+  var pinPath = bodyC.addProperty('ADBE Vector Shape - Group');
+  if (pinPath && pinPath.property('ADBE Vector Shape') && typeof Shape !== 'undefined') {
+    var shp = new Shape();
+    shp.vertices = [
+      [0, 0],
+      [-17.5, -34],
+      [0, -51.5],
+      [17.5, -34]
+    ];
+    shp.inTangents = [
+      [7.5, -10.0],
+      [0, 12.5],
+      [-9.665, 0],
+      [0, -9.665]
+    ];
+    shp.outTangents = [
+      [-7.5, -10.0],
+      [0, -9.665],
+      [9.665, 0],
+      [0, 12.5]
+    ];
+    shp.closed = true;
+    pinPath.property('ADBE Vector Shape').setValue(shp);
+  }
+  var bodyStr = bodyC.addProperty('ADBE Vector Graphic - Stroke');
+  if (bodyStr) {
+    var bsCol = bodyStr.property('ADBE Vector Stroke Color') || bodyStr.property(3);
+    if (bsCol) bsCol.setValue([1, 1, 1, 1]);
+    var bsW = bodyStr.property('ADBE Vector Stroke Width') || bodyStr.property(5);
+    if (bsW) bsW.setValue(3.2);
+    try {
+      var bsJoin = bodyStr.property('ADBE Vector Stroke Line Join');
+      if (bsJoin) bsJoin.setValue(2); // Round join keeps sharp tip clean
+    } catch (joinErr) {}
+  }
+  var bodyFill = bodyC.addProperty('ADBE Vector Graphic - Fill');
+  if (bodyFill) {
+    var bfCol = bodyFill.property('ADBE Vector Fill Color') || bodyFill.property(4);
+    if (bfCol) {
+      bfCol.setValue(markerColor);
+      try { bfCol.expression = liveColorExpr; } catch (bfExprErr) {}
+    }
+  }
+
+  // Group 3: Ground Halo Ring around tip [0, 0]
+  var haloGrp = contents.addProperty('ADBE Vector Group');
+  haloGrp.name = 'Ground Halo Ring';
+  var haloC = haloGrp.property('ADBE Vectors Group') || haloGrp.property('Contents') || haloGrp.property(2);
+  var haloEll = haloC.addProperty('ADBE Vector Shape - Ellipse');
+  if (haloEll) {
+    if (haloEll.property('ADBE Vector Ellipse Size')) haloEll.property('ADBE Vector Ellipse Size').setValue([46, 46]);
+    if (haloEll.property('ADBE Vector Ellipse Position')) haloEll.property('ADBE Vector Ellipse Position').setValue([0, 0]);
+  }
+  var haloStr = haloC.addProperty('ADBE Vector Graphic - Stroke');
+  if (haloStr) {
+    var hsCol = haloStr.property('ADBE Vector Stroke Color') || haloStr.property(3);
+    if (hsCol) {
+      hsCol.setValue(markerColor);
+      try { hsCol.expression = liveColorExpr; } catch (hsExprErr) {}
+    }
+    var hsOp = haloStr.property('ADBE Vector Stroke Opacity') || haloStr.property(4);
+    if (hsOp) hsOp.setValue(50);
+    var hsW = haloStr.property('ADBE Vector Stroke Width') || haloStr.property(5);
+    if (hsW) hsW.setValue(2.6);
+  }
+
+  // Group 4 (Back-most): Ground Contact Shadow directly beneath pin tip [0, 2]
+  var shadGrp = contents.addProperty('ADBE Vector Group');
+  shadGrp.name = 'Ground Shadow';
+  var shadC = shadGrp.property('ADBE Vectors Group') || shadGrp.property('Contents') || shadGrp.property(2);
+  var shadEll = shadC.addProperty('ADBE Vector Shape - Ellipse');
+  if (shadEll) {
+    if (shadEll.property('ADBE Vector Ellipse Size')) shadEll.property('ADBE Vector Ellipse Size').setValue([29, 13]);
+    if (shadEll.property('ADBE Vector Ellipse Position')) shadEll.property('ADBE Vector Ellipse Position').setValue([0, 2]);
+  }
+  var shadFill = shadC.addProperty('ADBE Vector Graphic - Fill');
+  if (shadFill) {
+    var sfCol = shadFill.property('ADBE Vector Fill Color') || shadFill.property(4);
+    if (sfCol) sfCol.setValue([0, 0, 0, 1]);
+    var sfOp = shadFill.property('ADBE Vector Fill Opacity') || shadFill.property(5);
+    if (sfOp) sfOp.setValue(45);
+  }
+}
+
+function opengeoPatchSpatialPinLive(compId, featureId, patch) {
+  var comp = ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  var cleanId = String(featureId || '').replace(/[^A-Za-z0-9._-]/g, '-').substring(0, 160);
+  if (!cleanId) return 'error: invalid pin featureId.';
+  var p = patch && typeof patch === 'object' ? patch : {};
+
+  var setFxVal = function(fx, effName, val) {
+    if (!fx) return;
+    try {
+      var eff = fx.property(effName);
+      if (eff && eff.property(1)) {
+        if (typeof opengeoSetPropValueSafe === 'function') opengeoSetPropValueSafe(eff.property(1), comp, val);
+        else eff.property(1).setValue(val);
+      }
+    } catch (eFx) {}
+  };
+
+  return withUndoGroup('OpenGeo: Live Patch Spatial Pin', function() {
+    var updated = 0;
+    var childPrefix = 'opengeo:pin_child:' + cleanId + ':';
+    var nextName = (typeof p.name === 'string' && p.name.replace(/^\s+|\s+$/g, '')) ? p.name.replace(/^\s+|\s+$/g, '') : null;
+
+    for (var i = 1; i <= comp.numLayers; i++) {
+      var layer = comp.layer(i);
+      if (!layer) continue;
+      var cmt = String(layer.comment || '');
+
+      var isPinNull = cmt.indexOf('opengeo:pin:') === 0 && (
+        cmt.indexOf(';id=' + cleanId) !== -1 && (
+          cmt.indexOf(';id=' + cleanId) + 4 + cleanId.length === cmt.length ||
+          cmt.charAt(cmt.indexOf(';id=' + cleanId) + 4 + cleanId.length) === ';' ||
+          cmt.charAt(cmt.indexOf(';id=' + cleanId) + 4 + cleanId.length) === ':'
+        )
+      );
+
+      if (isPinNull) {
+        var fx = layer.property('ADBE Effect Parade');
+        if (nextName) {
+          try { layer.name = nextName; } catch (nmE) {}
+        }
+        if (p.color !== undefined) {
+          setFxVal(fx, 'Marker Color', opengeoParseRgbColor(p.color, [0.078, 0.45, 0.9, 1]));
+        }
+        if (typeof p.lat === 'number' && isFinite(p.lat)) {
+          setFxVal(fx, 'Latitude', p.lat);
+        }
+        if (typeof p.lng === 'number' && isFinite(p.lng)) {
+          setFxVal(fx, 'Longitude', p.lng);
+        }
+        if (typeof p.lat === 'number' && isFinite(p.lat) && typeof p.lng === 'number' && isFinite(p.lng)) {
+          try { layer.comment = 'opengeo:pin:' + p.lat + ',' + p.lng + ';id=' + cleanId; } catch (cmtE) {}
+        }
+        if (typeof p.altitude === 'number' && isFinite(p.altitude)) {
+          setFxVal(fx, 'Altitude (Z)', p.altitude);
+        }
+        if (typeof p.scale === 'number' && isFinite(p.scale)) {
+          setFxVal(fx, 'Size', p.scale);
+        }
+        if (p.maintainScreenSize !== undefined) {
+          setFxVal(fx, 'Maintain Screen Size', p.maintainScreenSize ? 1 : 0);
+        }
+        if (p.autoOrient !== undefined) {
+          setFxVal(fx, 'Auto-Orient to Camera', p.autoOrient ? 1 : 0);
+        }
+        if (p.standUpright !== undefined) {
+          setFxVal(fx, 'Stand Upright 90', p.standUpright ? 1 : 0);
+        }
+        if (p.animateMarkers !== undefined) {
+          setFxVal(fx, 'Use IN/OUT Markers', p.animateMarkers ? 1 : 0);
+        }
+        if (typeof p.popDuration === 'number' && isFinite(p.popDuration)) {
+          setFxVal(fx, 'Pop Duration (s)', Math.max(0.05, Math.min(3.0, p.popDuration)));
+        }
+        if (p.labelOffset && p.labelOffset.length >= 2) {
+          setFxVal(fx, 'Label Offset', [Number(p.labelOffset[0]) || 0, Number(p.labelOffset[1]) || -76]);
+        }
+        if (typeof p.pinDuration === 'number' && isFinite(p.pinDuration)) {
+          try {
+            var durSec = Math.max(0.5, Math.min(60.0, p.pinDuration));
+            var mProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+            if (mProp && typeof MarkerValue !== 'undefined') {
+              var tIn = Math.max(0, Number(comp.time) || 0);
+              var outKeyIdx = -1;
+              for (var mk = 1; mk <= mProp.numKeys; mk++) {
+                var mkVal = mProp.keyValue(mk);
+                var mkCmt = mkVal && mkVal.comment ? String(mkVal.comment).toUpperCase() : '';
+                if (mkCmt === 'IN') tIn = mProp.keyTime(mk);
+                else if (mkCmt === 'OUT') outKeyIdx = mk;
+              }
+              if (outKeyIdx > 0 && typeof mProp.removeKey === 'function') mProp.removeKey(outKeyIdx);
+              var newOut = new MarkerValue('OUT');
+              newOut.duration = 0;
+              try { newOut.label = 11; } catch (loE) {}
+              mProp.setValueAtTime(tIn + durSec, newOut);
+            }
+          } catch (durErr) {}
+        }
+        updated++;
+        continue;
+      }
+
+      if (cmt.indexOf(childPrefix) === 0) {
+        var role = cmt.substring(childPrefix.length);
+        if (role === 'marker') {
+          if (nextName) { try { layer.name = nextName + ' Marker'; } catch (eM) {} }
+          if (p.attachGraphic !== undefined) { try { layer.enabled = p.attachGraphic !== false; } catch (eMg) {} }
+        } else if (role === 'label') {
+          if (nextName) {
+            try { layer.name = nextName + ' Label'; } catch (eL) {}
+            try {
+              var srcText = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
+              if (srcText) {
+                var td = srcText.value;
+                td.text = nextName;
+                srcText.setValue(td);
+              }
+            } catch (eTxt) {}
+          }
+          if (p.attachLabel !== undefined) { try { layer.enabled = p.attachLabel !== false; } catch (eLg) {} }
+        } else if (role === 'label_bg') {
+          if (nextName) { try { layer.name = nextName + ' Label BG'; } catch (eB) {} }
+          if (p.attachLabel !== undefined) { try { layer.enabled = p.attachLabel !== false; } catch (eBg) {} }
+        }
+        if (p.autoShy !== undefined) {
+          try { layer.shy = p.autoShy !== false; } catch (eShy) {}
+        }
+        updated++;
+      }
+    }
+    if (p.autoShy === true) {
+      try { comp.hideShyLayers = true; } catch (eCompShy) {}
+    }
+    return JSON.stringify({ featureId: cleanId, updated: updated });
+  });
+}
+
 // Register spatial pin helpers on $._opengeo namespace
 $._opengeo.spatialPin = {
   parseRgbColor: opengeoParseRgbColor,
-  addSpatialPin: opengeoAddSpatialPin
+  buildMarkerGeometry: opengeoPinBuildMarkerGeometry,
+  addSpatialPin: opengeoAddSpatialPin,
+  patchSpatialPinLive: opengeoPatchSpatialPinLive
 };

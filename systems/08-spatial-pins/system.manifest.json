@@ -33,7 +33,8 @@
       "modules/spatialPinHost.jsx"
     ],
     "commands": [
-      "pin.add"
+      "pin.add",
+      "pin.patchLive"
     ]
   },
   "capabilities": {

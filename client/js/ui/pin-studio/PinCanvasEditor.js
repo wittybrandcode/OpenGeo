@@ -379,7 +379,14 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#ffffff';
+      let dotColor = '#ffffff';
+      const hexMatch = /^#?([0-9a-f]{6})$/i.exec(String(col || ''));
+      if (hexMatch) {
+        const n = parseInt(hexMatch[1], 16);
+        const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        if (lum > 0.85) dotColor = '#181b22';
+      }
+      ctx.fillStyle = dotColor;
       ctx.beginPath();
       ctx.arc(pt.x, py - 21, 4, 0, Math.PI * 2);
       ctx.fill();

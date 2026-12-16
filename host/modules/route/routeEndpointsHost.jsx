@@ -497,6 +497,34 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
             opengeoSetPropValueSafe(fx.property('End Label Offset Y').property(1), comp, Number(p.endLabelOffsetY));
           }
         } catch (eLoff) {}
+        if (typeof p.revealDuration === 'number' && isFinite(p.revealDuration) && p.revealDuration > 0) {
+          try {
+            var rMProp = opengeoProp(layer, 'ADBE Marker', 'Marker');
+            if (rMProp && typeof MarkerValue !== 'undefined') {
+              var rIn = Math.max(0, Number(comp.time) || 0);
+              var rOutIdx = -1;
+              for (var rMk = 1; rMk <= rMProp.numKeys; rMk++) {
+                var rMkV = rMProp.keyValue(rMk);
+                var rMkC = rMkV && rMkV.comment ? String(rMkV.comment).toUpperCase() : '';
+                if (rMkC === 'IN') rIn = rMProp.keyTime(rMk);
+                else if (rMkC === 'OUT') rOutIdx = rMk;
+              }
+              if (rOutIdx > 0 && typeof rMProp.removeKey === 'function') rMProp.removeKey(rOutIdx);
+              var newROut = new MarkerValue('OUT');
+              newROut.duration = 0;
+              try { newROut.label = 11; } catch (rloE) {}
+              rMProp.setValueAtTime(rIn + Math.max(0.2, Math.min(60, p.revealDuration)), newROut);
+            }
+          } catch (rDurErr) {}
+        }
+        updated++;
+      } else if (role === 'head' && fx) {
+        try {
+          if (p.headSize !== undefined && fx.property('Head Size') && fx.property('Head Size').property(1)) {
+            opengeoSetPropValueSafe(fx.property('Head Size').property(1), comp, Math.max(6, Math.min(80, Number(p.headSize))));
+          }
+        } catch (eHs) {}
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyH) {} }
         updated++;
       } else if ((role === 'start_disc' || role === 'end_disc') && fx) {
         var isStart = role === 'start_disc';
@@ -516,15 +544,32 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         try {
           if (showDisc !== undefined) layer.enabled = showDisc !== false;
         } catch (eShowD) {}
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyD) {} }
         updated++;
       } else if (role === 'start_label' || role === 'end_label') {
-        var showLbl = role === 'start_label' ? p.showStartLabel : p.showEndLabel;
+        var isStartLbl = role === 'start_label';
+        var showLbl = isStartLbl ? p.showStartLabel : p.showEndLabel;
+        var nextLblText = isStartLbl ? p.startName : p.endName;
         try {
           if (showLbl !== undefined) layer.enabled = showLbl !== false;
         } catch (eShowL) {}
+        if (typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) {
+          try {
+            var lblSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
+            if (lblSrc) {
+              var lblDoc = lblSrc.value;
+              lblDoc.text = nextLblText.replace(/^\s+|\s+$/g, '');
+              lblSrc.setValue(lblDoc);
+            }
+          } catch (eLblTxt) {}
+        }
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyL) {} }
         updated++;
+      } else if (p.autoShy !== undefined && role !== 'tracker') {
+        try { layer.shy = p.autoShy !== false; } catch (eShyO) {}
       }
     }
+    if (p.autoShy === true) { try { comp.hideShyLayers = true; } catch (eCompShyR) {} }
     return JSON.stringify({ featureId: cleanId, updated: updated });
   });
 }

@@ -29,6 +29,7 @@
           <div class="og-studio-manager-head">
             <span class="og-studio-manager-head-title">Comp Pins</span>
             <div class="og-studio-manager-head-actions">
+              <button type="button" class="og-studio-tiny-btn" id="pin-new-btn" title="Start placing a new Spatial Pin">+ New</button>
               <button type="button" class="og-studio-tiny-btn" id="pin-use-center-btn" title="Place pin at current map center">Center</button>
             </div>
           </div>
@@ -40,7 +41,7 @@
           <canvas class="og-studio-map-canvas" id="pin-modal-map-canvas"></canvas>
 
           <div class="og-studio-map-toolbar">
-            <div class="og-studio-map-toolbar-group" role="group" aria-label="Pin placement tools">
+            <div class="og-studio-toolbar-group" role="group" aria-label="Pin placement tools">
               <button type="button" class="og-studio-tool-btn pin-tool-active" id="pin-mode-pick" title="Click or drag on map to position the 3D Spatial Pin (snaps to Arcs, Paths, Regions)">
                 <i data-lucide="map-pin"></i>
                 <span>Place Pin</span>
@@ -64,8 +65,8 @@
             </div>
           </div>
 
-          <div class="og-studio-map-bottom-hud">
-            <div class="og-studio-map-hint" id="pin-map-hint">Click anywhere on map or snap to any Arc / Path / Region node</div>
+          <div class="og-studio-map-bottom">
+            <div class="og-studio-hint-badge" id="pin-map-hint">Click anywhere on map or snap to any Arc / Path / Region node</div>
             <div class="og-studio-zoom-stack">
               <button type="button" class="og-studio-zoom-btn" id="pin-map-zoom-in" title="Zoom in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
               <button type="button" class="og-studio-zoom-btn" id="pin-map-zoom-out" title="Zoom out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
@@ -75,9 +76,11 @@
 
         <!-- Right: Spatial Pin Inspector -->
         <div class="og-studio-inspector pin-studio-inspector">
-          <div class="og-studio-inspector-scroll">
+          <div class="og-studio-inspector-body">
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>Pin Identity &amp; Coordinates</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="map-pin"></i>Pin Identity &amp; Coordinates</span>
+              </div>
               <div class="og-studio-field">
                 <label class="og-studio-label" for="pin-name-input">Pin Name / Label</label>
                 <input type="text" class="og-studio-input" id="pin-name-input" value="Spatial Pin" maxlength="80" placeholder="e.g. Landmark, Capital, Point of Interest" title="Spatial pin layer name">
@@ -95,20 +98,22 @@
             </div>
 
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>Attach AE Components</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="layers"></i>Attach AE Components</span>
+              </div>
               <div class="pin-options-grid">
                 <label class="pin-check-row">
                   <input type="checkbox" id="pin-opt-graphic" checked>
                   <span class="pin-check-text">
-                    <strong>Vector Marker</strong>
-                    <small>3D geometric marker with center core dot</small>
+                    <strong>Map Pin Icon</strong>
+                    <small>3D teardrop map pin with halo ring &amp; shadow</small>
                   </span>
                 </label>
                 <label class="pin-check-row">
                   <input type="checkbox" id="pin-opt-label" checked>
                   <span class="pin-check-text">
-                    <strong>Text Label</strong>
-                    <small>3D editable text layer offset above pin</small>
+                    <strong>Text Label Badge</strong>
+                    <small>3D boxed label with matching pin-color border</small>
                   </span>
                 </label>
                 <label class="pin-check-row">
@@ -122,7 +127,9 @@
             </div>
 
             <div class="og-studio-section">
-              <div class="og-studio-section-head"><span>3D Behavior &amp; Appearance</span></div>
+              <div class="og-studio-section-head">
+                <span class="og-studio-section-title"><i data-lucide="sliders"></i>3D Behavior, Markers &amp; Style</span>
+              </div>
               <div class="pin-radio-grid">
                 <label class="pin-radio-row">
                   <input type="radio" name="pin-scale-mode" value="maintain" checked>
@@ -170,7 +177,7 @@
               </div>
 
               <div class="og-studio-field">
-                <label class="og-studio-label">Marker Color</label>
+                <label class="og-studio-label" for="pin-color-custom">Pin Color</label>
                 <div class="pin-color-palette" id="pin-color-palette">
                   <button type="button" class="pin-color-pill active" data-color="#1473e6" style="background: #1473e6;" title="Blue pin marker" aria-label="Blue pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#e74c3c" style="background: #e74c3c;" title="Red pin marker" aria-label="Red pin marker"></button>
@@ -178,6 +185,8 @@
                   <button type="button" class="pin-color-pill" data-color="#f39c12" style="background: #f39c12;" title="Gold pin marker" aria-label="Gold pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#9b59b6" style="background: #9b59b6;" title="Purple pin marker" aria-label="Purple pin marker"></button>
                   <button type="button" class="pin-color-pill" data-color="#ffffff" style="background: #ffffff;" title="White pin marker" aria-label="White pin marker"></button>
+                  <input type="color" class="pin-color-custom" id="pin-color-custom" value="#1473e6" title="Pick any custom pin color" aria-label="Custom pin color">
+                  <span class="pin-color-hex" id="pin-color-hex">#1473E6</span>
                 </div>
               </div>
             </div>

@@ -10,15 +10,11 @@
     "defaultMaxLines": 900,
     "legacyCeilings": {
       "host/modules/vectorHost.jsx": 1420,
-      "client/js/ui/path-studio/PathStudioModal.js": 1700,
-      "client/js/ui/path-studio/PathCanvasEditor.js": 1520,
       "client/js/core/FeatureManager.js": 1400,
-      "client/css/modules/14-geojson-modal.css": 1300,
+      "client/css/modules/14-geojson-modal.css": 1220,
       "client/js/core/geometry/GeoPathMath.js": 1300,
       "client/js/core/VectorMapManager.js": 1250,
-      "client/css/modules/15-route-modal.css": 1220,
       "client/js/core/FinalizeController.js": 1200,
-      "host/modules/pathHost.jsx": 1120,
       "client/js/core/geometry/GeoRouteMath.js": 1050,
       "client/js/core/GeoJSONEngine.js": 1020
     }
@@ -56,11 +52,13 @@
         "OperationLogger",
         "OperationSnapshot",
         "ApplicationLifecycle",
+        "LivePropertyPatcher",
         "SystemContext",
         "JobManager",
         "AEBridge",
         "DialogManager",
         "SceneRefsPopover",
+        "StudioBusyOverlay",
         "StudioWorkspaceController",
         "Toast",
         "TooltipManager",
@@ -101,6 +99,7 @@
           "js/core/OperationLogger.js",
           "js/core/OperationSnapshot.js",
           "js/core/ApplicationLifecycle.js",
+          "js/core/LivePropertyPatcher.js",
           "js/core/SystemContext.js",
           "js/core/JobManager.js",
           "js/core/AEBridge.js",
@@ -109,6 +108,7 @@
           "js/ui/OperationPresenter.js",
           "js/ui/DialogManager.js",
           "js/ui/SceneRefsPopover.js",
+          "js/ui/StudioBusyOverlay.js",
           "js/ui/StudioWorkspaceController.js",
           "js/ui/ToolbarController.js",
           "js/app.js"
@@ -581,7 +581,8 @@
           "modules/spatialPinHost.jsx"
         ],
         "commands": [
-          "pin.add"
+          "pin.add",
+          "pin.patchLive"
         ]
       },
       "capabilities": {
@@ -708,7 +709,10 @@
         "GeoPathMath",
         "RoadRoutingService",
         "PathStopListView",
+        "PathCanvasRenderer",
         "PathCanvasEditor",
+        "PathStudioDomBinder",
+        "PathManagerView",
         "PathStudioModal"
       ],
       "client": {
@@ -722,12 +726,16 @@
           "js/core/geometry/GeoPathMath.js",
           "js/core/routing/RoadRoutingService.js",
           "js/ui/path-studio/PathStopListView.js",
+          "js/ui/path-studio/PathCanvasRenderer.js",
           "js/ui/path-studio/PathCanvasEditor.js",
+          "js/ui/path-studio/PathStudioDomBinder.js",
+          "js/ui/path-studio/PathManagerView.js",
           "js/ui/path-studio/PathStudioModal.js"
         ]
       },
       "host": {
         "includes": [
+          "modules/path/pathStopsHost.jsx",
           "modules/pathHost.jsx"
         ],
         "commands": [

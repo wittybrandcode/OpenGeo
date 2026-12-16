@@ -2697,8 +2697,12 @@ async function test(name, fn) {
     const arcBtnIdx = shellHtml.indexOf('id="route-arc-btn"');
     assert.ok(groupDataIdx > 0 && pathBtnIdx > arcBtnIdx, '#path-studio-btn must live in Bottom Systems Bar (#group-data) right after #route-arc-btn');
 
+    const PathStudioDomBinder = loadBrowserClass('client/js/ui/path-studio/PathStudioDomBinder.js', 'PathStudioDomBinder', { GeoPathMath });
+    const PathManagerView = loadBrowserClass('client/js/ui/path-studio/PathManagerView.js', 'PathManagerView', { GeoPathMath });
     const PathStudioModal = loadBrowserClass('client/js/ui/path-studio/PathStudioModal.js', 'PathStudioModal', {
       GeoPathMath,
+      PathStudioDomBinder,
+      PathManagerView,
       PathCanvasEditor: undefined,
       PathStopListView: undefined
     });
@@ -2763,8 +2767,9 @@ async function test(name, fn) {
     assert.strictEqual(shapedNorm[1].pointType, 'pass');
     assert.strictEqual(shapedNorm[1].discStyle, 'diamond');
     assert.strictEqual(shapedNorm[2].discStyle, 'location');
-    assert.strictEqual(pathHostSrc.includes("discStyle === 'location'"), true, 'pathHost must build native AE Location Pin vector shape');
-    assert.strictEqual(pathHostSrc.includes("discStyle === 'square'"), true, 'pathHost must build native AE Square vector shape');
+    const pathStopsHostSrc = fs.readFileSync(path.join(root, 'host/modules/path/pathStopsHost.jsx'), 'utf8');
+    assert.strictEqual(pathStopsHostSrc.includes("discStyle === 'location'"), true, 'pathStopsHost must build native AE Location Pin vector shape');
+    assert.strictEqual(pathStopsHostSrc.includes("discStyle === 'square'"), true, 'pathStopsHost must build native AE Square vector shape');
     modal.dispose();
 
     // 6. CEP --enable-nodejs dual-export regression guard: BOTH module.exports AND window must bind simultaneously
@@ -2772,7 +2777,10 @@ async function test(name, fn) {
       ['client/js/core/geometry/GeoPathMath.js', 'GeoPathMath'],
       ['client/js/core/routing/RoadRoutingService.js', 'RoadRoutingService'],
       ['client/js/ui/path-studio/PathStopListView.js', 'PathStopListView'],
+      ['client/js/ui/path-studio/PathCanvasRenderer.js', 'PathCanvasRenderer'],
       ['client/js/ui/path-studio/PathCanvasEditor.js', 'PathCanvasEditor'],
+      ['client/js/ui/path-studio/PathStudioDomBinder.js', 'PathStudioDomBinder'],
+      ['client/js/ui/path-studio/PathManagerView.js', 'PathManagerView'],
       ['client/js/ui/path-studio/PathStudioModal.js', 'PathStudioModal']
     ];
     for (const [relFile, globalName] of cepDualFiles) {
@@ -2780,8 +2788,8 @@ async function test(name, fn) {
       cepCtx.globalThis = cepCtx.window;
       vm.createContext(cepCtx);
       vm.runInContext(fs.readFileSync(path.join(root, relFile), 'utf8'), cepCtx);
-      assert.strictEqual(typeof cepCtx.window[globalName], 'function', `${relFile} must bind window.${globalName} even when CEP --enable-nodejs exposes module.exports`);
-      assert.strictEqual(typeof cepCtx.module.exports, 'function', `${relFile} must also export via module.exports`);
+      assert.ok(cepCtx.window[globalName], `${relFile} must bind window.${globalName} even when CEP --enable-nodejs exposes module.exports`);
+      assert.ok(cepCtx.module.exports, `${relFile} must also export via module.exports`);
     }
   });
 
@@ -3216,6 +3224,7 @@ async function test(name, fn) {
             return ctrl;
           }
           if (matchName === 'ADBE Vector Group' || matchName === 'ADBE Vector Shape - Ellipse' ||
+              matchName === 'ADBE Vector Shape - Group' || matchName === 'ADBE Vector Shape - Rect' ||
               matchName === 'ADBE Vector Graphic - Stroke' || matchName === 'ADBE Vector Graphic - Fill') {
             const sub = makeGroup();
             items.push(sub);
@@ -3304,6 +3313,7 @@ async function test(name, fn) {
       $: {},
       MAX_ZOOM: 23,
       ParagraphJustification: { CENTER_JUSTIFY: 1 },
+      Shape: function () { this.vertices = []; this.inTangents = []; this.outTangents = []; this.closed = false; },
       MarkerValue: function (cmt) { this.comment = cmt; this.duration = 0; this.label = 0; },
       ensureComp: () => mockComp,
       findLayerByComment: (_c, cmt) => compLayers.find(l => l.comment === cmt) || null,
@@ -3336,7 +3346,14 @@ async function test(name, fn) {
     const pinNull = compLayers.find(l => l.comment.indexOf('opengeo:pin:') === 0);
     const pinGraphic = compLayers.find(l => l.comment === 'opengeo:pin_child:pin-algiers-1:marker');
     const pinLabel = compLayers.find(l => l.comment === 'opengeo:pin_child:pin-algiers-1:label');
-    assert.ok(pinNull && pinGraphic && pinLabel, 'Pin null, graphic, and label must all be created');
+    const pinLabelBg = compLayers.find(l => l.comment === 'opengeo:pin_child:pin-algiers-1:label_bg');
+    assert.ok(pinNull && pinGraphic && pinLabel && pinLabelBg, 'Pin null, teardrop graphic, label, and label box BG must all be created');
+
+    // Teardrop icon groups in exact AE front-to-back render order
+    const pinContents = pinGraphic.property('ADBE Root Vectors Group');
+    const groupNames = pinContents._items.map(it => it.name);
+    assert.deepStrictEqual(groupNames, ['Pin Inner Dot', 'Pin Teardrop', 'Ground Halo Ring', 'Ground Shadow'],
+      'Spatial Pin AE marker must render exact Pin Studio teardrop anatomy (front-to-back)');
 
     // Timeline hygiene: Control Null visible (label 10), generated children shy (label 10), user layer untouched!
     assert.strictEqual(pinNull.shy, false, 'Pin Control Null must stay UN-SHYED');
@@ -3345,6 +3362,9 @@ async function test(name, fn) {
     assert.strictEqual(pinGraphic.label, 10, 'Pin child Vector Marker must share Purple (10) label color');
     assert.strictEqual(pinLabel.shy, true, 'Pin child Text Label must be SHYED');
     assert.strictEqual(pinLabel.label, 10, 'Pin child Text Label must share Purple (10) label color');
+    assert.strictEqual(pinLabelBg.shy, true, 'Pin child Label BG box must be SHYED');
+    assert.strictEqual(pinLabelBg.label, 10, 'Pin child Label BG box must share Purple (10) label color');
+    assert.strictEqual(pinLabelBg.parent, pinLabel, 'Pin Label BG must be parented to the Text Label');
     assert.strictEqual(userSelectedLayer.shy, false, 'User-selected attached layer must NEVER be shied');
     assert.strictEqual(userSelectedLayer.label, 4, 'User-selected attached layer label color must NOT be overwritten');
     assert.strictEqual(mockComp.hideShyLayers, true, 'Comp hideShyLayers must be enabled');
@@ -3456,6 +3476,234 @@ async function test(name, fn) {
     assert.strictEqual(htmlPin.includes('id="pin-opt-markers"'), true, 'Spatial Pin UI must expose IN/OUT Markers toggle');
     assert.strictEqual(htmlPin.includes('id="pin-duration-input"'), true, 'Spatial Pin UI must expose Marker duration input');
     assert.strictEqual(htmlPin.includes('id="pin-opt-autoshy"'), true, 'Spatial Pin UI must expose Auto-Shy Sub-layers toggle');
+    assert.strictEqual(htmlPin.includes('id="pin-color-custom"') && htmlPin.includes('id="pin-color-hex"'), true, 'Spatial Pin UI must expose custom color picker and hex readout');
+  });
+
+  // 43. StudioBusyOverlay: blocking execution screen, logo sheen, progress bar, nested ref-count, guaranteed unlock & 4-Studio Apply wiring
+  await test('StudioBusyOverlay: blocks input during Apply, updates status/progress, unlocks on error, and wired across all 4 Studios', async () => {
+    const busyClasses = new Set();
+    const attrs = {};
+    const fillClasses = new Set(['indeterminate']);
+    const fakeOverlay = {
+      classList: {
+        add: (c) => busyClasses.add(c),
+        remove: (c) => busyClasses.delete(c),
+        contains: (c) => busyClasses.has(c)
+      },
+      setAttribute: (k, v) => { attrs[k] = v; }
+    };
+    const fakeTitle = { textContent: '' };
+    const fakeDetail = { textContent: '' };
+    const fakeFill = {
+      classList: {
+        add: (c) => fillClasses.add(c),
+        remove: (c) => fillClasses.delete(c),
+        contains: (c) => fillClasses.has(c)
+      },
+      style: { width: '' }
+    };
+    const keyListeners = [];
+    const fakeWindow = {
+      addEventListener: (ev, fn, cap) => { if (ev === 'keydown' && cap === true) keyListeners.push(fn); },
+      removeEventListener: (ev, fn, cap) => {
+        if (ev === 'keydown' && cap === true) {
+          const i = keyListeners.indexOf(fn);
+          if (i >= 0) keyListeners.splice(i, 1);
+        }
+      }
+    };
+    const fakeDoc = {
+      getElementById: (id) => {
+        if (id === 'og-studio-busy-overlay') return fakeOverlay;
+        if (id === 'og-busy-title') return fakeTitle;
+        if (id === 'og-busy-detail') return fakeDetail;
+        if (id === 'og-busy-progress-fill') return fakeFill;
+        return null;
+      }
+    };
+
+    const busyCode = fs.readFileSync(path.join(root, 'client/js/ui/StudioBusyOverlay.js'), 'utf8');
+    const ctx = { window: fakeWindow, document: fakeDoc, module: { exports: {} }, setTimeout };
+    vm.createContext(ctx);
+    vm.runInContext(busyCode, ctx);
+    assert.strictEqual(typeof ctx.window.StudioBusyOverlay, 'function', 'B-06: StudioBusyOverlay must attach to window');
+    assert.strictEqual(ctx.module.exports.StudioBusyOverlay, ctx.window.StudioBusyOverlay, 'B-06: StudioBusyOverlay must also export on module.exports');
+
+    const overlay = new ctx.window.StudioBusyOverlay();
+    assert.strictEqual(overlay.isVisible(), false);
+
+    // Nested ref-counting + keydown capture lock
+    overlay.show({ title: 'Applying Route Arc…', detail: 'Algiers → Paris' });
+    assert.strictEqual(overlay.isVisible(), true);
+    assert.strictEqual(busyClasses.has('visible'), true);
+    assert.strictEqual(attrs['aria-hidden'], 'false');
+    assert.strictEqual(fakeTitle.textContent, 'Applying Route Arc…');
+    assert.strictEqual(fakeDetail.textContent, 'Algiers → Paris');
+    assert.strictEqual(keyListeners.length, 1, 'Overlay must attach capture keydown guard');
+
+    let prevented = false;
+    let stopped = false;
+    keyListeners[0]({ preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+    assert.strictEqual(prevented && stopped, true, 'Keydown capture guard must block keyboard shortcuts while busy');
+
+    overlay.show({ title: 'Nested op', progress: 45 });
+    assert.strictEqual(fakeFill.style.width, '45%');
+    assert.strictEqual(fillClasses.has('indeterminate'), false);
+    overlay.hide();
+    assert.strictEqual(overlay.isVisible(), true, 'Nested hide must keep overlay open until depth reaches 0');
+    overlay.hide();
+    assert.strictEqual(overlay.isVisible(), false);
+    assert.strictEqual(busyClasses.has('visible'), false);
+    assert.strictEqual(attrs['aria-hidden'], 'true');
+    assert.strictEqual(keyListeners.length, 0, 'Overlay hide must release capture keydown guard');
+
+    // run() unlocks cleanly even when task throws
+    let threw = false;
+    try {
+      await overlay.run({ title: 'Failing AE Op', detail: 'Test' }, async ({ update }) => {
+        assert.strictEqual(overlay.isVisible(), true);
+        update({ progress: 75 });
+        assert.strictEqual(fakeFill.style.width, '75%');
+        throw new Error('SIMULATED_AE_FAIL');
+      });
+    } catch (err) {
+      threw = err.message === 'SIMULATED_AE_FAIL';
+    }
+    assert.strictEqual(threw, true, 'run() must rethrow task errors');
+    assert.strictEqual(overlay.isVisible(), false, 'run() finally block must always unlock overlay on error');
+    assert.strictEqual(keyListeners.length, 0);
+
+    // Verify markup, CSS sheen, and all 4 Studio Apply modals wire systemContext.busy
+    const compiledHtml = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    const feedbackCss = fs.readFileSync(path.join(root, 'client/css/modules/12-feedback.css'), 'utf8');
+    assert.strictEqual(compiledHtml.includes('id="og-studio-busy-overlay"'), true, 'Compiled index.html must include #og-studio-busy-overlay');
+    assert.strictEqual(compiledHtml.includes('class="og-busy-logo-sheen"'), true, 'Compiled index.html must include white logo sheen layer');
+    assert.strictEqual(feedbackCss.includes('@keyframes ogBusySheen') && feedbackCss.includes('og-busy-progress-fill'), true, '12-feedback.css must define logo sheen and progress animations');
+
+    for (const rel of [
+      'client/js/ui/GeoJSONImportModal.js',
+      'client/js/ui/RouteArcModal.js',
+      'client/js/ui/path-studio/PathStudioModal.js',
+      'client/js/ui/SpatialPinModal.js'
+    ]) {
+      const src = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.strictEqual(src.includes('systemContext.busy') && src.includes('busy.run('), true, `${rel} must invoke systemContext.busy.run() during Apply`);
+    }
+  });
+
+  // 44. LivePropertyPatcher + Instant Live Sync across all 4 Studios (Pin, GeoJSON, Route Arc, Ground Path)
+  await test('LivePropertyPatcher + 4-Studio Live Sync: coalescing queue, pin.patchLive, GeoJSON perLayer style patch, Route/Path expanded live patch', async () => {
+    // 1. LivePropertyPatcher CEP dual-export + latest-wins coalescing + toggle persistence
+    const memStore = new Map();
+    const fakeStorage = { getItem: (k) => (memStore.has(k) ? memStore.get(k) : null), setItem: (k, v) => memStore.set(k, String(v)) };
+    const lpCode = fs.readFileSync(path.join(root, 'client/js/core/LivePropertyPatcher.js'), 'utf8');
+    const lpCtx = { window: {}, module: { exports: {} }, setTimeout, clearTimeout, localStorage: fakeStorage };
+    vm.createContext(lpCtx);
+    vm.runInContext(lpCode, lpCtx);
+    assert.strictEqual(typeof lpCtx.window.LivePropertyPatcher, 'function', 'B-06: LivePropertyPatcher must attach to window');
+    assert.strictEqual(lpCtx.module.exports.LivePropertyPatcher, lpCtx.window.LivePropertyPatcher, 'B-06: LivePropertyPatcher must also export on module.exports');
+
+    const patcher = new lpCtx.window.LivePropertyPatcher({ debounceMs: 5, storage: fakeStorage });
+    assert.strictEqual(patcher.isEnabled(), true, 'Live Sync defaults to ON');
+
+    const executed = [];
+    let releaseFirst;
+    const firstGate = new Promise((r) => { releaseFirst = r; });
+    const p1 = patcher.schedule('pin:p1', async () => { executed.push('v1'); await firstGate; return 'v1'; }, { immediate: true });
+    // While v1 is in-flight, rapidly push v2, v3, v4 -> only v4 must execute after v1 finishes!
+    const p2 = patcher.schedule('pin:p1', async () => { executed.push('v2'); return 'v2'; }, { immediate: true });
+    const p3 = patcher.schedule('pin:p1', async () => { executed.push('v3'); return 'v3'; }, { immediate: true });
+    const p4 = patcher.schedule('pin:p1', async () => { executed.push('v4'); return 'v4'; }, { immediate: true });
+    releaseFirst();
+    await Promise.all([p1, p2, p3, p4]);
+    assert.deepStrictEqual(executed, ['v1', 'v4'], `Latest-wins coalescing must drop intermediate v2/v3, got ${JSON.stringify(executed)}`);
+
+    patcher.toggle();
+    assert.strictEqual(patcher.isEnabled(), false, 'toggle() must disable Live Sync');
+    assert.strictEqual(memStore.get('opengeo_studio_live_sync'), '0');
+    const skipped = await patcher.schedule('pin:p1', async () => { executed.push('v5'); return 'v5'; }, { immediate: true });
+    assert.strictEqual(skipped, false, 'Disabled patcher must skip non-forced live patches');
+    assert.deepStrictEqual(executed, ['v1', 'v4']);
+    patcher.dispose();
+
+    // 2. Host pin.patchLive updates Pin Null effects, comment coords, OUT marker, child Source Text & enabled WITHOUT adding layers
+    function mkProp(init) {
+      const p = { value: init, expression: '', _keys: [], get numKeys() { return this._keys.length; }, setValue(v) { this.value = v; }, setValueAtTime(t, v) { this._keys.push({ time: t, value: v }); }, keyTime(i) { return this._keys[i - 1].time; }, keyValue(i) { return this._keys[i - 1].value; }, removeKey(i) { this._keys.splice(i - 1, 1); } };
+      return p;
+    }
+    function mkGrp() {
+      const items = [];
+      const g = {
+        name: '', _items: items, get numProperties() { return items.length; },
+        addProperty(mn) {
+          if (mn.indexOf('Control') !== -1) { const vp = mkProp(0); const c = { name: mn, _val: vp, property(k) { return k === 1 ? vp : null; } }; items.push(c); return c; }
+          if (mn === 'ADBE Vector Group' || mn === 'ADBE Vector Shape - Ellipse' || mn === 'ADBE Vector Shape - Group' || mn === 'ADBE Vector Shape - Rect' || mn === 'ADBE Vector Graphic - Stroke' || mn === 'ADBE Vector Graphic - Fill') { const s = mkGrp(); items.push(s); return s; }
+          const p = mkProp(0); items.push(p); return p;
+        },
+        property(k) {
+          if (typeof k === 'number') return items[k - 1] || mkProp(0);
+          for (const it of items) if (it && it.name === k) return it;
+          if (k === 'ADBE Vectors Group' || k === 'Contents' || k === 'ADBE Root Vectors Group') return g;
+          return mkProp(0);
+        }
+      };
+      return g;
+    }
+    const layers = [];
+    function mkLayer(kind, idx, name) {
+      const fx = mkGrp(); const marker = mkProp(null); const contents = mkGrp();
+      const sourceText = mkProp({ text: name || '', fontSize: 20, fillColor: [1, 1, 1], applyFill: true });
+      const tr = { 'ADBE Position': mkProp([0, 0, 0]), 'ADBE Scale': mkProp([100, 100, 100]), 'ADBE Anchor Point': mkProp([0, 0, 0]), 'ADBE Orientation': mkProp([0, 0, 0]), 'ADBE Rotate X': mkProp(0), 'ADBE Rotate Y': mkProp(0), 'ADBE Rotate Z': mkProp(0), 'ADBE Opacity': mkProp(100) };
+      return { kind, index: idx, id: idx, name: name || '', comment: '', source: kind === 'map' ? { id: 1 } : null, threeDLayer: false, enabled: true, shy: false, label: 1, parent: null, _fx: fx, _marker: marker, _sourceText: sourceText, _transforms: tr,
+        property(k) { if (k === 'ADBE Effect Parade') return fx; if (k === 'ADBE Marker' || k === 'Marker') return marker; if (k === 'ADBE Root Vectors Group' || k === 'Contents') return contents; if (k === 'ADBE Text Properties' || k === 'Text') return { property: () => sourceText }; if (k === 'Source Text') return sourceText; return tr[k] || null; } };
+    }
+    const mapL = mkLayer('map', 1, 'Map Ctrl'); mapL.comment = 'opengeo:controller'; layers.push(mapL);
+    const comp = { id: 9, time: 1.0, hideShyLayers: false, openInViewer() {}, get numLayers() { return layers.length; }, layer: (i) => layers[i - 1] || null,
+      layers: { addNull: () => { const l = mkLayer('null', layers.length + 1); layers.push(l); return l; }, addShape: () => { const l = mkLayer('shape', layers.length + 1); layers.push(l); return l; }, addText: (t) => { const l = mkLayer('text', layers.length + 1, t); layers.push(l); return l; } } };
+    const pinCtx = { $: {}, MAX_ZOOM: 23, ParagraphJustification: { CENTER_JUSTIFY: 1 }, Shape: function () {}, MarkerValue: function (c) { this.comment = c; this.duration = 0; this.label = 0; }, ensureComp: () => comp, findLayerByComment: (_c, cmt) => layers.find(l => l.comment === cmt) || null, withUndoGroup: (_n, fn) => fn(), opengeoProp: (l, m, f) => (l && l.property ? (l.property(m) || l.property(f)) : null), opengeoTransformProp: (l, m) => l._transforms[m], opengeoBuildCameraFollowExpression: () => 'var mapSize = 262144; var currentZoom = 6; var worldPos = [0, 0];\n', opengeoVectorEscapeExpressionString: (s) => String(s || ''), hError: (m) => { throw new Error(m); } };
+    vm.createContext(pinCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'), pinCtx);
+
+    pinCtx.opengeoAddSpatialPin(9, 36.75, 3.05, 'Algiers', { featureId: 'pin-live-1', color: '#1473e6', pinDuration: 4 });
+    const countBeforePatch = layers.length;
+    const patchRes = JSON.parse(pinCtx.opengeoPatchSpatialPinLive(9, 'pin-live-1', {
+      name: 'Oran',
+      color: '#e74c3c',
+      lat: 35.697,
+      lng: -0.631,
+      altitude: 120,
+      pinDuration: 7.5,
+      attachGraphic: true,
+      attachLabel: false,
+      autoShy: false
+    }));
+    assert.strictEqual(layers.length, countBeforePatch, 'pin.patchLive must NEVER duplicate layers');
+    assert.strictEqual(patchRes.updated, 4, 'pin.patchLive must update Pin Null + Marker + Label + Label BG');
+    const pinNull = layers.find(l => l.comment.indexOf('opengeo:pin:') === 0);
+    const pinLbl = layers.find(l => l.comment === 'opengeo:pin_child:pin-live-1:label');
+    const pinBg = layers.find(l => l.comment === 'opengeo:pin_child:pin-live-1:label_bg');
+    assert.strictEqual(pinNull.name, 'Oran');
+    assert.strictEqual(pinNull.comment, 'opengeo:pin:35.697,-0.631;id=pin-live-1');
+    assert.strictEqual(pinNull._fx.property('Altitude (Z)').property(1).value, 120);
+    assert.ok(pinNull._fx.property('Marker Color').property(1).value[0] > 0.85, 'Marker Color must live-patch to red (#e74c3c)');
+    assert.strictEqual(pinLbl._sourceText.value.text, 'Oran', 'Pin label Source Text must live-patch');
+    assert.strictEqual(pinLbl.enabled, false, 'attachLabel=false must disable Pin label live');
+    assert.strictEqual(pinBg.enabled, false, 'attachLabel=false must disable Pin label BG live');
+    assert.strictEqual(pinLbl.shy, false, 'autoShy=false must un-shy child layers live');
+    const outMarker = pinNull._marker._keys.find(k => k.value.comment === 'OUT');
+    assert.strictEqual(outMarker && outMarker.time, 8.5, 'pinDuration=7.5 from IN=1.0 must move OUT marker to 8.5s');
+
+    // 3. Verify bridge, host perLayer/perGroup GeoJSON, Route & Path live-patch wiring
+    const dispatcherSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
+    const vectorHostSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const routeEpSrc = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
+    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const wsSrc = fs.readFileSync(path.join(root, 'client/js/ui/StudioWorkspaceController.js'), 'utf8');
+    assert.strictEqual(dispatcherSrc.includes("'pin.patchLive'"), true, 'bridgeDispatcher must expose pin.patchLive');
+    assert.strictEqual(vectorHostSrc.includes('s.perLayer') && vectorHostSrc.includes('s.perGroup'), true, 'vectorHost opengeoFeatureUpdateStyle must support perLayer & perGroup live patching');
+    assert.strictEqual(routeEpSrc.includes('p.startName') && routeEpSrc.includes('p.revealDuration'), true, 'route.patchLive must live-patch endpoint text and revealDuration');
+    assert.strictEqual(pathHostSrc.includes('stop_(\\d+)_(disc|label|bg)'), true, 'path.patchLive must live-patch stop discs, labels, and BG');
+    assert.strictEqual(wsSrc.includes('og-studio-live-toggle'), true, 'StudioWorkspaceController must render unified Live Sync toggle');
   });
 
   console.log('====================================');

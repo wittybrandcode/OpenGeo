@@ -771,6 +771,23 @@ class ToolbarController {
       return;
     }
     const targetDocId = app.session ? app.session.documentId : null;
+    const existingItem = isEditing && app.featureRegistry ? app.featureRegistry.get(importConfig.editingFeatureId) : null;
+    if (isEditing && existingItem && existingItem.hostPresent && importConfig.canLivePatch === true &&
+        app.featureManager && typeof app.featureManager.patchGeoJSONStylesLive === 'function') {
+      try {
+        const patched = await app.featureManager.patchGeoJSONStylesLive(existingItem.id, previewPayload, {
+          showLabel: importConfig.createLabels !== false,
+          standUpright: Boolean(importConfig.standUpright)
+        });
+        if (patched) {
+          await persistStudioSource(existingItem.id, targetDocId);
+          app.geoJSONLayer.clearGeoJSON();
+          globalEventBus.emit('toast:show', { message: `Updated GeoJSON styles live in AE: ${file.name}`, type: 'success', duration: 3200 });
+          globalEventBus.emit('ui:status', { message: 'GeoJSON styles patched live in After Effects.', isError: false });
+          return existingItem.id;
+        }
+      } catch (_liveErr) { /* fallback to full draw */ }
+    }
     globalEventBus.emit('ui:status', { message: `Drawing GeoJSON in After Effects… ${file.name}`, isError: false });
     try {
       const aeResult = await app.vectorMapManager.drawGeoJSONInAE(validation, { name: file.name, size: file.size, importConfig });

@@ -398,6 +398,7 @@
           }
           this._updateMetricsAndFooter();
           this._scheduleMapRender();
+          if (typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ immediate: ev === 'change' });
         });
       });
 

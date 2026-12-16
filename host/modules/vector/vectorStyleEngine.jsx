@@ -110,8 +110,35 @@ $._opengeo.vector = $._opengeo.vector || {};
     }
   }
 
+  function patchPerGroupStyles(layer, comp, gStyles) {
+    if (!layer || !(gStyles instanceof Array) || !gStyles.length) return;
+    try {
+      var rootC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+      if (!rootC || rootC.numProperties <= 0) return;
+      var limit = Math.min(rootC.numProperties, gStyles.length);
+      for (var gi = 1; gi <= limit; gi++) {
+        var gs = gStyles[gi - 1];
+        if (!gs) continue;
+        var grp = rootC.property(gi);
+        var grpC = grp && (grp.property('ADBE Vectors Group') || grp.property('Contents'));
+        if (!grpC) continue;
+        for (var ci = 1; ci <= grpC.numProperties; ci++) {
+          var item = grpC.property(ci);
+          if (!item) continue;
+          if (item.matchName === 'ADBE Vector Graphic - Fill') {
+            if (gs.fillColor instanceof Array && item.property('ADBE Vector Fill Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Fill Color'), comp, gs.fillColor);
+            if (gs.fillOpacity !== undefined && item.property('ADBE Vector Fill Opacity')) opengeoSetPropValueSafe(item.property('ADBE Vector Fill Opacity'), comp, Number(gs.fillOpacity));
+          } else if (item.matchName === 'ADBE Vector Graphic - Stroke') {
+            if (gs.strokeColor instanceof Array && item.property('ADBE Vector Stroke Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Stroke Color'), comp, gs.strokeColor);
+          }
+        }
+      }
+    } catch (pgErr) {}
+  }
+
   namespace.styleEngine = {
     attachStyleControls: attachStyleControls,
-    bindStyleExpressions: bindStyleExpressions
+    bindStyleExpressions: bindStyleExpressions,
+    patchPerGroupStyles: patchPerGroupStyles
   };
 })($._opengeo.vector);

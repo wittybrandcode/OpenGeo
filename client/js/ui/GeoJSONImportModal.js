@@ -303,15 +303,9 @@
           this._syncMapPreview();
         });
       }
-      if (el.optLabels) {
-        this._listen(el.optLabels, 'change', () => {
-          this._syncOptionChipStates();
-          this._scheduleMapRender();
-        });
-      }
-      if (el.optUpright) {
-        this._listen(el.optUpright, 'change', () => this._syncOptionChipStates());
-      }
+      if (el.optLabels) this._listen(el.optLabels, 'change', () => { this._syncOptionChipStates(); this._scheduleMapRender(); this._scheduleGeoJSONLivePatch({ immediate: true }); });
+      if (el.optUpright) this._listen(el.optUpright, 'change', () => { this._syncOptionChipStates(); this._scheduleGeoJSONLivePatch({ immediate: true }); });
+      if (el.blocColor) this._listen(el.blocColor, 'input', () => { this._syncMapPreview(); this._scheduleGeoJSONLivePatch(); });
       if (el.optFitCamera) {
         this._listen(el.optFitCamera, 'change', () => this._syncOptionChipStates());
       }
@@ -520,27 +514,10 @@
       if (this._elements.optShowExcluded) this._elements.optShowExcluded.checked = true;
       if (this._elements.optFitCamera) this._elements.optFitCamera.checked = Boolean(studioState && studioState.fitCamera);
       const resetFormDefaults = Boolean(studioState || opts.uploadAsNew === true || this._editingFeatureId);
-      if (this._elements.optLabels) {
-        if (studioState && typeof studioState.createLabels === 'boolean') {
-          this._elements.optLabels.checked = studioState.createLabels;
-        } else if (resetFormDefaults) {
-          this._elements.optLabels.checked = true;
-        }
-      }
-      if (this._elements.optUpright) {
-        if (studioState && typeof studioState.standUpright === 'boolean') {
-          this._elements.optUpright.checked = studioState.standUpright;
-        } else if (resetFormDefaults) {
-          this._elements.optUpright.checked = false;
-        }
-      }
-      if (this._elements.optSimplify) {
-        if (studioState && typeof studioState.autoSimplify === 'boolean') {
-          this._elements.optSimplify.checked = studioState.autoSimplify;
-        } else if (resetFormDefaults) {
-          this._elements.optSimplify.checked = false;
-        }
-      }
+      if (this._elements.optLabels) this._elements.optLabels.checked = (studioState && typeof studioState.createLabels === 'boolean') ? studioState.createLabels : (resetFormDefaults ? true : this._elements.optLabels.checked);
+      if (this._elements.optUpright) this._elements.optUpright.checked = (studioState && typeof studioState.standUpright === 'boolean') ? studioState.standUpright : (resetFormDefaults ? false : this._elements.optUpright.checked);
+      if (this._elements.optSimplify) this._elements.optSimplify.checked = (studioState && typeof studioState.autoSimplify === 'boolean') ? studioState.autoSimplify : (resetFormDefaults ? false : this._elements.optSimplify.checked);
+      this._loadedStructuralSig = this._editingFeatureId ? this._computeGeoJSONStructuralSig() : null;
       this._setTypeFilter('all', { skipApply: true });
 
       if (this._modalLayer) {
@@ -830,17 +807,23 @@
         fitCamera,
         autoSimplify,
         blocName,
-        blocColor
+        blocColor,
+        canLivePatch: this._canGeoJSONLivePatch()
       };
 
       if (typeof this._onApply === 'function') {
         if (this._applying) return;
         this._applying = true;
         const btn = this._elements.importBtn, lbl = this._elements.importBtnLabel, prevText = lbl ? lbl.textContent : '';
-        if (btn) btn.disabled = true;
-        if (lbl) lbl.textContent = 'Applying...';
-        Promise.resolve(this._onApply(importPayload)).then((appliedId) => {
+        if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Applying...';
+        const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+        if (lp && this._editingFeatureId) lp.cancel(`geojson:${this._editingFeatureId}`);
+        const busy = !importPayload.canLivePatch && this.app && this.app.systemContext && this.app.systemContext.busy;
+        const busyOpts = { title: this.activeMode === 'bloc' ? 'Merging & Applying GeoJSON in AE…' : 'Applying GeoJSON in After Effects…', detail: `${this.activeMode === 'bloc' ? blocName : ((this.fileInfo && this.fileInfo.name) || 'GeoJSON')} • ${selected.length} feature${selected.length === 1 ? '' : 's'}` };
+        const execApply = () => Promise.resolve(this._onApply(importPayload));
+        (busy ? busy.run(busyOpts, execApply) : execApply()).then((appliedId) => {
           if (appliedId) this._editingFeatureId = appliedId;
+          this._loadedStructuralSig = this._editingFeatureId ? this._computeGeoJSONStructuralSig() : null;
           if (this.app && this.app.featureManager && typeof this.app.featureManager.getGeoJSONFeatures === 'function') this._availableMaps = this.app.featureManager.getGeoJSONFeatures();
           if (typeof this._syncMapSwitcherUI === 'function') this._syncMapSwitcherUI();
           this._syncSceneRefsBadge();

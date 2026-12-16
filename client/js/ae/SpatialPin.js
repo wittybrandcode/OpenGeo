@@ -26,4 +26,13 @@ class SpatialPin {
     }
   }
 
+  async patchPinLive(compId, featureId, patch = {}) {
+    try {
+      return await this.aeBridge.invoke('pin.patchLive', { compId, featureId, patch });
+    } catch (e) {
+      console.error('Failed to live-patch spatial pin', e);
+      throw e;
+    }
+  }
+
 }

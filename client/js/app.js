@@ -38,12 +38,16 @@ class App {
     this._systemContextManager = typeof SystemContext !== 'undefined' ? new SystemContext(this) : null;
     this.sceneContextRenderer = typeof SceneContextRenderer !== 'undefined' ? new SceneContextRenderer(this.featureRegistry) : null;
     this.studioWorkspace = typeof StudioWorkspaceController !== 'undefined' ? new StudioWorkspaceController(this) : null;
+    this.busyOverlay = typeof StudioBusyOverlay !== 'undefined' ? new StudioBusyOverlay() : null;
+    this.livePatcher = typeof LivePropertyPatcher !== 'undefined' ? new LivePropertyPatcher() : null;
     this.systemContext = this._systemContextManager ? this._systemContextManager.createFacade() : null;
     this.sceneRefsPopover = (typeof SceneRefsPopover !== 'undefined' && this.systemContext && this.systemContext.scene)
       ? new SceneRefsPopover(this.systemContext.scene) : null;
     if (this._systemContextManager) {
       this._systemContextManager.setSceneServices(this.sceneContextRenderer, this.sceneRefsPopover);
       this._systemContextManager.setWorkspaceController(this.studioWorkspace);
+      this._systemContextManager.setBusyOverlay(this.busyOverlay);
+      this._systemContextManager.setLivePatcher(this.livePatcher);
     }
     if (this._systemContextManager && typeof UniversalGeoParser !== 'undefined' && typeof UniversalGeoParser.parse === 'function') {
       this._systemContextManager.setGeoParser((query) => UniversalGeoParser.parse(query));
@@ -279,6 +283,8 @@ class App {
     if (this.routeArcModal && typeof this.routeArcModal.dispose === 'function') this.routeArcModal.dispose();
     if (this.pathStudioModal && typeof this.pathStudioModal.dispose === 'function') this.pathStudioModal.dispose();
     if (this.studioWorkspace && typeof this.studioWorkspace.dispose === 'function') this.studioWorkspace.dispose();
+    if (this.busyOverlay && typeof this.busyOverlay.dispose === 'function') this.busyOverlay.dispose();
+    if (this.livePatcher && typeof this.livePatcher.dispose === 'function') this.livePatcher.dispose();
     if (this.sceneRefsPopover && typeof this.sceneRefsPopover.dispose === 'function') this.sceneRefsPopover.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();

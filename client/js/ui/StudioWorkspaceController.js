@@ -21,6 +21,7 @@
       this._activeTabId = null;
       this._sharedCamera = null;
       this._registryUnsub = null;
+      this._livePatchUnsub = null;
       this._switching = false;
     }
 
@@ -174,10 +175,33 @@
     }
 
     _ensureRegistrySubscription() {
-      if (this._registryUnsub) return;
-      const reg = this._app && this._app.featureRegistry;
-      if (reg && typeof reg.onChange === 'function') {
-        this._registryUnsub = reg.onChange(() => this.refreshTabStrips());
+      if (!this._registryUnsub) {
+        const reg = this._app && this._app.featureRegistry;
+        if (reg && typeof reg.onChange === 'function') {
+          this._registryUnsub = reg.onChange(() => this.refreshTabStrips());
+        }
+      }
+      if (!this._livePatchUnsub) {
+        const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+        if (lp && typeof lp.onChange === 'function') {
+          this._livePatchUnsub = lp.onChange((snap) => this._syncLiveToggleButtons(snap));
+        }
+      }
+    }
+
+    _syncLiveToggleButtons(snap) {
+      if (typeof document === 'undefined') return;
+      const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+      const enabled = snap ? Boolean(snap.enabled) : Boolean(lp && lp.isEnabled());
+      const syncing = snap ? Boolean(snap.syncing) : Boolean(lp && lp.isSyncing());
+      const btns = document.querySelectorAll('.og-studio-live-toggle');
+      for (let i = 0; i < btns.length; i++) {
+        const b = btns[i];
+        b.classList.toggle('active', enabled);
+        b.classList.toggle('syncing', enabled && syncing);
+        b.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        const txt = b.querySelector('.og-studio-live-label');
+        if (txt) txt.textContent = enabled ? (syncing ? 'Syncing…' : 'Live Sync') : 'Live Sync: OFF';
       }
     }
 
@@ -234,6 +258,27 @@
       }
       bar.appendChild(tabsWrap);
 
+      const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+      const liveOn = lp ? lp.isEnabled() : true;
+      const liveSyncing = lp ? lp.isSyncing() : false;
+      const liveBtn = document.createElement('button');
+      liveBtn.type = 'button';
+      liveBtn.className = 'og-studio-live-toggle' + (liveOn ? ' active' : '') + (liveOn && liveSyncing ? ' syncing' : '');
+      liveBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
+      liveBtn.title = 'Instant Live Sync: inject color, text, and style changes directly into After Effects without rebuilding layers';
+      const liveDot = document.createElement('span');
+      liveDot.className = 'og-studio-live-dot';
+      liveBtn.appendChild(liveDot);
+      const liveLbl = document.createElement('span');
+      liveLbl.className = 'og-studio-live-label';
+      liveLbl.textContent = liveOn ? (liveSyncing ? 'Syncing…' : 'Live Sync') : 'Live Sync: OFF';
+      liveBtn.appendChild(liveLbl);
+      liveBtn.addEventListener('click', () => {
+        const patcher = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+        if (patcher && typeof patcher.toggle === 'function') patcher.toggle();
+      });
+      bar.appendChild(liveBtn);
+
       const hint = document.createElement('span');
       hint.className = 'og-studio-tabbar-hint';
       hint.textContent = 'Alt+DblClick ref to jump';
@@ -259,6 +304,10 @@
       if (this._registryUnsub) {
         try { this._registryUnsub(); } catch (_e) {}
         this._registryUnsub = null;
+      }
+      if (this._livePatchUnsub) {
+        try { this._livePatchUnsub(); } catch (_e) {}
+        this._livePatchUnsub = null;
       }
       this._tabs.clear();
       this._activeTabId = null;

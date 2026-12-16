@@ -331,7 +331,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
   const pinHostScript = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
   assert(pinHostScript.includes('if (!ctrl) { value; }'), 'Spatial Pin expression safely returns current value when controller layer is deleted');
   assert(pinHostScript.includes('for (var i = 1; i <= thisComp.numLayers; i++)'), 'Spatial Pin dynamically scans remaining layers if primary controller name changed');
-  assert(pinHostScript.includes('catch(e) { [0, -45, 0]; }'), 'Text layer Label Offset expression falls back safely if parent controls are missing');
+  assert(/catch\(e\)\s*\{\s*\[0,\s*-\d+,\s*-?[\d.]+\];\s*\}/.test(pinHostScript), 'Text layer Label Offset expression falls back safely if parent controls are missing');
 }
 
 // 22. TASK-4.1: GeoJSON Payload Guard (Bytes, Vertices, and Coordinate Limits)
