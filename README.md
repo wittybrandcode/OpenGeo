@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/cost-100%25%20Free%20Forever-brightgreen?style=for-the-badge" alt="100% Free">
   <img src="https://img.shields.io/badge/After%20Effects-2021%20(18.4)--2026%2B-9999ff?style=for-the-badge" alt="After Effects 2021-2026+">
   <img src="https://img.shields.io/badge/CEP-11%2B%20%7C%2012%2B-orange?style=for-the-badge" alt="Adobe CEP 11+ and 12+">
-  <img src="https://img.shields.io/badge/QA%20Suites-21%2F21%20passed%20(100%25)-success?style=for-the-badge" alt="QA Suites">
+  <img src="https://img.shields.io/badge/QA%20Suites-24%2F24%20passed%20(100%25)-success?style=for-the-badge" alt="QA Suites">
 </p>
 
 ---
@@ -133,6 +133,8 @@ OpenGeo comes pre-configured with the world's leading open map providers ready t
 ---
 
 ## 🛠️ For Developers & Contributors
+
+> **Architecture & AI Developer Blueprint:** Read **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full 3-ring vertical systems map (all 13 systems), Bridge Protocol v2 catalog (38 commands), Theme & Label Engine internals, ExtendScript/CEP guardrails (`B-01..B-08`), and step-by-step extension cookbooks.
 
 OpenGeo is built with an enterprise-grade dual-runtime architecture:
 * **Chromium + ExtendScript Engine:** High-performance UI and GIS projection math in CEP Chromium paired with robust ExtendScript automation in Adobe After Effects.
