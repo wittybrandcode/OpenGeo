@@ -391,16 +391,18 @@
       ctx.arc(pt.x, py - 21, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Label preview pill
+      // Label preview pill (respects active palette plateBg & plateText)
       if (s.name && typeof ctx.fillText === 'function') {
+        const pal = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.palette;
+        const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
         ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         const tw = (typeof ctx.measureText === 'function' ? ctx.measureText(s.name).width : s.name.length * 6.5) + 14;
-        ctx.fillStyle = 'rgba(11, 15, 23, 0.92)';
+        ctx.fillStyle = t.plateBg || 'rgba(11, 15, 23, 0.92)';
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.25;
         ctx.fillRect(pt.x - tw / 2, py - 54, tw, 20);
         ctx.strokeRect(pt.x - tw / 2, py - 54, tw, 20);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = t.plateText || '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(s.name, pt.x, py - 44);

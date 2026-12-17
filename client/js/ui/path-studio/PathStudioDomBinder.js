@@ -211,6 +211,41 @@
       if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function' && !this._scenePrefsUnsub) {
         this._scenePrefsUnsub = globalEventBus.on('studio:scenePrefsChanged', () => { this._syncSceneRefsBadge(); if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender(); });
       }
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      if (palSvc && typeof palSvc.onChange === 'function') {
+        const unsubPal = palSvc.onChange((ev) => {
+          if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore')) return;
+          const strict = typeof palSvc.isStrictEnforcement === 'function' ? palSvc.isStrictEnforcement() : true;
+          const curItem = this.editingFeatureId ? this._findPathFeature(this.editingFeatureId) : null;
+          if (curItem && (curItem.colorLocked === true || !strict)) return;
+          const t = typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+          const dna = typeof palSvc.getStyleDna === 'function' ? palSvc.getStyleDna() : null;
+          if (t.secondary) this.state.color = t.secondary;
+          if (t.actor) this.state.vehicleColor = t.actor;
+          if (t.plateBg) this.state.plateBg = t.plateBg;
+          if (t.plateText) this.state.plateText = t.plateText;
+          if (dna && typeof palSvc.isStrictEnforcement === 'function' && palSvc.isStrictEnforcement()) {
+            if (Number.isFinite(dna.routeStrokeWidth)) this.state.strokeWidth = dna.routeStrokeWidth;
+            if (dna.labelStyle) this.state.labelStyle = dna.labelStyle;
+            if (Number.isFinite(dna.labelCornerRadius)) {
+              this.state.labelCornerRadius = dna.labelCornerRadius;
+              this.state.labelRounded = dna.labelCornerRadius > 0;
+            }
+            if (Number.isFinite(dna.labelBgOpacity)) this.state.labelBgOpacity = dna.labelBgOpacity;
+            this.state.glowEnabled = Boolean(dna.glowEnabled);
+            this.state.casingEnabled = Boolean(dna.casingEnabled);
+          }
+          if (Array.isArray(this.state.nodes)) {
+            for (let ni = 0; ni < this.state.nodes.length; ni++) {
+              this.state.nodes[ni].color = ni === 0 ? (t.origin || '#10b981') : (ni === this.state.nodes.length - 1 ? (t.destination || '#f59e0b') : (t.waypoint || '#38bdf8'));
+            }
+          }
+          this._invalidateGeometry();
+          this._syncDomFromState();
+          if (this.isOpen) { this._renderStopList(); this._refreshSummaryAndCanvas(); }
+        });
+        if (typeof unsubPal === 'function' && Array.isArray(this._domCleanups)) this._domCleanups.push(unsubPal);
+      }
       this._listen(el.zoomInBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(1); });
       this._listen(el.zoomOutBtn, 'click', () => { if (this.canvasEditor) this.canvasEditor.zoomBy(-1); });
 
@@ -380,7 +415,15 @@
       if (typeof GeoPathMath === 'undefined' || !GeoPathMath.PRESETS || !GeoPathMath.PRESETS[presetId]) return;
       this._activePreset = presetId;
       const preset = GeoPathMath.PRESETS[presetId];
-      Object.assign(this.state, preset);
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
+      const keepColors = {
+        color: (palT && palT.secondary) || this.state.color,
+        vehicleColor: (palT && palT.actor) || this.state.vehicleColor,
+        plateBg: (palT && palT.plateBg) || this.state.plateBg,
+        plateText: (palT && palT.plateText) || this.state.plateText
+      };
+      Object.assign(this.state, preset, keepColors);
       this._invalidateGeometry();
       this._syncDomFromState();
       this._refreshSummaryAndCanvas();

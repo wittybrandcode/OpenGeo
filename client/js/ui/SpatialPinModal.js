@@ -12,20 +12,25 @@
     constructor(app, listenFn) {
       this.app = app || {};
       this.isOpen = false;
+      this._bound = false;
       this._editingFeatureId = null;
-      this._selectedPinColor = '#1473e6';
+      const _initPal = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const _initTok = _initPal && typeof _initPal.getTokens === 'function' ? _initPal.getTokens() : {};
+      const _initColor = _initTok.primary || '#1473e6';
+      this._selectedPinColor = _initColor;
       this.state = {
         name: 'Spatial Pin',
         lat: 36.7538,
         lng: 3.0588,
         altitude: 0,
-        color: '#1473e6',
+        color: _initColor,
         iconStyle: 'teardrop'
       };
       this.canvasEditor = typeof PinCanvasEditor !== 'undefined' ? new PinCanvasEditor(this) : null;
       this._tileBusUnsub = null;
       this._registryUnsub = null;
       this._scenePrefsUnsub = null;
+      this._paletteUnsub = null;
       this._listen = typeof listenFn === 'function'
         ? listenFn
         : (target, eventName, cb, opts) => {
@@ -36,8 +41,10 @@
     }
 
     bind() {
+      if (this._bound) return;
       const modal = typeof document !== 'undefined' ? document.getElementById('spatial-pin-modal') : null;
       if (!modal) return;
+      this._bound = true;
       const byId = id => document.getElementById(id);
       const closeBtn = byId('pin-modal-close');
       const cancelBtn = byId('pin-modal-cancel');
@@ -168,6 +175,7 @@
       this._applyPinColorDom = (hex) => applyPinColor(hex, true, false);
 
       if (palette) {
+        this._renderDynamicPinSwatches(palette);
         this._listen(palette, 'click', (e) => {
           const pill = e.target && e.target.closest ? e.target.closest('.pin-color-pill') : null;
           if (!pill) return;
@@ -177,6 +185,17 @@
       if (customColorInput) {
         this._listen(customColorInput, 'input', () => applyPinColor(customColorInput.value, false, true));
         this._listen(customColorInput, 'change', () => applyPinColor(customColorInput.value, false, true));
+      }
+      if (!this._paletteUnsub && this.app && this.app.systemContext && this.app.systemContext.palette && typeof this.app.systemContext.palette.onChange === 'function') {
+        this._paletteUnsub = this.app.systemContext.palette.onChange((ev) => {
+          if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore')) return;
+          if (palette) this._renderDynamicPinSwatches(palette);
+          if (!this._editingFeatureId && this.app.systemContext.palette.getTokens) {
+            const t = this.app.systemContext.palette.getTokens();
+            if (t && t.primary && typeof this._applyPinColorDom === 'function') this._applyPinColorDom(t.primary);
+          }
+          if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender();
+        });
       }
 
       if (createBtn) {
@@ -419,6 +438,29 @@
       }
     }
 
+    _renderDynamicPinSwatches(paletteEl) {
+      if (!paletteEl || typeof document === 'undefined') return;
+      const pal = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const cat = pal && typeof pal.getCategorical === 'function' ? pal.getCategorical() : null;
+      if (!Array.isArray(cat) || !cat.length) return;
+      const customInp = paletteEl.querySelector('#pin-color-custom');
+      const pills = paletteEl.querySelectorAll('.pin-color-pill');
+      pills.forEach((p) => p.remove());
+      const limit = Math.min(6, cat.length);
+      for (let i = 0; i < limit; i++) {
+        const hex = cat[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pin-color-pill' + (String(this._selectedPinColor || '').toLowerCase() === String(hex).toLowerCase() ? ' active' : '');
+        btn.setAttribute('data-color', hex);
+        btn.style.backgroundColor = hex;
+        btn.title = `Palette color ${hex.toUpperCase()}`;
+        btn.setAttribute('aria-label', `Palette color ${hex.toUpperCase()}`);
+        if (customInp) paletteEl.insertBefore(btn, customInp);
+        else paletteEl.appendChild(btn);
+      }
+    }
+
     _readPinFormOptions(featureId) {
       const byId = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
       const nameInput = byId('pin-name-input');
@@ -436,6 +478,9 @@
       const pinDuration = durInput ? Math.max(0.5, Math.min(60, Number(durInput.value) || 4)) : 4;
       const lat = Number.isFinite(this.state.lat) ? this.state.lat : (this.app.mapState ? this.app.mapState.latitude : 0);
       const lng = Number.isFinite(this.state.lng) ? this.state.lng : (this.app.mapState ? this.app.mapState.longitude : 0);
+      const pal = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const pt = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+      const lblCtx = this.app && this.app.systemContext && this.app.systemContext.labels;
       return {
         featureId,
         name,
@@ -450,7 +495,11 @@
         autoShy: optAutoShy ? optAutoShy.checked : true,
         maintainScreenSize: scaleRadio ? scaleRadio.value === 'maintain' : true,
         altitude: pinAltitude,
-        color: this._selectedPinColor || '#1473e6',
+        color: this._selectedPinColor || pt.primary || '#1473e6',
+        strokeColor: pt.stroke || '#ffffff',
+        plateBg: pt.plateBg || '#0b0f17',
+        plateText: pt.plateText || '#ffffff',
+        labelProfile: lblCtx && typeof lblCtx.getProfile === 'function' ? lblCtx.getProfile('location') : null,
         iconStyle: this.state.iconStyle || 'teardrop'
       };
     }
@@ -585,6 +634,13 @@
         this.state.lng = Number(initLng.toFixed(5));
         this.state.name = 'Spatial Pin';
         this._editingFeatureId = null;
+        const palEl = document.getElementById('pin-color-palette');
+        if (palEl) this._renderDynamicPinSwatches(palEl);
+        const pal = app.systemContext && app.systemContext.palette;
+        const palTokens = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+        if (palTokens.primary && typeof this._applyPinColorDom === 'function') {
+          this._applyPinColorDom(palTokens.primary);
+        }
         const nameInput = document.getElementById('pin-name-input');
         if (nameInput) nameInput.value = this.state.name;
         this._syncCoordsDom();
@@ -631,17 +687,35 @@
       const name = String(requestedName).trim() || 'Spatial Pin';
       try {
         const featureId = `pin-quick-${Date.now().toString(36)}`;
-        const pinLayerId = await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name, { featureId });
+        const qPal = app.systemContext && app.systemContext.palette;
+        const qTok = qPal && typeof qPal.getTokens === 'function' ? qPal.getTokens() : {};
+        const qOpts = {
+          featureId,
+          color: qTok.primary || '#1473e6',
+          strokeColor: qTok.stroke || '#ffffff',
+          plateBg: qTok.plateBg || '#0b0f17',
+          plateText: qTok.plateText || '#ffffff'
+        };
+        const pinLayerId = await app.spatialPin.addPin(app.activeCompId, app.mapState.latitude, app.mapState.longitude, name, qOpts);
         if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
           app.featureManager.registerPin({
             featureId, name, lat: app.mapState.latitude, lng: app.mapState.longitude,
-            color: '#1473e6', altitude: 0, pinLayerId, hostPresent: true
+            color: qOpts.color, strokeColor: qOpts.strokeColor, altitude: 0, pinLayerId, hostPresent: true
           });
         }
         globalEventBus.emit('toast:show', { message: `Spatial Pin "${name}" created in AE!`, type: 'success' });
       } catch (error) {
         globalEventBus.emit('toast:show', { message: 'Failed to add Spatial Pin: ' + error.message, type: 'error' });
       }
+    }
+
+    dispose() {
+      this.close();
+      for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub', '_paletteUnsub']) {
+        if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }
+      }
+      if (this.canvasEditor && typeof this.canvasEditor.dispose === 'function') this.canvasEditor.dispose();
+      this._bound = false;
     }
   }
 

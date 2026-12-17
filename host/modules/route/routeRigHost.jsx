@@ -509,9 +509,16 @@ function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, 
     var sz = Math.max(8, Math.min(64, Number(payload.headSize) || 22));
     var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
     var hFx = head.property('ADBE Effect Parade');
+    var headColInit = (payload.actorColor instanceof Array && payload.actorColor.length >= 3)
+      ? [payload.actorColor[0], payload.actorColor[1], payload.actorColor[2], 1]
+      : ((payload.strokeColor instanceof Array && payload.strokeColor.length >= 3) ? [payload.strokeColor[0], payload.strokeColor[1], payload.strokeColor[2], 1] : [1, 1, 1, 1]);
+    var headRimInit = (payload.rimStrokeColor instanceof Array && payload.rimStrokeColor.length >= 3)
+      ? [payload.rimStrokeColor[0], payload.rimStrokeColor[1], payload.rimStrokeColor[2], 1]
+      : [1, 1, 1, 1];
     if (hFx) {
       opengeoVectorAddSlider(hFx, 'Head Size', sz);
       opengeoVectorAddSlider(hFx, 'Head Angle Offset', 0);
+      opengeoVectorAddColor(hFx, 'Head Color', headColInit);
     }
 
     var contents = head.property('ADBE Root Vectors Group') || head.property('Contents') || head.property(2);
@@ -552,12 +559,15 @@ function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, 
       var hFill = gc.addProperty('ADBE Vector Graphic - Fill');
       if (hFill) {
         var hfCol = hFill.property('ADBE Vector Fill Color') || hFill.property(4);
-        if (hfCol) hfCol.expression = 'try { thisComp.layer("' + safePrimaryName + '").effect("Stroke Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
+        if (hfCol) {
+          hfCol.setValue(headColInit);
+          hfCol.expression = 'try { effect("Head Color")(1).value; } catch(eH) { try { thisComp.layer("' + safePrimaryName + '").effect("Stroke Color")(1).value; } catch(e) { [1, 1, 1, 1]; } }';
+        }
       }
       var hStr = gc.addProperty('ADBE Vector Graphic - Stroke');
       if (hStr) {
         var hsCol = hStr.property('ADBE Vector Stroke Color') || hStr.property(3);
-        if (hsCol) hsCol.setValue([1, 1, 1, 1]);
+        if (hsCol) hsCol.setValue(headRimInit);
         var hsW = hStr.property('ADBE Vector Stroke Width') || hStr.property(5);
         if (hsW) hsW.setValue(1.5);
       }

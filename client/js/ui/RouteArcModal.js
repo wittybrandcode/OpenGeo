@@ -79,6 +79,9 @@
     }
 
     _defaultState() {
+      const pal = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+      const dna = pal && typeof pal.getStyleDna === 'function' ? pal.getStyleDna() : {};
       return {
         name: 'Paris → New York',
         startLat: 48.8566,
@@ -95,24 +98,28 @@
         archTilt: 68,
         groundShadow: true,
         standUpright: false,
-        color: '#f59e0b',
-        strokeWidth: 4.5,
+        color: t.secondary || '#f59e0b',
+        strokeWidth: Number.isFinite(dna.routeStrokeWidth) ? dna.routeStrokeWidth : 4.5,
         lineStyle: 'solid',
         gradientStroke: true,
-        casingEnabled: false,
-        glowEnabled: true,
+        casingEnabled: Boolean(dna.casingEnabled),
+        glowEnabled: dna.glowEnabled !== undefined ? Boolean(dna.glowEnabled) : true,
         headStyle: 'arrow',
         headSize: 22,
         showDistanceCounter: true,
         distanceUnit: 'km',
-        labelStyle: 'pill',
-        labelRounded: true,
-        labelCornerRadius: 16,
+        labelStyle: dna.labelStyle || 'pill',
+        labelRounded: dna.labelCornerRadius !== undefined ? dna.labelCornerRadius > 0 : true,
+        labelCornerRadius: Number.isFinite(dna.labelCornerRadius) ? dna.labelCornerRadius : 16,
         labelPaddingX: 14,
         labelPaddingY: 8,
-        labelBgOpacity: 86,
+        labelBgOpacity: Number.isFinite(dna.labelBgOpacity) ? dna.labelBgOpacity : 86,
         labelAutoOrient: true,
         labelRotation: 0,
+        actorColor: t.actor || t.secondary || '#f59e0b',
+        rimStrokeColor: t.stroke || '#ffffff',
+        plateBg: t.plateBg || '#0b0f17',
+        plateText: t.plateText || '#ffffff',
         autoShy: true,
         revealDuration: 2.5,
         easing: 'easeInOut',
@@ -124,7 +131,7 @@
         showStartDisc: true,
         startDiscStyle: 'dot-ring',
         startDiscSize: 18,
-        startDiscColor: '#10b981',
+        startDiscColor: t.origin || '#10b981',
         showStartLabel: true,
         startLabelPosition: 'auto',
         startLabelOffsetX: 0,
@@ -132,7 +139,7 @@
         showEndDisc: true,
         endDiscStyle: 'pulse',
         endDiscSize: 18,
-        endDiscColor: '#f59e0b',
+        endDiscColor: t.destination || t.secondary || '#f59e0b',
         showEndLabel: true,
         endLabelPosition: 'auto',
         endLabelOffsetX: 0,
@@ -448,6 +455,17 @@
         this.applyCamera(options.camera);
       } else {
         this._fitEndpoints();
+      }
+      if (this.app && this.app.systemContext && this.app.systemContext.palette && !this._editingFeatureId) {
+        const pt = this.app.systemContext.palette.getTokens();
+        if (pt) {
+          this.state.color = pt.secondary || this.state.color;
+          this.state.startDiscColor = pt.origin || this.state.startDiscColor;
+          this.state.endDiscColor = pt.destination || pt.secondary || this.state.endDiscColor;
+          this.state.plateBg = pt.plateBg || this.state.plateBg;
+          this.state.plateText = pt.plateText || this.state.plateText;
+          if (typeof this._syncDomFromState === 'function') this._syncDomFromState();
+        }
       }
       const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
       if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
@@ -768,7 +786,8 @@
       if (btn) btn.disabled = true;
       if (btnLbl) btnLbl.textContent = 'Applying...';
       this._readStateFromDom();
-      const baseOpts = Object.assign({}, this.state, { referenceZoom: app && app.mapState ? app.mapState.compZoom : 4 });
+      const palT = app && app.systemContext && app.systemContext.palette && typeof app.systemContext.palette.getTokens === 'function' ? app.systemContext.palette.getTokens() : {};
+      const baseOpts = Object.assign({ plateBg: palT.plateBg, plateText: palT.plateText, actorColor: palT.actor, rimStrokeColor: palT.stroke }, this.state, { referenceZoom: app && app.mapState ? app.mapState.compZoom : 4 });
       const refreshAfterApply = () => {
         this._syncSwitcherUI();
         this._renderManagerList();
@@ -839,26 +858,12 @@
 
     dispose() {
       this.close();
-      if (this._tileBusUnsub) {
-        try { this._tileBusUnsub(); } catch (_e) {}
-        this._tileBusUnsub = null;
+      if (this._searchDebounceTimer) { clearTimeout(this._searchDebounceTimer); this._searchDebounceTimer = null; }
+      for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub']) {
+        if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }
       }
-      if (this._registryUnsub) {
-        try { this._registryUnsub(); } catch (_e) {}
-        this._registryUnsub = null;
-      }
-      if (this._scenePrefsUnsub) {
-        try { this._scenePrefsUnsub(); } catch (_e) {}
-        this._scenePrefsUnsub = null;
-      }
-      if (this._resizeObserver) {
-        try { this._resizeObserver.disconnect(); } catch (_e) {}
-        this._resizeObserver = null;
-      }
-      while (this._domCleanups.length) {
-        const fn = this._domCleanups.pop();
-        try { fn(); } catch (_e) {}
-      }
+      if (this._resizeObserver) { try { this._resizeObserver.disconnect(); } catch (_e) {} this._resizeObserver = null; }
+      while (this._domCleanups.length) { try { this._domCleanups.pop()(); } catch (_e) {} }
       this._bound = false;
     }
   }

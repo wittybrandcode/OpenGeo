@@ -40,6 +40,8 @@ class App {
     this.studioWorkspace = typeof StudioWorkspaceController !== 'undefined' ? new StudioWorkspaceController(this) : null;
     this.busyOverlay = typeof StudioBusyOverlay !== 'undefined' ? new StudioBusyOverlay() : null;
     this.livePatcher = typeof LivePropertyPatcher !== 'undefined' ? new LivePropertyPatcher() : null;
+    this.colorPaletteService = typeof ColorPaletteService !== 'undefined' ? new ColorPaletteService() : null;
+    this.colorPaletteModal = typeof ColorPaletteModal !== 'undefined' ? new ColorPaletteModal(this, this.colorPaletteService) : null;
     this.systemContext = this._systemContextManager ? this._systemContextManager.createFacade() : null;
     this.sceneRefsPopover = (typeof SceneRefsPopover !== 'undefined' && this.systemContext && this.systemContext.scene)
       ? new SceneRefsPopover(this.systemContext.scene) : null;
@@ -48,6 +50,10 @@ class App {
       this._systemContextManager.setWorkspaceController(this.studioWorkspace);
       this._systemContextManager.setBusyOverlay(this.busyOverlay);
       this._systemContextManager.setLivePatcher(this.livePatcher);
+      this._systemContextManager.setColorPaletteService(this.colorPaletteService, this.colorPaletteModal);
+      this.labelStyleService = typeof LabelStyleService !== 'undefined' ? new LabelStyleService({ events: globalEventBus, paletteService: this.colorPaletteService }) : null;
+      this.labelStudioModal = typeof LabelStudioModal !== 'undefined' ? new LabelStudioModal(this, this.labelStyleService) : null;
+      this._systemContextManager.setLabelStyleService(this.labelStyleService, this.labelStudioModal);
     }
     if (this._systemContextManager && typeof UniversalGeoParser !== 'undefined' && typeof UniversalGeoParser.parse === 'function') {
       this._systemContextManager.setGeoParser((query) => UniversalGeoParser.parse(query));
@@ -184,6 +190,18 @@ class App {
     
     this._triggerTileUpdate();
     if (this.locationHudController) this.locationHudController.bind();
+    if (this.colorPaletteModal) this.colorPaletteModal.bind();
+    if (this.labelStudioModal) this.labelStudioModal.bind();
+    if (this.colorPaletteService && typeof this.colorPaletteService.onChange === 'function') {
+      this._paletteSaveUnsub = this.colorPaletteService.onChange((ev) => {
+        if (ev && ev.reason !== 'composition-restore' && this.activeCompId) this._scheduleMetadataSave();
+      });
+    }
+    if (this.labelStyleService && typeof this.labelStyleService.onChange === 'function') {
+      this._labelSaveUnsub = this.labelStyleService.onChange((ev) => {
+        if (ev && ev.reason !== 'composition-restore' && this.activeCompId) this._scheduleMetadataSave();
+      });
+    }
     this._updateUIInfo();
     // Live Sync is a core interaction, not an optional mode. Starting it here
     // restores synchronization for an already-open OpenGeo composition without
@@ -284,7 +302,12 @@ class App {
     if (this.pathStudioModal && typeof this.pathStudioModal.dispose === 'function') this.pathStudioModal.dispose();
     if (this.studioWorkspace && typeof this.studioWorkspace.dispose === 'function') this.studioWorkspace.dispose();
     if (this.busyOverlay && typeof this.busyOverlay.dispose === 'function') this.busyOverlay.dispose();
+    if (this.labelStudioModal && typeof this.labelStudioModal.dispose === 'function') this.labelStudioModal.dispose();
+    if (this.labelStyleService && typeof this.labelStyleService.dispose === 'function') this.labelStyleService.dispose();
+    if (this._labelSaveUnsub) { try { this._labelSaveUnsub(); } catch (_e) {} this._labelSaveUnsub = null; }
     if (this.livePatcher && typeof this.livePatcher.dispose === 'function') this.livePatcher.dispose();
+    if (this.colorPaletteModal && typeof this.colorPaletteModal.dispose === 'function') this.colorPaletteModal.dispose();
+    if (this.colorPaletteService && typeof this.colorPaletteService.dispose === 'function') this.colorPaletteService.dispose();
     if (this.sceneRefsPopover && typeof this.sceneRefsPopover.dispose === 'function') this.sceneRefsPopover.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();

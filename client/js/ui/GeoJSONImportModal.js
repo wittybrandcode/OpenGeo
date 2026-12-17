@@ -349,6 +349,25 @@
       this._listen(el.choroplethMode, 'change', () => this._applyChoroplethRamp());
 
       this._bindMapEvents();
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      if (palSvc && typeof palSvc.onChange === 'function') {
+        const unsubPal = palSvc.onChange((ev) => {
+          if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore')) return;
+          const strict = typeof palSvc.isStrictEnforcement === 'function' ? palSvc.isStrictEnforcement() : true;
+          const curItem = this._editingFeatureId && this.app && this.app.featureRegistry ? this.app.featureRegistry.get(this._editingFeatureId) : null;
+          if (curItem && (curItem.colorLocked === true || !strict)) return;
+          const t = typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {}, cat = typeof palSvc.getSwatches === 'function' ? palSvc.getSwatches() : null;
+          if (this._elements && this._elements.blocColor && t.primary) this._elements.blocColor.value = t.primary;
+          if (Array.isArray(this.features) && !this._choroplethSummary) {
+            for (let i = 0; i < this.features.length; i++) {
+              if (cat && cat.length) this.features[i].fillColor = cat[i % cat.length];
+              if (t.stroke) this.features[i].strokeColor = t.stroke;
+            }
+          }
+          if (this.isOpen) { this._renderVisibleWindow(); this._syncMapPreview(); }
+        });
+        if (typeof unsubPal === 'function' && Array.isArray(this._domCleanups)) this._domCleanups.push(unsubPal);
+      }
     }
 
     openWorkspace(options = {}) {
@@ -446,9 +465,13 @@
         : null;
       const startSelected = rawFeatures.length === 1;
 
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palTokens = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+      const palCat = palSvc && typeof palSvc.getCategorical === 'function' ? palSvc.getCategorical() : null;
+      const palMetaOpts = { palette: palCat, strokeColor: palTokens.stroke || '#ffffff' };
       this.features = rawFeatures.map((f, i) => {
         const meta = this.engine && this.engine.resolveFeatureMetadata
-          ? this.engine.resolveFeatureMetadata(f, i)
+          ? this.engine.resolveFeatureMetadata(f, i, palMetaOpts)
           : {
               id: f.id || `feat_${i}`,
               index: i,
@@ -456,8 +479,8 @@
               geometryType: f.geometry ? f.geometry.type : 'Unknown',
               vertexCount: 0,
               selected: startSelected,
-              fillColor: '#10b981',
-              strokeColor: '#ffffff',
+              fillColor: (palCat && palCat[i % palCat.length]) || palTokens.primary || '#10b981',
+              strokeColor: palTokens.stroke || '#ffffff',
               fillOpacity: 65,
               strokeWidth: 2.5
             };
@@ -502,7 +525,7 @@
           : (hasFeatures ? `Bloc — ${baseName}` : 'Unified Bloc');
       }
       if (this._elements.blocColor) {
-        this._elements.blocColor.value = (studioState && studioState.blocColor) ? studioState.blocColor : '#10b981';
+        this._elements.blocColor.value = (studioState && studioState.blocColor) ? studioState.blocColor : (palTokens.primary || '#10b981');
       }
       if (this._elements.subtitle) {
         this._elements.subtitle.textContent = hasFeatures
@@ -843,31 +866,11 @@
 
     dispose() {
       this.close({ cancelling: true });
-      if (this._rejectConfirm) {
-        const prevReject = this._rejectConfirm;
-        this._resolveConfirm = null;
-        this._rejectConfirm = null;
-        prevReject(new Error('GEOJSON_IMPORT_CANCELLED'));
-      }
-      if (Array.isArray(this._domCleanups)) {
-        for (let i = 0; i < this._domCleanups.length; i++) {
-          try { this._domCleanups[i](); } catch (_cErr) {}
-        }
-        this._domCleanups = [];
-      }
-      if (this._resizeObserver) {
-        try { this._resizeObserver.disconnect(); } catch (_roErr) {}
-        this._resizeObserver = null;
-      }
-      if (this._scenePrefsUnsub) {
-        try { this._scenePrefsUnsub(); } catch (_spErr) {}
-        this._scenePrefsUnsub = null;
-      }
-      this._onModalKeyDown = null;
-      this._modalLayer = null;
-      this._modalViewport = null;
-      this._elements = {};
-      this._bound = false;
+      if (this._rejectConfirm) { const prevReject = this._rejectConfirm; this._resolveConfirm = null; this._rejectConfirm = null; prevReject(new Error('GEOJSON_IMPORT_CANCELLED')); }
+      if (Array.isArray(this._domCleanups)) { for (let i = 0; i < this._domCleanups.length; i++) { try { this._domCleanups[i](); } catch (_cErr) {} } this._domCleanups = []; }
+      if (this._resizeObserver) { try { this._resizeObserver.disconnect(); } catch (_roErr) {} this._resizeObserver = null; }
+      if (this._scenePrefsUnsub) { try { this._scenePrefsUnsub(); } catch (_spErr) {} this._scenePrefsUnsub = null; }
+      this._onModalKeyDown = null; this._modalLayer = null; this._modalViewport = null; this._elements = {}; this._bound = false;
     }
   }
 

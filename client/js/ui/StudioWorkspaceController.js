@@ -22,6 +22,7 @@
       this._sharedCamera = null;
       this._registryUnsub = null;
       this._livePatchUnsub = null;
+      this._paletteUnsub = null;
       this._switching = false;
     }
 
@@ -187,6 +188,15 @@
           this._livePatchUnsub = lp.onChange((snap) => this._syncLiveToggleButtons(snap));
         }
       }
+      if (!this._paletteUnsub) {
+        const pal = this._app && this._app.systemContext && this._app.systemContext.palette;
+        if (pal && typeof pal.onChange === 'function') {
+          this._paletteUnsub = pal.onChange((ev) => {
+            if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle')) return;
+            this.refreshTabStrips();
+          });
+        }
+      }
     }
 
     _syncLiveToggleButtons(snap) {
@@ -258,6 +268,51 @@
       }
       bar.appendChild(tabsWrap);
 
+      const pal = this._app && this._app.systemContext && this._app.systemContext.palette;
+      const activePal = pal && typeof pal.getActive === 'function' ? pal.getActive() : null;
+      if (activePal) {
+        const palBtn = document.createElement('button');
+        palBtn.type = 'button';
+        palBtn.className = 'og-studio-pal-btn';
+        palBtn.title = `Active Color Palette: ${activePal.name} — click to switch or customize`;
+        const chips = document.createElement('span');
+        chips.className = 'og-pal-mini-chips';
+        const previewCols = [activePal.tokens.primary, activePal.tokens.secondary, activePal.tokens.origin, activePal.tokens.destination];
+        for (let c = 0; c < previewCols.length; c++) {
+          const ch = document.createElement('span');
+          ch.className = 'og-pal-mini-chip';
+          ch.style.backgroundColor = previewCols[c];
+          chips.appendChild(ch);
+        }
+        const palLbl = document.createElement('span');
+        palLbl.textContent = activePal.name;
+        palBtn.appendChild(chips);
+        palBtn.appendChild(palLbl);
+        palBtn.addEventListener('click', () => {
+          if (pal && typeof pal.openManager === 'function') pal.openManager();
+        });
+        bar.appendChild(palBtn);
+      }
+
+      const lblCtx = this._app && this._app.systemContext && this._app.systemContext.labels;
+      if (lblCtx && typeof lblCtx.openStudio === 'function') {
+        const tabToCat = { geojson: 'region', pin: 'location', route: 'routeEndpoint', path: 'pathStop' };
+        const lblBtn = document.createElement('button');
+        lblBtn.type = 'button';
+        lblBtn.className = 'og-studio-lbl-btn';
+        lblBtn.title = 'Open Centralized Label & Callout Studio for this system';
+        const lblIco = document.createElement('i');
+        lblIco.setAttribute('data-lucide', 'tag');
+        lblBtn.appendChild(lblIco);
+        const lblTxt = document.createElement('span');
+        lblTxt.textContent = 'Labels';
+        lblBtn.appendChild(lblTxt);
+        lblBtn.addEventListener('click', () => {
+          lblCtx.openStudio(tabToCat[String(activeTabId || '')] || 'region');
+        });
+        bar.appendChild(lblBtn);
+      }
+
       const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
       const liveOn = lp ? lp.isEnabled() : true;
       const liveSyncing = lp ? lp.isSyncing() : false;
@@ -308,6 +363,10 @@
       if (this._livePatchUnsub) {
         try { this._livePatchUnsub(); } catch (_e) {}
         this._livePatchUnsub = null;
+      }
+      if (this._paletteUnsub) {
+        try { this._paletteUnsub(); } catch (_e) {}
+        this._paletteUnsub = null;
       }
       this._tabs.clear();
       this._activeTabId = null;

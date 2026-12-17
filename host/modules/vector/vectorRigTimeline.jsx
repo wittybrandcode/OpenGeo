@@ -49,21 +49,30 @@ function opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape
     counter.threeDLayer = true;
 
     try {
-      var srcText = counter.property('Source Text');
-      var doc = srcText.value;
-      doc.fontSize = 22;
-      doc.fillColor = [1, 1, 1];
-      doc.applyStroke = true;
-      doc.strokeColor = [0.05, 0.08, 0.14];
-      doc.strokeWidth = 3.5;
-      doc.strokeOverFill = false;
-      doc.justification = ParagraphJustification.CENTER_JUSTIFY;
-      srcText.setValue(doc);
-      srcText.expression =
-        'var pct = 1;\n' +
-        'try { pct = Math.max(0, Math.min(1, thisComp.layer("' + safePrimaryName + '").effect("Trim End")(1).value / 100)); } catch(e) {}\n' +
-        'var v = Math.round(' + totalVal.toFixed(1) + ' * pct);\n' +
-        'v.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",") + "' + unitLabel + '";';
+      var srcText = opengeoProp(opengeoProp(counter, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || counter.property('Source Text');
+      if (srcText) {
+        var doc = srcText.value;
+        var cntFill = (payload.plateText instanceof Array && payload.plateText.length >= 3)
+          ? [payload.plateText[0], payload.plateText[1], payload.plateText[2]]
+          : [1, 1, 1];
+        var cntStroke = (payload.plateBg instanceof Array && payload.plateBg.length >= 3)
+          ? [payload.plateBg[0], payload.plateBg[1], payload.plateBg[2]]
+          : [0.05, 0.08, 0.14];
+        doc.fontSize = 22;
+        doc.applyFill = true;
+        doc.fillColor = cntFill;
+        doc.applyStroke = true;
+        doc.strokeColor = cntStroke;
+        doc.strokeWidth = 3.5;
+        doc.strokeOverFill = false;
+        doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+        srcText.setValue(doc);
+        srcText.expression =
+          'var pct = 1;\n' +
+          'try { pct = Math.max(0, Math.min(1, thisComp.layer("' + safePrimaryName + '").effect("Trim End")(1).value / 100)); } catch(e) {}\n' +
+          'var v = Math.round(' + totalVal.toFixed(1) + ' * pct);\n' +
+          'v.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",") + "' + unitLabel + '";';
+      }
     } catch (cntTxtErr) {}
 
     opengeoTransformProp(counter, 'ADBE Position', 'Position').expression =
@@ -82,6 +91,22 @@ function opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape
       '  var te = shp.effect("Trim End")(1).value;\n' +
       '  (vis && te > 1) ? 100 : 0;\n' +
       '} catch(e) { 100; }';
+    if (typeof opengeoLabelAttachToTextLayer === 'function' && payload && payload.hudProfile) {
+      try {
+        opengeoLabelAttachToTextLayer(outerComp, counter, {
+          category: 'routeHud',
+          bgComment: featurePrefix + 'counter_bg',
+          bgName: counter.name + ' BG',
+          profile: payload.hudProfile,
+          plateBg: payload.plateBg,
+          plateText: payload.plateText,
+          accentColor: payload.strokeColor,
+          borderColor: payload.strokeColor,
+          addMarkers: false,
+          applyOwnMotion: false
+        });
+      } catch (cntBgErr) {}
+    }
     return 1;
   } catch (cntErr) {
     return 0;

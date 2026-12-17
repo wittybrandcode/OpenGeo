@@ -21,12 +21,19 @@
     "OperationSnapshot",
     "ApplicationLifecycle",
     "LivePropertyPatcher",
+    "ColorHarmonyEngine",
+    "ColorPaletteCatalog",
+    "ColorPaletteService",
+    "LabelStyleCatalog",
+    "LabelStyleService",
     "SystemContext",
     "JobManager",
     "AEBridge",
     "DialogManager",
     "SceneRefsPopover",
     "StudioBusyOverlay",
+    "ColorPaletteModal",
+    "LabelStudioModal",
     "StudioWorkspaceController",
     "Toast",
     "TooltipManager",
@@ -36,7 +43,9 @@
   "client": {
     "partials": [
       "partials/01-app-shell.html",
-      "partials/07-modals-merge-and-dialog.html"
+      "partials/07-modals-merge-and-dialog.html",
+      "partials/09-modal-color-palette.html",
+      "partials/10-modal-label-studio.html"
     ],
     "styles": [
       "modules/01-tokens.css",
@@ -47,7 +56,9 @@
       "modules/12-feedback.css",
       "modules/13-responsive.css",
       "modules/13b-studio-shell.css",
-      "modules/13c-studio-controls.css"
+      "modules/13c-studio-controls.css",
+      "modules/18-color-palette.css",
+      "modules/19-label-studio.css"
     ],
     "scripts": [
       "lib/lucide.min.js",
@@ -68,6 +79,11 @@
       "js/core/OperationSnapshot.js",
       "js/core/ApplicationLifecycle.js",
       "js/core/LivePropertyPatcher.js",
+      "js/core/ColorHarmonyEngine.js",
+      "js/core/ColorPaletteCatalog.js",
+      "js/core/ColorPaletteService.js",
+      "js/core/LabelStyleCatalog.js",
+      "js/core/LabelStyleService.js",
       "js/core/SystemContext.js",
       "js/core/JobManager.js",
       "js/core/AEBridge.js",
@@ -77,6 +93,8 @@
       "js/ui/DialogManager.js",
       "js/ui/SceneRefsPopover.js",
       "js/ui/StudioBusyOverlay.js",
+      "js/ui/ColorPaletteModal.js",
+      "js/ui/LabelStudioModal.js",
       "js/ui/StudioWorkspaceController.js",
       "js/ui/ToolbarController.js",
       "js/app.js"
@@ -86,10 +104,16 @@
     "includes": [
       "modules/json2.jsx",
       "modules/helpers.jsx",
+      "modules/themeControllerHost.jsx",
+      "modules/labelEngineHost.jsx",
       "modules/bridgeDispatcher.jsx"
     ],
     "commands": [
-      "project.getState"
+      "project.getState",
+      "theme.syncController",
+      "theme.applyMapGrade",
+      "theme.readController",
+      "label.applyCategory"
     ]
   },
   "capabilities": {

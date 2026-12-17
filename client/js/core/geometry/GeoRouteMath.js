@@ -407,10 +407,23 @@ class GeoRouteMath {
       ? String(rawEnd.discStyle || options.endDiscStyle)
       : 'pulse';
 
+    const plateBgColor = Array.isArray(options.plateBg)
+      ? options.plateBg
+      : (typeof options.plateBg === 'string' ? this.hexToRgb01Alpha(options.plateBg, '#0b0f17') : undefined);
+    const plateTextHex = typeof options.plateText === 'string' ? this.normalizeHex(options.plateText, '#ffffff') : '#ffffff';
+    const plateTextColor = Array.isArray(options.plateText)
+      ? options.plateText
+      : (typeof options.plateText === 'string' ? this.hexToRgb01Alpha(plateTextHex, '#ffffff') : undefined);
+    const actorColor = Array.isArray(options.actorColor)
+      ? options.actorColor
+      : (typeof options.actorColor === 'string' ? this.hexToRgb01Alpha(options.actorColor, colorHex) : undefined);
+    const rimStrokeColor = Array.isArray(options.rimStrokeColor)
+      ? options.rimStrokeColor
+      : (typeof options.rimStrokeColor === 'string' ? this.hexToRgb01Alpha(options.rimStrokeColor, '#ffffff') : undefined);
     const startDiscHex = this.normalizeHex(rawStart.discColorHex || options.startDiscColor, '#10b981');
     const endDiscHex = this.normalizeHex(rawEnd.discColorHex || options.endDiscColor, colorHex);
-    const startLabelHex = this.normalizeHex(rawStart.labelColorHex || options.startLabelColor, '#ffffff');
-    const endLabelHex = this.normalizeHex(rawEnd.labelColorHex || options.endLabelColor, '#ffffff');
+    const startLabelHex = this.normalizeHex(rawStart.labelColorHex || options.startLabelColor || plateTextHex, '#ffffff');
+    const endLabelHex = this.normalizeHex(rawEnd.labelColorHex || options.endLabelColor || plateTextHex, '#ffffff');
     const startDiscSize = this.clamp(rawStart.discSize !== undefined ? rawStart.discSize : options.startDiscSize, 6, 64, 18);
     const endDiscSize = this.clamp(rawEnd.discSize !== undefined ? rawEnd.discSize : options.endDiscSize, 6, 64, 18);
     const startLabelPos = String(rawStart.labelPosition || options.startLabelPosition || 'auto');
@@ -507,7 +520,7 @@ class GeoRouteMath {
         labels.push({
           name,
           point: midMerc,
-          color: [1.0, 1.0, 1.0]
+          color: plateTextColor ? plateTextColor.slice(0, 3) : [1.0, 1.0, 1.0]
         });
       }
     }
@@ -550,6 +563,10 @@ class GeoRouteMath {
       labelBgOpacity,
       labelAutoOrient,
       labelRotation,
+      plateBg: plateBgColor,
+      plateText: plateTextColor,
+      actorColor,
+      rimStrokeColor,
       autoShy,
       aeLabelColorIndex,
       animateReveal,
@@ -635,6 +652,10 @@ class GeoRouteMath {
       labelBgOpacity,
       labelAutoOrient,
       labelRotation,
+      plateBg: plateBgColor,
+      plateText: plateTextColor,
+      actorColor,
+      rimStrokeColor,
       autoShy,
       aeLabelColorIndex,
       fillColor: strokeColor,

@@ -140,6 +140,8 @@ class MetadataManager {
         compWidth: viewport.mapState.compWidth,
         compHeight: viewport.mapState.compHeight,
         displayName: String(session && session.composition && session.composition.displayName || 'OpenGeo Map').slice(0, 80),
+        colorPalette: (session && session.colorPalette) || (typeof window !== 'undefined' && window.app && window.app.colorPaletteService ? (window.app.colorPaletteService.getActive() && window.app.colorPaletteService.getActive().builtIn ? window.app.colorPaletteService.getActiveId() : window.app.colorPaletteService.getActive()) : null),
+        labelProfiles: (session && session.labelProfiles) || (typeof window !== 'undefined' && window.app && window.app.labelStyleService ? window.app.labelStyleService.getAllProfiles() : null),
         cartography: this._getCartographyStamp(),
         features: session && session.featureRegistry ? session.featureRegistry.serialize() : []
       }
@@ -185,6 +187,8 @@ class MetadataManager {
         compHeight: snapshot.composition.height,
         displayName: String(snapshot.composition.displayName || 'OpenGeo Map').slice(0, 80),
         activeRevision: activeRevision || snapshot.operationId,
+        colorPalette: snapshot.colorPalette || null,
+        labelProfiles: snapshot.labelProfiles || null,
         cartography: this._getCartographyStamp(),
         features: Array.isArray(snapshot.features) ? snapshot.features : []
       }

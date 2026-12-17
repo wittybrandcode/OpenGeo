@@ -39,7 +39,9 @@ const OpenGeoEvents = Object.freeze({
   STUDIO_TAB_CHANGED: 'studio:tabChanged',
   STUDIO_CAMERA_SYNCED: 'studio:cameraSynced',
   STUDIO_SCENE_PREFS_CHANGED: 'studio:scenePrefsChanged',
-  STUDIO_LIVE_SYNC_STATE: 'studio:liveSyncState'
+  STUDIO_LIVE_SYNC_STATE: 'studio:liveSyncState',
+  PALETTE_CHANGED: 'palette:changed',
+  LABEL_PROFILE_CHANGED: 'label:profileChanged'
 });
 
 const isObject = value => !!value && typeof value === 'object';
@@ -87,7 +89,9 @@ const OpenGeoEventCatalog = Object.freeze({
   'studio:tabChanged': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && typeof value.tabId === 'string' },
   'studio:cameraSynced': { owner: 'StudioWorkspaceController', mode: 'sync', publishers: ['StudioWorkspaceController', 'FeatureStudios'], subscribers: ['FeatureStudios'], validate: value => isObject(value) && Number.isFinite(value.centerLat) && Number.isFinite(value.centerLng) },
   'studio:scenePrefsChanged': { owner: 'SceneContextRenderer', mode: 'sync', publishers: ['SceneContextRenderer'], subscribers: ['FeatureStudios'], validate: isObject },
-  'studio:liveSyncState': { owner: 'LivePropertyPatcher', mode: 'sync', publishers: ['LivePropertyPatcher'], subscribers: ['StudioWorkspaceController', 'FeatureStudios'], validate: isObject }
+  'studio:liveSyncState': { owner: 'LivePropertyPatcher', mode: 'sync', publishers: ['LivePropertyPatcher'], subscribers: ['StudioWorkspaceController', 'FeatureStudios'], validate: isObject },
+  'palette:changed': { owner: 'ColorPaletteService', mode: 'sync', publishers: ['ColorPaletteService'], subscribers: ['App', 'StudioWorkspaceController', 'FeatureStudios'], validate: isObject },
+  'label:profileChanged': { owner: 'LabelStyleService', mode: 'sync', publishers: ['LabelStyleService'], subscribers: ['App', 'StudioWorkspaceController', 'FeatureStudios'], validate: isObject }
 });
 
 const OpenGeoEventContracts = {

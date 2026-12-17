@@ -92,7 +92,7 @@
     return count;
   }
 
-  function resolveFeatureMetadata(feature, index) {
+  function resolveFeatureMetadata(feature, index, options = {}) {
     const props = (feature && feature.properties) || {};
     const name = String(
       props.name_ar || props['name:ar'] || props.NAME_AR ||
@@ -106,9 +106,11 @@
       props.iso_a2 || props.ISO_A2 || props.iso_a3 || props.ISO_A3 || props.adm0_a3 || ''
     ).trim().toUpperCase();
 
-    const defaultColor = OPENGEO_CURATED_PALETTE[index % OPENGEO_CURATED_PALETTE.length];
+    const activeCat = (options && Array.isArray(options.palette) && options.palette.length) ? options.palette : OPENGEO_CURATED_PALETTE;
+    const defaultColor = activeCat[index % activeCat.length];
+    const defaultStroke = (options && options.strokeColor) || '#ffffff';
     const fillColor = normalizeHexColor(props.fill || props.fillColor || props['fill-color'] || props.color, defaultColor);
-    const strokeColor = normalizeHexColor(props.stroke || props.strokeColor || props['stroke-color'], '#ffffff');
+    const strokeColor = normalizeHexColor(props.stroke || props.strokeColor || props['stroke-color'], defaultStroke);
     const fillOpacity = clampNumber(
       (props['fill-opacity'] !== undefined && props['fill-opacity'] !== null && Number.isFinite(Number(props['fill-opacity'])))
         ? Number(props['fill-opacity']) * 100
@@ -874,8 +876,10 @@
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
-  function interpolateRampColor(rampId, t) {
-    const stops = OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald;
+  function interpolateRampColor(rampIdOrStops, t) {
+    const stops = Array.isArray(rampIdOrStops) && rampIdOrStops.length
+      ? rampIdOrStops
+      : (OPENGEO_CHOROPLETH_RAMPS[rampIdOrStops] || OPENGEO_CHOROPLETH_RAMPS.emerald);
     const clamped = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
     if (stops.length === 1) return stops[0];
     const scaled = clamped * (stops.length - 1);
@@ -916,8 +920,12 @@
       .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   }
 
-  function computeChoroplethColors(features, propertyKey, rampId = 'emerald', mode = 'linear') {
+  function computeChoroplethColors(features, propertyKey, rampId = 'emerald', mode = 'linear', customRamp = null) {
     const list = Array.isArray(features) ? features : [];
+    const rampStops = (customRamp && Array.isArray(customRamp.stops) && customRamp.stops.length)
+      ? customRamp.stops
+      : (OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald);
+    const noDataHex = (customRamp && customRamp.noData) || '#4b5563';
     const values = list.map(f => {
       const raw = f && f.properties ? f.properties[propertyKey] : undefined;
       if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') return null;
@@ -932,8 +940,8 @@
         mode,
         min: 0,
         max: 0,
-        colors: list.map(() => '#10b981'),
-        stops: OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald
+        colors: list.map(() => rampStops[Math.floor(rampStops.length / 2)] || '#10b981'),
+        stops: rampStops
       };
     }
     const sorted = valid.slice().sort((a, b) => a - b);
@@ -941,7 +949,7 @@
     const max = sorted[sorted.length - 1];
     const span = max - min || 1;
     const colors = values.map(v => {
-      if (v === null) return '#4b5563';
+      if (v === null) return noDataHex;
       let t;
       if (mode === 'quantile' && sorted.length > 1) {
         const rank = sorted.indexOf(v);
@@ -949,7 +957,7 @@
       } else {
         t = (v - min) / span;
       }
-      return interpolateRampColor(rampId, t);
+      return interpolateRampColor(rampStops, t);
     });
     return {
       propertyKey,
@@ -958,7 +966,7 @@
       min,
       max,
       colors,
-      stops: OPENGEO_CHOROPLETH_RAMPS[rampId] || OPENGEO_CHOROPLETH_RAMPS.emerald
+      stops: rampStops
     };
   }
 

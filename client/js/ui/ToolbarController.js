@@ -832,6 +832,9 @@ class ToolbarController {
 
   dispose() {
     this.cancelPendingGeoJSONRead();
+    if (this._spatialPinModal && typeof this._spatialPinModal.dispose === 'function') {
+      try { this._spatialPinModal.dispose(); } catch (_e) {}
+    }
     if (this._unsubGeoJSONRegistry) {
       try { this._unsubGeoJSONRegistry(); } catch (_e) {}
       this._unsubGeoJSONRegistry = null;

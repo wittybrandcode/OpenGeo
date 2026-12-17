@@ -23,6 +23,8 @@ class OperationSnapshot {
     this.compSettings = data.compSettings
       ? Object.freeze(Object.assign({}, data.compSettings))
       : null;
+    this.colorPalette = data.colorPalette || null;
+    this.labelProfiles = data.labelProfiles || null;
     this.features = Object.freeze((Array.isArray(data.features) ? data.features : []).map(feature =>
       Object.freeze(Object.assign({}, feature, {
         bounds: Array.isArray(feature.bounds) ? Object.freeze(feature.bounds.slice()) : null,
@@ -103,6 +105,12 @@ class OperationSnapshot {
         displayName: String(app.session.composition && app.session.composition.displayName || options.compSettings && options.compSettings.displayName || 'OpenGeo Map').slice(0, 80)
       },
       features: app.session.featureRegistry ? app.session.featureRegistry.serialize() : [],
+      colorPalette: (app.colorPaletteService && typeof app.colorPaletteService.getActive === 'function')
+        ? (app.colorPaletteService.getActive() && app.colorPaletteService.getActive().builtIn ? app.colorPaletteService.getActiveId() : app.colorPaletteService.getActive())
+        : (app.session.colorPalette || null),
+      labelProfiles: (app.labelStyleService && typeof app.labelStyleService.getAllProfiles === 'function')
+        ? app.labelStyleService.getAllProfiles()
+        : (app.session.labelProfiles || null),
       compSettings: options.compSettings || null
     });
   }

@@ -165,6 +165,18 @@ class FeatureManager {
   async _drawPayloadInCurrentComp(payload, type, compId) {
     this._validatePreviewPayload(payload);
     if (this.app.activeCompId !== compId) throw new Error('The active composition changed before vector import.');
+    const lblCtx = this.app && this.app.systemContext && this.app.systemContext.labels;
+    const palCtx = this.app && this.app.systemContext && this.app.systemContext.palette;
+    if (lblCtx && typeof lblCtx.getProfile === 'function') {
+      const catId = type === 'route' ? 'routeEndpoint' : (type === 'path' ? 'pathStop' : 'region');
+      if (!payload.labelProfile) payload.labelProfile = lblCtx.getProfile(catId);
+      if ((type === 'route' || type === 'path') && !payload.hudProfile) payload.hudProfile = lblCtx.getProfile('routeHud');
+    }
+    if (palCtx && typeof palCtx.getTokens === 'function' && typeof ColorPaletteCatalog !== 'undefined') {
+      const pt = palCtx.getTokens();
+      if (!payload.plateBg && pt.plateBg) payload.plateBg = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateBg, 1, '#0b0f17');
+      if (!payload.plateText && pt.plateText) payload.plateText = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateText, 1, '#ffffff');
+    }
     // Persist managed geometry before handing work to AE. If the user changes
     // compositions during the host call, reconciliation can still recover the
     // original composition's descriptor from managed storage.
@@ -402,6 +414,7 @@ class FeatureManager {
         const p = Object.assign({}, latest.previewPayload);
         if (Array.isArray(style.fillColor)) p.fillColor = style.fillColor.slice();
         if (Array.isArray(style.strokeColor)) p.strokeColor = style.strokeColor.slice();
+        if (Array.isArray(style.labelColor)) { p.labelColor = style.labelColor.slice(0, 3); if (Array.isArray(p.labels)) p.labels = p.labels.map(lb => Object.assign({}, lb, { color: style.labelColor.slice(0, 3) })); }
         if (style.strokeWidth !== undefined && Number.isFinite(Number(style.strokeWidth))) {
           p.strokeWidth = Math.max(0, Math.min(24, Number(style.strokeWidth)));
         }
@@ -458,7 +471,7 @@ class FeatureManager {
           perGroup[l.id] = l.features.map(f => ({ fillColor: Array.isArray(f.fillColor) ? f.fillColor.slice() : undefined, fillOpacity: f.fillOpacity !== undefined ? Number(f.fillOpacity) : undefined, strokeColor: Array.isArray(f.strokeColor) ? f.strokeColor.slice() : undefined }));
         }
       }
-      const style = { perLayer, perGroup, showLabel: opts.showLabel !== undefined ? Boolean(opts.showLabel) : undefined, standUpright: opts.standUpright !== undefined ? Boolean(opts.standUpright) : undefined };
+      const style = { perLayer, perGroup, showLabel: opts.showLabel !== undefined ? Boolean(opts.showLabel) : undefined, standUpright: opts.standUpright !== undefined ? Boolean(opts.standUpright) : undefined, labelColor: Array.isArray(opts.labelColor) ? opts.labelColor : undefined };
       if (item.hostPresent && compId && this.app.aeBridge) {
         const res = await this.app.aeBridge.invoke('feature.updateStyle', { compId, featureId: id, style });
         if (!res || Number(res.updated || 0) <= 0) return false;
@@ -499,12 +512,17 @@ class FeatureManager {
             showStartDisc: sn ? sn.showDisc : true, startDiscSize: sn ? sn.discSize : 18, startDiscColor: sn ? sn.discColor : undefined, showStartLabel: sn ? sn.showLabel : true,
             showEndDisc: en ? en.showDisc : true, endDiscSize: en ? en.discSize : 18, endDiscColor: en ? en.discColor : undefined, showEndLabel: en ? en.showLabel : true,
             startName: sn ? sn.name : undefined, endName: en ? en.name : undefined, headSize: payload.headSize, revealDuration: payload.revealDuration, autoShy: payload.autoShy,
+            actorColor: Array.isArray(payload.actorColor) ? payload.actorColor : undefined,
+            rimStrokeColor: Array.isArray(payload.rimStrokeColor) ? payload.rimStrokeColor : undefined,
+            plateBg: Array.isArray(routeState && routeState.plateBg) ? routeState.plateBg : payload.plateBg,
+            plateText: Array.isArray(routeState && routeState.plateText) ? routeState.plateText : payload.plateText,
             routeState: payload.routeState
           }
         });
       }
       if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
       this.registry.attachPreview(id, payload, { silent: false });
+      if (this.storageDir) { try { await this._persistPayload(id, payload); } catch (_pErr) {} }
       this.app._schedulePreviewRender();
       this.app._scheduleMetadataSave();
       return true;
@@ -587,6 +605,7 @@ class FeatureManager {
       if (!item || !payload) return false;
       const compId = this.app.activeCompId;
       if (item.hostPresent && compId && this.app.aeBridge) {
+        const stopList = Array.isArray(payload.pathStops) ? payload.pathStops : (Array.isArray(payload.stops) ? payload.stops : null);
         await this.app.aeBridge.invoke('path.patchLive', {
           compId, featureId: id,
           patch: {
@@ -596,13 +615,16 @@ class FeatureManager {
             labelCornerRadius: payload.labelRounded === false ? 0 : payload.labelCornerRadius,
             labelPaddingX: payload.labelPaddingX, labelPaddingY: payload.labelPaddingY, labelBgOpacity: payload.labelBgOpacity, labelRotation: payload.labelRotation,
             autoShy: payload.autoShy,
-            stops: Array.isArray(payload.stops) ? payload.stops.map(st => ({ name: st.name, discColor: st.discColor, discSize: st.discSize, showDisc: st.showDisc, showLabel: st.showLabel })) : undefined,
+            plateBg: Array.isArray(payload.plateBg) ? payload.plateBg : undefined,
+            plateText: Array.isArray(payload.plateText) ? payload.plateText : undefined,
+            stops: stopList ? stopList.map(st => ({ name: st.name, discColor: st.discColor, discSize: st.discSize, showDisc: st.showDisc, showLabel: st.showLabel })) : undefined,
             pathState: payload.pathState
           }
         });
       }
       if (this.app.activeCompId !== compId || !this.registry.get(id)) return false;
       this.registry.attachPreview(id, payload, { silent: false });
+      if (this.storageDir) { try { await this._persistPayload(id, payload); } catch (_pErr) {} }
       this.app._schedulePreviewRender();
       this.app._scheduleMetadataSave();
       return true;
@@ -653,6 +675,11 @@ class FeatureManager {
     return this.app.aeBridge.invoke('path.flyCamera', { compId, keyframes });
   }
 
+  async applyPaletteToComposition(palette, scope = {}) {
+    const svc = this.app && this.app.colorPaletteService;
+    return svc && typeof svc.applyToComposition === 'function' ? svc.applyToComposition(this.app, palette, scope) : { updated: 0, skipped: 0 };
+  }
+
   registerPin(pinSpec = {}) {
     const id = String(pinSpec.featureId || `pin-${Date.now().toString(36)}`).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 160);
     const lat = Number(pinSpec.lat) || 0;
@@ -666,10 +693,12 @@ class FeatureManager {
       [pt.x - r, pt.y - r], [pt.x + r, pt.y - r],
       [pt.x + r, pt.y + r], [pt.x - r, pt.y + r], [pt.x - r, pt.y - r]
     ];
-    const hex = String(pinSpec.color || '#1473e6').replace('#', '');
-    const rgb = /^[0-9a-fA-F]{6}$/.test(hex)
-      ? [parseInt(hex.slice(0, 2), 16) / 255, parseInt(hex.slice(2, 4), 16) / 255, parseInt(hex.slice(4, 6), 16) / 255, 1.0]
-      : [0.08, 0.45, 0.9, 1.0];
+    const palCtx = this.app && this.app.systemContext && this.app.systemContext.palette;
+    const palTok = palCtx && typeof palCtx.getTokens === 'function' ? palCtx.getTokens() : {};
+    const toRgb4 = (c, fb) => { const h = String(c || '').replace('#', ''); return /^[0-9a-fA-F]{6}$/.test(h) ? [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255, 1.0] : fb; };
+    const pinColorHex = pinSpec.color || palTok.primary || '#1473e6';
+    const rgb = toRgb4(pinColorHex, [0.08, 0.45, 0.9, 1.0]);
+    const strokeRgb = Array.isArray(pinSpec.strokeColor) ? pinSpec.strokeColor.slice() : toRgb4(pinSpec.strokeColor || palTok.stroke, [1, 1, 1, 1]);
     const prev = this.registry.get(id);
     const descriptor = {
       id,
@@ -683,7 +712,7 @@ class FeatureManager {
       anchor: { lat, lng },
       bounds: [lat - 0.1, lat + 0.1, lng - 0.1, lng + 0.1],
       pinMeta: {
-        color: pinSpec.color || (prev && prev.pinMeta && prev.pinMeta.color) || '#1473e6',
+        color: pinColorHex || (prev && prev.pinMeta && prev.pinMeta.color) || '#1473e6',
         altitude: Number.isFinite(Number(pinSpec.altitude)) ? Number(pinSpec.altitude) : ((prev && prev.pinMeta && prev.pinMeta.altitude) || 0),
         attachGraphic: pinSpec.attachGraphic !== undefined ? Boolean(pinSpec.attachGraphic) : (prev && prev.pinMeta ? prev.pinMeta.attachGraphic !== false : true),
         attachLabel: pinSpec.attachLabel !== undefined ? Boolean(pinSpec.attachLabel) : (prev && prev.pinMeta ? prev.pinMeta.attachLabel !== false : true),
@@ -699,7 +728,7 @@ class FeatureManager {
         displayName: name,
         layerName: name,
         strokeWidth: 2.5,
-        strokeColor: [1, 1, 1, 1],
+        strokeColor: strokeRgb,
         fillColor: rgb,
         fillOpacity: 90,
         anchor: { lat, lng, point: [pt.x, pt.y] },
@@ -710,7 +739,7 @@ class FeatureManager {
           features: [{ id, name, isClosed: true, rings: [ring] }],
           fillColor: rgb,
           fillOpacity: 90,
-          strokeColor: [1, 1, 1, 1],
+          strokeColor: strokeRgb,
           strokeOpacity: 100
         }]
       },
@@ -946,7 +975,8 @@ class FeatureManager {
 
     const defaultTitle = `Merged: ${sourceNames.slice(0, 2).join(' + ')}${sourceNames.length > 2 ? ` (+${sourceNames.length - 2})` : ''}`;
     const blocName = (options.name && options.name.trim()) ? options.name.trim() : defaultTitle;
-    const blocColor = options.color || '#10b981';
+    const palT = this.app && this.app.systemContext && this.app.systemContext.palette && typeof this.app.systemContext.palette.getTokens === 'function' ? this.app.systemContext.palette.getTokens() : {};
+    const blocColor = options.color || palT.primary || '#10b981';
 
     const validation = {
       ok: true,
@@ -1243,67 +1273,38 @@ class FeatureManager {
     const latLng = point ? MercatorProjection.worldPointToLatLng(point[0], point[1], 10, 256) : null;
     const currentZoom = (this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
       ? this.app.session.mapState.compZoom : 6;
+    const pc = (this.app.vectorMapManager && typeof this.app.vectorMapManager._getActivePaletteColors === 'function')
+      ? this.app.vectorMapManager._getActivePaletteColors()
+      : { fill: [16 / 255, 185 / 255, 129 / 255, 1.0], stroke: [1.0, 1.0, 1.0, 1.0], label: [1.0, 1.0, 1.0], fillOpacity: 75, strokeWidth: 3 };
+    const fOp = Number.isFinite(pc.fillOpacity) ? pc.fillOpacity : 75;
+    const sW = Number.isFinite(pc.strokeWidth) ? pc.strokeWidth : 3;
     return {
-      dataset: 'vectors/country-outlines-10m.json',
-      selectionRule: 'country exterior rings only (international land borders + coastline; no EEZ)',
-      featureId: item.id, featureSignature: item.featureSignature,
-      layerName: item.layerName, displayName: item.name, sourceId: item.sourceId,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
-      referenceZoom: currentZoom,
-      anchor: latLng ? { lat: latLng.lat, lng: latLng.lng, point } : null,
-      features: resolved.features,
-      layers: [{
-        id: 'country-outline',
-        title: 'COUNTRY OUTLINE',
-        isClosed: true,
-        features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-        fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
-        strokeOpacity: 100
-      }],
-      labels: point ? [{ name: item.name, point, color: [1.0, 1.0, 1.0] }] : []
+      dataset: 'vectors/country-outlines-10m.json', selectionRule: 'country exterior rings only (international land borders + coastline; no EEZ)',
+      featureId: item.id, featureSignature: item.featureSignature, layerName: item.layerName, displayName: item.name, sourceId: item.sourceId,
+      strokeWidth: sW, strokeColor: pc.stroke.slice(), fillColor: pc.fill.slice(), fillOpacity: fOp, labelColor: pc.label.slice(),
+      referenceZoom: currentZoom, anchor: latLng ? { lat: latLng.lat, lng: latLng.lng, point } : null, features: resolved.features,
+      layers: [{ id: 'country-outline', title: 'COUNTRY OUTLINE', isClosed: true, features: resolved.features, fillColor: pc.fill.slice(), fillOpacity: fOp, strokeColor: pc.stroke.slice(), strokeOpacity: 100 }],
+      labels: point ? [{ name: item.name, point, color: pc.label.slice() }] : []
     };
   }
 
   _buildContinentPayload(item, resolved) {
     const point = resolved.continent.label || null;
-    const latLng = point && typeof MercatorProjection !== 'undefined'
-      ? MercatorProjection.worldPointToLatLng(point[0], point[1], 10, 256) : null;
-    const currentZoom = (this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
-      ? this.app.session.mapState.compZoom : 3;
+    const latLng = point && typeof MercatorProjection !== 'undefined' ? MercatorProjection.worldPointToLatLng(point[0], point[1], 10, 256) : null;
+    const currentZoom = (this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom)) ? this.app.session.mapState.compZoom : 3;
+    const pc = (this.app.vectorMapManager && typeof this.app.vectorMapManager._getActivePaletteColors === 'function')
+      ? this.app.vectorMapManager._getActivePaletteColors()
+      : { fill: [16 / 255, 185 / 255, 129 / 255, 1.0], stroke: [1.0, 1.0, 1.0, 1.0], label: [1.0, 1.0, 1.0], fillOpacity: 75, strokeWidth: 3 };
+    const fOp = Number.isFinite(pc.fillOpacity) ? pc.fillOpacity : 75;
+    const sW = Number.isFinite(pc.strokeWidth) ? pc.strokeWidth : 3;
     return {
-      dataset: `vectors/continents/${resolved.continent.code}.json`,
-      selectionRule: 'continent unified landmass exterior rings (no internal country borders)',
-      featureId: item.id,
-      featureSignature: item.featureSignature,
-      layerName: item.layerName,
-      displayName: item.name,
-      sourceId: item.sourceId,
-      referenceZoom: currentZoom,
-      anchor: latLng ? { lat: latLng.lat, lng: latLng.lng, point } : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
-      features: resolved.features,
-      provenance: resolved.provenance,
-      layers: [{
-        id: 'continent-outline',
-        title: 'CONTINENT OUTLINE',
-        isClosed: true,
-        features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-        fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
-        strokeOpacity: 100
-      }],
-      labels: point ? [{ name: item.name, point, color: [1.0, 1.0, 1.0] }] : []
+      dataset: `vectors/continents/${resolved.continent.code}.json`, selectionRule: 'continent unified landmass exterior rings (no internal country borders)',
+      featureId: item.id, featureSignature: item.featureSignature, layerName: item.layerName, displayName: item.name, sourceId: item.sourceId,
+      referenceZoom: currentZoom, anchor: latLng ? { lat: latLng.lat, lng: latLng.lng, point } : null,
+      strokeWidth: sW, strokeColor: pc.stroke.slice(), fillColor: pc.fill.slice(), fillOpacity: fOp, labelColor: pc.label.slice(),
+      features: resolved.features, provenance: resolved.provenance,
+      layers: [{ id: 'continent-outline', title: 'CONTINENT OUTLINE', isClosed: true, features: resolved.features, fillColor: pc.fill.slice(), fillOpacity: fOp, strokeColor: pc.stroke.slice(), strokeOpacity: 100 }],
+      labels: point ? [{ name: item.name, point, color: pc.label.slice() }] : []
     };
   }
 

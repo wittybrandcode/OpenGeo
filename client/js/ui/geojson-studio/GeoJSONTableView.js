@@ -643,7 +643,8 @@
       const rawFeatures = this.features.map(f => f.rawFeature);
       const rampId = (rampSel && rampSel.value) || 'emerald';
       const mode = (modeSel && modeSel.value) || 'linear';
-      const result = this.engine.computeChoroplethColors(rawFeatures, propKey, rampId, mode);
+      const customRamp = rampId === 'active-palette' && this.app && this.app.systemContext && this.app.systemContext.palette && typeof this.app.systemContext.palette.getChoropleth === 'function' ? this.app.systemContext.palette.getChoropleth() : null;
+      const result = this.engine.computeChoroplethColors(rawFeatures, propKey, rampId, mode, customRamp);
       for (let i = 0; i < this.features.length && i < result.colors.length; i++) {
         if (!this.features[i]._preChoroplethFillColor) {
           this.features[i]._preChoroplethFillColor = this.features[i].fillColor;

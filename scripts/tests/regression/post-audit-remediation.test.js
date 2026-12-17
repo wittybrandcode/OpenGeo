@@ -2690,7 +2690,7 @@ async function test(name, fn) {
     // 5. Bottom Systems Bar button placement (#group-data) + HTML partial parity + PathStudioModal Undo/Redo
     const htmlVerify = htmlCompiler.verifyHtml();
     assert.strictEqual(htmlVerify.ok, true, `HTML partials must stay byte-exact: ${htmlVerify.reason || ''}`);
-    assert.strictEqual(htmlVerify.includedFiles.length, 8, 'Expected 8 modular HTML partials including 08-modal-path-studio.html');
+    assert.ok(htmlVerify.includedFiles.length >= 9 && htmlVerify.includedFiles.some(f => f.includes('08-modal-path-studio.html')), 'Expected >= 9 modular HTML partials including 08-modal-path-studio.html');
     const shellHtml = fs.readFileSync(path.join(root, 'client/partials/01-app-shell.html'), 'utf8');
     const groupDataIdx = shellHtml.indexOf('id="group-data"');
     const pathBtnIdx = shellHtml.indexOf('id="path-studio-btn"');
@@ -3704,6 +3704,492 @@ async function test(name, fn) {
     assert.strictEqual(routeEpSrc.includes('p.startName') && routeEpSrc.includes('p.revealDuration'), true, 'route.patchLive must live-patch endpoint text and revealDuration');
     assert.strictEqual(pathHostSrc.includes('stop_(\\d+)_(disc|label|bg)'), true, 'path.patchLive must live-patch stop discs, labels, and BG');
     assert.strictEqual(wsSrc.includes('og-studio-live-toggle'), true, 'StudioWorkspaceController must render unified Live Sync toggle');
+  });
+
+  // 45. Semantic Color Palette & Theme Management System (C-1 -> C-4)
+  await test('Color Palette System: Catalog/Service CRUD & JSON roundtrip, GeoJSON/Pin palette integration, Light plateBg/plateText host patch, and applyToComposition batch re-theme', async () => {
+    const catCode = fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteCatalog.js'), 'utf8');
+    const svcCode = fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteService.js'), 'utf8');
+    const mem = new Map();
+    const fakeStore = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+    const emitted = [];
+    const fakeBus = { emit: (ev, p) => emitted.push({ ev, p }) };
+
+    const palCtx = { window: {}, module: { exports: {} }, localStorage: fakeStore, globalEventBus: fakeBus };
+    vm.createContext(palCtx);
+    vm.runInContext(catCode, palCtx);
+    assert.strictEqual(typeof palCtx.window.ColorPaletteCatalog, 'object', 'B-06: ColorPaletteCatalog must attach to window');
+    assert.strictEqual(palCtx.module.exports.ColorPaletteCatalog, palCtx.window.ColorPaletteCatalog, 'B-06: ColorPaletteCatalog dual export');
+
+    palCtx.ColorPaletteCatalog = palCtx.window.ColorPaletteCatalog;
+    palCtx.module = { exports: {} };
+    vm.runInContext(svcCode, palCtx);
+    assert.strictEqual(typeof palCtx.window.ColorPaletteService, 'function', 'B-06: ColorPaletteService must attach to window');
+    assert.strictEqual(palCtx.module.exports.ColorPaletteService, palCtx.window.ColorPaletteService, 'B-06: ColorPaletteService dual export');
+
+    const svc = new palCtx.window.ColorPaletteService({ storage: fakeStore, events: fakeBus });
+    assert.strictEqual(svc.list().length, 12, 'Catalog must ship 12 built-in curated themes');
+    assert.strictEqual(svc.getActiveId(), 'broadcast-news');
+
+    // Switch to Editorial Atlas (Light tone)
+    const editorial = svc.setActive('editorial-atlas');
+    assert.strictEqual(editorial.tone, 'light');
+    assert.strictEqual(editorial.tokens.plateBg, '#f8f5ee');
+    assert.strictEqual(editorial.tokens.plateText, '#141820');
+    assert.ok(emitted.some(e => e.ev === 'palette:changed' && e.p.paletteId === 'editorial-atlas'), 'setActive must emit palette:changed');
+
+    // Duplicate -> customize -> export -> delete -> import roundtrip
+    const custom = svc.duplicate('editorial-atlas', 'Studio Brand');
+    assert.strictEqual(custom.builtIn, false);
+    custom.tokens.primary = '#ff2255';
+    svc.saveCustom(custom, { activate: true });
+    assert.strictEqual(svc.getTokens().primary, '#ff2255');
+    const exportedJson = svc.exportJson(custom.id);
+    assert.strictEqual(svc.deleteCustom(custom.id), true);
+    assert.strictEqual(svc.getActiveId(), 'broadcast-news', 'Deleting active custom palette must fall back to default');
+    const reimported = svc.importJson(exportedJson);
+    assert.strictEqual(reimported.tokens.primary, '#ff2255', 'JSON export/import roundtrip must preserve semantic tokens');
+    assert.throws(() => svc.importJson('{"bad":true}'), /missing tokens/i, 'Malformed palette JSON must be rejected');
+
+    // GeoJSONEngine integration with active palette categorical & custom choropleth ramp
+    const GeoJSONEngine = require(path.join(root, 'client/js/core/GeoJSONEngine.js'));
+    const fMeta = GeoJSONEngine.resolveFeatureMetadata({ properties: { name: 'Algiers' }, geometry: { type: 'Polygon', coordinates: [] } }, 0, {
+      palette: ['#ff2255', '#00aaff'],
+      strokeColor: '#1e293b'
+    });
+    assert.strictEqual(fMeta.fillColor, '#ff2255');
+    assert.strictEqual(fMeta.strokeColor, '#1e293b');
+    const choro = GeoJSONEngine.computeChoroplethColors(
+      [{ properties: { v: 10 } }, { properties: { v: 100 } }, { properties: { v: null } }],
+      'v', 'active-palette', 'linear', { stops: ['#ffffff', '#000000'], noData: '#123456' }
+    );
+    assert.strictEqual(choro.colors[0], '#ffffff');
+    assert.strictEqual(choro.colors[1], '#000000');
+    assert.strictEqual(choro.colors[2], '#123456');
+
+    // Batch applyToComposition respects scope, skips colorLocked items, and handles legacy routes/paths + geojson-bloc-poly
+    const calls = [];
+    const mockItems = [
+      { id: 'country-dza', type: 'country', name: 'Algeria', hostPresent: true },
+      { id: 'country-locked', type: 'country', name: 'Locked', hostPresent: true, colorLocked: true },
+      { id: 'pin-1', type: 'pin', name: 'Capital', anchor: { lat: 36.7, lng: 3.0 }, hostPresent: true },
+      { id: 'route-legacy-1', type: 'route', name: 'Legacy Arc', hostPresent: true },
+      { id: 'path-legacy-1', type: 'path', name: 'Legacy Path', hostPresent: true }
+    ];
+    const rethemeApp = {
+      activeCompId: 7,
+      featureRegistry: { list: () => mockItems },
+      featureManager: {
+        updateStyle: async (id, style) => { calls.push({ kind: 'style', id, style }); return true; },
+        registerPin: (spec) => { calls.push({ kind: 'regPin', spec }); }
+      },
+      aeBridge: {
+        invoke: async (cmd, arg) => { calls.push({ kind: 'bridge', cmd, arg }); return '{}'; }
+      },
+      spatialPin: {
+        patchPinLive: async (cid, id, patch) => { calls.push({ kind: 'pinLive', cid, id, patch }); return true; }
+      }
+    };
+    const res = await svc.applyToComposition(rethemeApp, editorial, { regions: true, routes: true, paths: true, pins: true });
+    assert.strictEqual(res.updated, 4, 'Must update unlocked country, pin, legacy route, and legacy path');
+    assert.strictEqual(res.skipped, 1, 'Must skip colorLocked country');
+    assert.strictEqual(calls.some(c => c.kind === 'style' && c.id === 'country-dza'), true);
+    assert.strictEqual(calls.some(c => c.kind === 'style' && c.id === 'country-locked'), false);
+    const pinCall = calls.find(c => c.kind === 'pinLive' && c.id === 'pin-1');
+    assert.ok(pinCall && pinCall.patch.plateBg === '#f8f5ee' && pinCall.patch.plateText === '#141820' && pinCall.patch.strokeColor === editorial.tokens.stroke, 'applyToComposition must push light plateBg, plateText, and strokeColor to Pin live patch');
+    assert.ok(calls.some(c => c.kind === 'bridge' && c.cmd === 'route.patchLive' && c.arg.featureId === 'route-legacy-1'), 'Legacy route without routeState must still patch directly via aeBridge');
+    assert.ok(calls.some(c => c.kind === 'bridge' && c.cmd === 'path.patchLive' && c.arg.featureId === 'path-legacy-1'), 'Legacy path without pathState must still patch directly via aeBridge');
+
+    // Compiled HTML & CSS + AE Host & Studio full color parity verification
+    const compiledHtml = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    const styleCss = fs.readFileSync(path.join(root, 'client/css/style.css'), 'utf8');
+    const routeEpHost = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
+    const routeRigFile = fs.readFileSync(path.join(root, 'host/modules/route/routeRigHost.jsx'), 'utf8');
+    const pathHostFile = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const vectorHostFile = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const rigTimelineFile = fs.readFileSync(path.join(root, 'host/modules/vector/vectorRigTimeline.jsx'), 'utf8');
+    const pinHostFile = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+    const fmFile = fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8');
+    const vmmFile = fs.readFileSync(path.join(root, 'client/js/core/VectorMapManager.js'), 'utf8');
+    const routeDomFile = fs.readFileSync(path.join(root, 'client/js/ui/route-studio/RouteDomBinder.js'), 'utf8');
+    const pathDomFile = fs.readFileSync(path.join(root, 'client/js/ui/path-studio/PathStudioDomBinder.js'), 'utf8');
+    assert.strictEqual(compiledHtml.includes('id="og-color-palette-modal"') && compiledHtml.includes('id="color-palette-btn"'), true, 'Compiled HTML must include Color Palette Manager modal and trigger button');
+    assert.strictEqual(styleCss.includes('18-color-palette.css'), true, 'Master stylesheet must import 18-color-palette.css');
+    assert.strictEqual(routeEpHost.includes("role === 'start_label_bg'") && routeEpHost.includes("fx.property('ADBE Ramp')") && routeEpHost.includes("role === 'counter'"), true, 'Route host live patch must update ADBE Ramp, callout plates, and distance counter');
+    assert.strictEqual(routeRigFile.includes("opengeoVectorAddColor(hFx, 'Head Color'"), true, 'Route head layer must expose palette-driven Head Color control');
+    assert.strictEqual(pathHostFile.includes("fx.property('ADBE Ramp')") && pathHostFile.includes('effect("Vehicle Color")(1).value') && pathHostFile.includes("role === 'counter'"), true, 'Path host must bind Vehicle Color expression and live-patch ADBE Ramp and distance counter');
+    assert.strictEqual(rigTimelineFile.includes('payload.plateText instanceof Array') && rigTimelineFile.includes('payload.plateBg instanceof Array'), true, 'Distance counter creation must inherit active palette plateText and plateBg');
+    assert.strictEqual(pinHostFile.includes('options.strokeColor') && pinHostFile.includes('p.strokeColor !== undefined'), true, 'Spatial pin host must support palette strokeColor on creation and live patch');
+    assert.strictEqual(fmFile.includes('Array.isArray(payload.pathStops)'), true, 'FeatureManager.patchPathLive must forward payload.pathStops to path.patchLive');
+    assert.strictEqual(vmmFile.includes('strokeColor: palC.stroke.slice()') && vmmFile.includes('color: palC.label.slice()'), true, 'VectorMapManager GeoJSON payloads and labels must inherit active palette stroke and label colors');
+    assert.strictEqual(routeDomFile.includes('palSvc.onChange') && pathDomFile.includes('palSvc.onChange'), true, 'Route and Path Studios must live-sync open drafts on palette change and preserve palette colors across presets');
+    assert.strictEqual(vectorHostFile.includes('s.labelColor instanceof Array'), true, 'vectorHost opengeoFeatureUpdateStyle must live-patch text labelColor');
+  });
+
+  await test('46. Pro Color & Theme Engine v2: ColorHarmonyEngine, Schema v2, AE Theme Controller VM, Map Grade, and Per-Layer Color Lock', async () => {
+    const v2Ctx = { window: {}, console };
+    vm.createContext(v2Ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'client/js/core/ColorHarmonyEngine.js'), 'utf8'), v2Ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteCatalog.js'), 'utf8'), v2Ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteService.js'), 'utf8'), v2Ctx);
+    const H = v2Ctx.window.ColorHarmonyEngine;
+    const Cat = v2Ctx.window.ColorPaletteCatalog;
+
+    // 1. WCAG 2.1 exact contrast + autoFixContrast
+    assert.strictEqual(H.computeContrastRatio('#ffffff', '#000000'), 21);
+    assert.strictEqual(H.getWcagGrade(21).grade, 'AAA');
+    const fixedText = H.autoFixContrast('#222222', '#0b0f17', 7.0);
+    assert.ok(H.computeContrastRatio(fixedText, '#0b0f17') >= 7.0, 'autoFixContrast must lift dark-on-dark text to >= 7.0 AAA');
+
+    // 2. Rec.709 Broadcast Safe legal IRE clamp
+    const safeWhite = H.clampBroadcastSafe('#ffffff');
+    const safeBlack = H.clampBroadcastSafe('#000000');
+    const [rw, gw, bw] = H.hexToRgb255(safeWhite);
+    const [rb, gb, bb] = H.hexToRgb255(safeBlack);
+    assert.ok(rw <= 235 && gw <= 235 && bw <= 235, 'Broadcast safe white must stay <= 235');
+    assert.ok(rb >= 16 && gb >= 16 && bb >= 16, 'Broadcast safe black must stay >= 16');
+
+    // 3. Smart Harmony Generator + Dark <-> Light Tone Inversion
+    const gen = H.generateFromSeed('#1d4ed8', 'triadic', 'dark');
+    assert.strictEqual(Object.keys(gen.tokens).length, 9);
+    assert.strictEqual(gen.categorical.length, 8);
+    assert.strictEqual(gen.choropleth.stops.length, 5);
+    assert.ok(H.computeContrastRatio(gen.tokens.plateText, gen.tokens.plateBg) >= 7.0, 'Generated theme plate must guarantee AAA readability');
+    const inv = H.invertTone(Object.assign({ tone: 'dark', mapStyle: { tileSource: 'cartoDark', grade: {} } }, gen));
+    assert.strictEqual(inv.tone, 'light');
+    assert.strictEqual(inv.mapStyle.tileSource, 'cartoLight');
+
+    // 4. Schema v2 backward compatibility with format: 1 + Favorites + Strict Enforcement + Bundle roundtrip
+    const mem = new Map();
+    const fakeStore = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+    const svc = new v2Ctx.window.ColorPaletteService({ catalog: Cat, storage: fakeStore, events: { emit() {} } });
+    assert.strictEqual(svc.isStrictEnforcement(), true, 'Strict Enforcement must be enabled by default');
+    svc.setStrictEnforcement(false);
+    assert.strictEqual(svc.isStrictEnforcement(), false);
+    svc.setStrictEnforcement(true);
+    assert.strictEqual(svc.toggleFavorite('aljazeera-gold'), true);
+    assert.strictEqual(svc.isFavorite('aljazeera-gold'), true);
+    const v1Upgraded = Cat.normalizePalette({ format: 1, id: 'legacy-brand', name: 'Legacy', tokens: { primary: '#ff3366' } });
+    assert.strictEqual(v1Upgraded.format, 2);
+    assert.ok(v1Upgraded.styleDna && Number.isFinite(v1Upgraded.styleDna.regionFillOpacity), 'v1 palette must auto-upgrade with Style DNA');
+    assert.ok(v1Upgraded.mapStyle && v1Upgraded.mapStyle.grade, 'v1 palette must auto-upgrade with Map Style & Grade');
+    const packJson = svc.exportBundleJson();
+    const importedFromPack = svc.importJson(packJson);
+    assert.ok(importedFromPack && importedFromPack.tokens, 'Bundle JSON import must succeed');
+
+    // 5. Per-layer Color Lock persistence in FeatureRegistry + LayersPanel UI
+    const FeatureRegistry = require(path.join(root, 'client/js/core/FeatureRegistry.js'));
+    const reg = new FeatureRegistry();
+    reg.upsert({ id: 'country-fra', type: 'country', name: 'France' });
+    assert.strictEqual(reg.get('country-fra').colorLocked, false);
+    assert.strictEqual(reg.setColorLocked('country-fra', true), true);
+    assert.strictEqual(reg.get('country-fra').colorLocked, true);
+    reg.upsert({ id: 'country-fra', type: 'country', name: 'France Updated' });
+    assert.strictEqual(reg.get('country-fra').colorLocked, true, 'upsert without colorLocked must preserve existing lock');
+    assert.strictEqual(reg.serialize()[0].colorLocked, true, 'colorLocked must persist in serialized comp metadata');
+    const layersJs = fs.readFileSync(path.join(root, 'client/js/ui/LayersPanel.js'), 'utf8');
+    assert.strictEqual(layersJs.includes('feature-layer-color-lock') && layersJs.includes('setColorLocked'), true, 'LayersPanel must expose per-layer Color Lock button');
+
+    // 6. AE Host themeControllerHost.jsx VM test (OpenGeo Theme Controller + Map Grade + Read-back)
+    function mkProp(v) { return { value: v, expression: '', numKeys: 0, setValue(n) { this.value = n; }, setValueAtTime(_t, n) { this.value = n; } }; }
+    function mkFx() {
+      const list = [];
+      return {
+        _list: list,
+        addProperty(matchName) {
+          const subs = matchName === 'ADBE Color Balance (HLS)'
+            ? [mkProp(0), mkProp(0), mkProp(0)]
+            : (matchName === 'ADBE Tint' ? [mkProp([0, 0, 0, 1]), mkProp([1, 1, 1, 1]), mkProp(0)] : [mkProp(0)]);
+          const eff = {
+            name: matchName,
+            matchName,
+            property(k) {
+              if (k === 1 || k === 'ADBE Tint-0001' || k === 'Map Black To') return subs[0];
+              if (k === 2 || k === 'Lightness' || k === 'ADBE Color Balance (HLS)-0002' || k === 'Map White To' || k === 'ADBE Tint-0002') return subs[1] || null;
+              if (k === 3 || k === 'Saturation' || k === 'ADBE Color Balance (HLS)-0003' || k === 'Amount to Tint' || k === 'ADBE Tint-0003') return subs[2] || null;
+              return null;
+            }
+          };
+          list.push(eff);
+          return eff;
+        },
+        property(name) { return list.find((e) => e.name === name) || null; }
+      };
+    }
+    const compLayers = [];
+    const mapLayer = { name: 'Map - 1', comment: 'opengeo:controller', _fx: mkFx(), property(k) { return k === 'ADBE Effect Parade' ? this._fx : null; } };
+    compLayers.push(mapLayer);
+    const mockComp = {
+      id: 99, time: 0,
+      get numLayers() { return compLayers.length; },
+      layer(i) { return compLayers[i - 1] || null; },
+      layers: {
+        addNull() {
+          const l = {
+            index: compLayers.length + 1, name: 'Null', comment: '', guideLayer: false, shy: false, label: 1, enabled: true,
+            _fx: mkFx(), _mk: mkProp(null),
+            moveToBeginning() {},
+            property(k) { return k === 'ADBE Effect Parade' ? this._fx : (k === 'ADBE Marker' || k === 'Marker' ? this._mk : null); }
+          };
+          compLayers.push(l);
+          return l;
+        }
+      }
+    };
+    const hostCtx = {
+      $: {},
+      MarkerValue: function (t) { this.comment = t; },
+      ensureComp: () => mockComp,
+      findLayerByComment: (_c, cmt) => compLayers.find((l) => l.comment === cmt) || null,
+      withUndoGroup: (_n, fn) => fn(),
+      opengeoProp: (l, m, f) => (l && l.property ? (l.property(m) || l.property(f)) : null),
+      opengeoVectorEscapeExpressionString: (s) => String(s || '')
+    };
+    vm.createContext(hostCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/themeControllerHost.jsx'), 'utf8'), hostCtx);
+
+    const alj = Cat.getBuiltInById('aljazeera-gold');
+    const sync1 = JSON.parse(hostCtx.opengeoThemeSyncController(99, alj));
+    const sync2 = JSON.parse(hostCtx.opengeoThemeSyncController(99, alj));
+    assert.strictEqual(sync1.name, 'OpenGeo Theme Controller');
+    assert.strictEqual(compLayers.filter((l) => l.comment === 'opengeo:theme_controller').length, 1, 'Syncing theme controller twice must not duplicate the controller layer');
+    assert.strictEqual(sync2.themeId, 'aljazeera-gold');
+
+    const gradeRes = JSON.parse(hostCtx.opengeoThemeApplyMapGrade(99, alj.mapStyle.grade));
+    assert.strictEqual(gradeRes.applied, true);
+    const hlsEff = mapLayer._fx.property('OpenGeo Map Grade HLS');
+    const tintEff = mapLayer._fx.property('OpenGeo Map Grade Tint');
+    assert.ok(hlsEff && hlsEff.property('Saturation').expression.includes('OpenGeo Theme Controller'), 'Map HLS Saturation must be expression-linked to OpenGeo Theme Controller');
+    assert.ok(tintEff && tintEff.property('Amount to Tint').expression.includes('Map Tint Amount'), 'Map Tint must be expression-linked to OpenGeo Theme Controller');
+
+    const readBack = JSON.parse(hostCtx.opengeoThemeReadController(99));
+    assert.strictEqual(readBack.found, true);
+    assert.strictEqual(readBack.tokens.primary, '#d99b26');
+    assert.strictEqual(readBack.styleDna.labelCornerRadius, 0);
+    assert.strictEqual(readBack.grade.enabled, true);
+
+    // 7. Post-Audit Hardening Regressions (WCAG 0.1791, Rec.709 plateText, VersionMigrations colorPalette, z-index 2150, updateFeatureStyle, tile-source, maxStopIdx)
+    const midGreyFix = H.autoFixContrast('#888888', '#999999', 7.0);
+    assert.ok(H.computeContrastRatio(midGreyFix, '#999999') >= 7.0, 'autoFixContrast must use true 0.1791 WCAG crossover for mid-grey #999999');
+    const safePal = H.clampPaletteBroadcastSafe({ tokens: { plateBg: '#000000', plateText: '#ffffff', primary: '#ff0000' } });
+    const [ptR, ptG, ptB] = H.hexToRgb255(safePal.tokens.plateText);
+    assert.ok(ptR <= 235 && ptG <= 235 && ptB <= 235, 'clampPaletteBroadcastSafe must keep plateText inside Rec.709 <= 235');
+
+    const OpenGeoVersionMigrations = require(path.join(root, 'client/js/core/VersionMigrations.js'));
+    const mig = OpenGeoVersionMigrations.migrateMetadata({ opengeo: { version: '2.2.0', centerLat: 36, centerLng: 3, zoom: 5, colorPalette: 'editorial-atlas' } });
+    assert.strictEqual(mig.value.colorPalette, 'editorial-atlas', 'VersionMigrations.migrateMetadata must preserve colorPalette');
+
+    const palCss = fs.readFileSync(path.join(root, 'client/css/modules/18-color-palette.css'), 'utf8');
+    const palSvcSrc = fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteService.js'), 'utf8');
+    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const routeEpSrc = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
+    const themeHostSrc = fs.readFileSync(path.join(root, 'host/modules/themeControllerHost.jsx'), 'utf8');
+    assert.strictEqual(palCss.includes('z-index: 2150;'), true, 'Theme Studio overlay must sit above Feature Studios (z-index >= 2150)');
+    assert.strictEqual(palSvcSrc.includes('fm.updateFeatureStyle') && palSvcSrc.includes("getElementById('tile-source')"), true, 'ColorPaletteService must invoke updateFeatureStyle and target #tile-source');
+    assert.strictEqual(pathHostSrc.includes('maxStopIdx'), true, 'pathHost live patch must resolve last stop destinationColor via maxStopIdx');
+    assert.strictEqual(routeEpSrc.includes("opengeoVectorAddColor(fx, 'Head Color'"), true, 'routeEndpointsHost must upgrade legacy head layers lacking Head Color effect');
+    assert.strictEqual(themeHostSrc.includes('ADBE Tint-0001') && themeHostSrc.includes('lum < 0.45'), true, 'themeControllerHost must guard Map Black To and lift dark tint colors');
+  });
+
+  // 47. Centralized Label & Callout Engine (5 Categories, 7 Plates, 6 Motions, RTL, Theme Pairing, AE Host VM & Wiring)
+  test('Centralized Label & Callout Engine: 5 categories, 7 dynamic AE plates, 6 motions, RTL & live apply', () => {
+    const { LabelStyleCatalog: LC } = require(path.join(root, 'client/js/core/LabelStyleCatalog.js'));
+    const { LabelStyleService: LS } = require(path.join(root, 'client/js/core/LabelStyleService.js'));
+    const { ColorPaletteCatalog: PC } = require(path.join(root, 'client/js/core/ColorPaletteCatalog.js'));
+    const { ColorPaletteService: PS } = require(path.join(root, 'client/js/core/ColorPaletteService.js'));
+    const OpenGeoVersionMigrations = require(path.join(root, 'client/js/core/VersionMigrations.js'));
+
+    // 1. Catalog schema & RTL detection
+    assert.strictEqual(LC.CATEGORY_IDS.length, 5, 'Must define exactly 5 independent label categories');
+    assert.strictEqual(LC.PLATE_IDS.length, 7, 'Must define exactly 7 dynamic vector plate shapes');
+    assert.strictEqual(LC.MOTION_IDS.length, 6, 'Must define exactly 6 motion presets');
+    assert.strictEqual(LC.containsRtlText('الجزائر'), true, 'containsRtlText must detect Arabic script');
+    assert.strictEqual(LC.containsRtlText('ALGERIA'), false, 'containsRtlText must return false for Latin script');
+    assert.strictEqual(Object.keys(LC.THEME_PAIRINGS).length, 12, 'Must ship curated label pairings for all 12 built-in themes');
+
+    // 2. Independent per-category state, Theme Studio auto-pairing & JSON roundtrip
+    const memStore = { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); } };
+    const palSvc = new PS({ catalog: PC, storage: memStore, events: null });
+    const lblSvc = new LS({ catalog: LC, storage: memStore, events: null, paletteService: palSvc });
+    lblSvc.updateProfile('region', { plateStyle: 'hud-brackets', motionStyle: 'wipe-box', fontSize: 34 });
+    assert.strictEqual(lblSvc.getProfile('region').plateStyle, 'hud-brackets');
+    assert.strictEqual(lblSvc.getProfile('location').plateStyle, 'pointer', 'Updating region profile must not mutate location profile');
+
+    // Switching theme with sync enabled updates pairings
+    palSvc.setActive('aljazeera-gold');
+    assert.strictEqual(lblSvc.getProfile('region').plateStyle, 'accent-bar', 'Theme switch with sync ON must apply AlJazeera accent-bar pairing');
+    assert.strictEqual(lblSvc.getProfile('location').plateStyle, 'accent-bar');
+
+    // Disabling sync stops automatic overrides on subsequent theme switch
+    lblSvc.setSyncWithTheme(false);
+    lblSvc.updateProfile('region', { plateStyle: 'leader-elbow' });
+    palSvc.setActive('tactical-radar');
+    assert.strictEqual(lblSvc.getProfile('region').plateStyle, 'leader-elbow', 'Theme switch with sync OFF must keep manual label profile');
+
+    // Export / Import roundtrip
+    const exported = lblSvc.exportJson();
+    const lblSvc2 = new LS({ catalog: LC, storage: null, events: null });
+    lblSvc2.importJson(exported);
+    assert.strictEqual(lblSvc2.getProfile('region').plateStyle, 'leader-elbow');
+
+    // VersionMigrations preserves labelProfiles
+    const mig = OpenGeoVersionMigrations.migrateMetadata({
+      opengeo: { version: '2.2.0', centerLat: 36, centerLng: 3, zoom: 5, labelProfiles: lblSvc.getAllProfiles() }
+    });
+    assert.strictEqual(mig.value.labelProfiles.region.plateStyle, 'leader-elbow', 'VersionMigrations must preserve labelProfiles');
+
+    // 3. AE Host labelEngineHost.jsx VM test (all 7 plates, RTL right bar, Trim Paths, live category apply & locks)
+    function mkProp(v) {
+      return { value: v, expression: '', numKeys: 0, setValue(n) { this.value = n; }, setValueAtTime(_t, n) { this.value = n; } };
+    }
+    function mkVectorNode(name) {
+      const children = [];
+      const props = {};
+      const node = {
+        name,
+        matchName: name,
+        _children: children,
+        _props: props,
+        addProperty(m) {
+          const child = mkVectorNode(m);
+          children.push(child);
+          return child;
+        },
+        property(k) {
+          if (k === 'ADBE Vectors Group' || k === 'Contents') {
+            if (!props._contents) props._contents = mkVectorNode('ADBE Vectors Group');
+            return props._contents;
+          }
+          const found = children.find((c) => c.matchName === k || c.name === k);
+          if (found) return found;
+          if (!props[k]) props[k] = mkProp(0);
+          return props[k];
+        }
+      };
+      return node;
+    }
+    function mkFx() {
+      const list = [];
+      return {
+        _list: list,
+        addProperty(m) {
+          const subs = [mkProp(0)];
+          const eff = { name: m, matchName: m, property(k) { return k === 1 ? subs[0] : (k === 'ADBE Slider Control-0001' || k === 'ADBE Color Control-0001' || k === 'ADBE Point Control-0001' ? subs[0] : subs[0]); } };
+          list.push(eff);
+          return eff;
+        },
+        property(n) { return list.find((e) => e.name === n) || null; }
+      };
+    }
+    const compLayers = [];
+    function mkLayer(name, textStr, comment) {
+      const doc = { text: textStr, fontSize: 24, tracking: 0, fillColor: [1, 1, 1], applyStroke: false, strokeColor: [0, 0, 0], strokeWidth: 0 };
+      const tf = {
+        'Anchor Point': mkProp([0, 0, 0]), 'Position': mkProp([100, 100, 0]), 'Scale': mkProp([100, 100, 100]),
+        'Orientation': mkProp([0, 0, 0]), 'X Rotation': mkProp(0), 'Opacity': mkProp(100)
+      };
+      const layer = {
+        name, comment: comment || '', threeDLayer: true, shy: false, enabled: true, label: 1, parent: null,
+        autoOrient: null, inPoint: 0, outPoint: 10,
+        _fx: mkFx(), _mk: mkProp(null), _srcText: mkProp(doc), _root: mkVectorNode('ADBE Root Vectors Group'),
+        _removed: false,
+        moveAfter() {},
+        remove() {
+          this._removed = true;
+          const idx = compLayers.indexOf(this);
+          if (idx >= 0) compLayers.splice(idx, 1);
+        },
+        property(k) {
+          if (k === 'ADBE Effect Parade') return this._fx;
+          if (k === 'ADBE Marker' || k === 'Marker') return this._mk;
+          if (k === 'ADBE Text Properties') return { property: () => this._srcText };
+          if (k === 'ADBE Root Vectors Group') return this._root;
+          if (k === 'ADBE Transform Group') return { property: (p) => tf[p] || null };
+          return tf[k] || null;
+        }
+      };
+      return layer;
+    }
+    const mockComp = {
+      id: 77, time: 0, duration: 10,
+      get numLayers() { return compLayers.length; },
+      layer(i) { return compLayers[i - 1] || null; },
+      layers: {
+        addShape() {
+          const s = mkLayer('Shape', '', '');
+          compLayers.push(s);
+          return s;
+        }
+      }
+    };
+    const hostCtx = {
+      $: {},
+      AutoOrientType: { CAMERA_OR_POINT_OF_INTEREST: 1, NO_AUTO_ORIENT: 0 },
+      MarkerValue: function (t) { this.comment = t; },
+      ensureComp: () => mockComp,
+      withUndoGroup: (_n, fn) => fn(),
+      opengeoProp: (l, m, f) => (l && l.property ? (l.property(m) || l.property(f)) : null),
+      opengeoTransformProp: (l, _m, f) => (l && l.property ? l.property(f) : null),
+      opengeoVectorEscapeExpressionString: (s) => String(s || ''),
+      opengeoVectorAddSlider: (fx, n, v) => { const e = fx.addProperty('ADBE Slider Control'); e.name = n; e.property(1).setValue(v); return e; },
+      opengeoVectorAddColor: (fx, n, v) => { const e = fx.addProperty('ADBE Color Control'); e.name = n; e.property(1).setValue(v); return e; }
+    };
+    vm.createContext(hostCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/labelEngineHost.jsx'), 'utf8'), hostCtx);
+
+    // Test all 7 plate shapes
+    const sampleTxt = mkLayer('Country Label - Algeria', 'الجزائر', 'opengeo:feature:reg_1:label:0');
+    compLayers.push(sampleTxt);
+    assert.strictEqual(hostCtx.opengeoLabelAttachToTextLayer(mockComp, sampleTxt, { profile: { plateStyle: 'none' } }), null, 'plateStyle=none must not create a plate layer');
+
+    for (const style of ['box', 'accent-bar', 'pointer', 'leader-elbow', 'underline-tag', 'hud-brackets']) {
+      const bg = hostCtx.opengeoLabelAttachToTextLayer(mockComp, sampleTxt, {
+        category: 'region',
+        bgComment: 'opengeo:feature:reg_1:label_bg:0',
+        accentColor: [0.06, 0.72, 0.5, 1],
+        profile: {
+          plateStyle: style, motionStyle: style === 'leader-elbow' ? 'leader-draw' : 'wipe-box',
+          accentSide: 'auto', cornerRadius: 0, bgOpacity: 90, borderWidth: 2, leaderX: 48, leaderY: -44
+        }
+      });
+      assert.ok(bg && bg.comment === 'opengeo:feature:reg_1:label_bg:0', `Plate ${style} must create tagged companion BG layer`);
+      const serialized = JSON.stringify(bg._root);
+      assert.strictEqual(serialized.includes('sourceRectAtTime'), true, `Plate ${style} must use dynamic sourceRectAtTime expressions`);
+      if (style === 'accent-bar') {
+        assert.strictEqual(serialized.includes('r.left + r.width + px - 2.75'), true, 'Arabic RTL text with accentSide=auto must place accent bar on the RIGHT side');
+      }
+      if (style === 'leader-elbow') {
+        assert.strictEqual(serialized.includes('ADBE Vector Filter - Trim'), true, 'leader-elbow must attach Trim Paths for leader-draw animation');
+      }
+      bg.remove();
+    }
+
+    // Test opengeoLabelApplyCategoryLive replaces old plate cleanly and skips lockedIds
+    const lockedTxt = mkLayer('Country Label - Locked', 'MOROCCO', 'opengeo:feature:reg_locked:label:0');
+    compLayers.push(lockedTxt);
+    const apply1 = JSON.parse(hostCtx.opengeoLabelApplyCategoryLive(77, 'region', { plateStyle: 'pointer', motionStyle: 'pop', fontSize: 30 }, {}, ['reg_locked']));
+    assert.strictEqual(apply1.updated, 1, 'Must update unlocked region label');
+    assert.strictEqual(apply1.skipped, 1, 'Must skip locked region label');
+    const apply2 = JSON.parse(hostCtx.opengeoLabelApplyCategoryLive(77, 'region', { plateStyle: 'hud-brackets', motionStyle: 'fade', fontSize: 32 }, {}, ['reg_locked']));
+    assert.strictEqual(apply2.updated, 1);
+    const bgCount = compLayers.filter((l) => l.comment === 'opengeo:feature:reg_1:label_bg:0').length;
+    assert.strictEqual(bgCount, 1, 'Re-applying category must replace old companion BG plate without leaving duplicates');
+
+    // 4. Compiled UI & 5 Host Systems wiring assertions
+    const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(root, 'client/css/style.css'), 'utf8');
+    assert.strictEqual(htmlSrc.includes('id="og-label-studio-modal"') && htmlSrc.includes('id="label-studio-btn"'), true, 'Compiled index.html must include Label Studio modal and bottom-bar button');
+    assert.strictEqual(cssSrc.includes('modules/19-label-studio.css'), true, 'style.css must import 19-label-studio.css');
+    for (const rel of [
+      'host/modules/vectorHost.jsx',
+      'host/modules/spatialPinHost.jsx',
+      'host/modules/route/routeEndpointsHost.jsx',
+      'host/modules/path/pathStopsHost.jsx',
+      'host/modules/vector/vectorRigTimeline.jsx'
+    ]) {
+      const src = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.strictEqual(src.includes('opengeoLabelAttachToTextLayer'), true, `${rel} must integrate with opengeoLabelAttachToTextLayer`);
+    }
   });
 
   console.log('====================================');

@@ -389,7 +389,8 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
 
           var contents = marker.property('ADBE Root Vectors Group') || marker.property('Contents') || marker.property(2);
           if (contents) {
-            opengeoPinBuildMarkerGeometry(contents, options.iconStyle || 'teardrop', markerColor);
+            var pinRimCol = opengeoParseRgbColor(options.strokeColor, [1, 1, 1, 1]);
+            opengeoPinBuildMarkerGeometry(contents, options.iconStyle || 'teardrop', markerColor, pinRimCol);
           }
           pinSubLayers.push(marker);
         } catch (markerErr) {
@@ -413,11 +414,13 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], -0.5]; } catch(e) { [0, -76, -0.5]; }';
           opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
+          var plateBgRgb = opengeoParseRgbColor(options.plateBg, [0.043, 0.059, 0.09, 1]);
+          var plateTextRgb = opengeoParseRgbColor(options.plateText, [1, 1, 1, 1]);
           var sourceText = opengeoProp(opengeoProp(textLayer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || textLayer.property('Source Text');
           if (sourceText) {
             var textDoc = sourceText.value;
             textDoc.fontSize = 20;
-            textDoc.fillColor = [1, 1, 1];
+            textDoc.fillColor = [plateTextRgb[0], plateTextRgb[1], plateTextRgb[2]];
             textDoc.applyFill = true;
             try { textDoc.fauxBold = true; } catch (fbErr) {}
             try {
@@ -429,10 +432,26 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
           }
           pinSubLayers.push(textLayer);
 
-          // Dynamic dark callout plate with pin-color border directly behind the label
+          // Dynamic callout plate (delegates to unified Label Engine when options.labelProfile is provided)
           try {
-            var labelBg = comp.layers.addShape();
-            if (labelBg) {
+            var labelBg = null;
+            if (typeof opengeoLabelAttachToTextLayer === 'function' && options.labelProfile) {
+              labelBg = opengeoLabelAttachToTextLayer(comp, textLayer, {
+                category: 'location',
+                bgComment: cleanPinId ? ('opengeo:pin_child:' + cleanPinId + ':label_bg') : '',
+                bgName: (name || 'Spatial Pin') + ' Label BG',
+                profile: options.labelProfile,
+                plateBg: plateBgRgb,
+                plateText: plateTextRgb,
+                accentColor: markerColor,
+                borderColor: markerColor,
+                addMarkers: false,
+                applyOwnMotion: false
+              });
+              if (labelBg) pinSubLayers.push(labelBg);
+            } else {
+              labelBg = comp.layers.addShape();
+              if (labelBg) {
               labelBg.name = (name || 'Spatial Pin') + ' Label BG';
               if (cleanPinId) labelBg.comment = 'opengeo:pin_child:' + cleanPinId + ':label_bg';
               labelBg.threeDLayer = true;
@@ -483,12 +502,13 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
                 var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
                 if (bgFill) {
                   var bfCol = bgFill.property('ADBE Vector Fill Color') || bgFill.property(4);
-                  if (bfCol) bfCol.setValue([0.043, 0.059, 0.09, 1]);
+                  if (bfCol) bfCol.setValue(plateBgRgb);
                   var bfOp = bgFill.property('ADBE Vector Fill Opacity') || bgFill.property(5);
                   if (bfOp) bfOp.setValue(92);
                 }
               }
               pinSubLayers.push(labelBg);
+              }
             }
           } catch (labelBgErr) {
             hError('addSpatialPin labelBg: ' + labelBgErr.toString());
@@ -550,8 +570,11 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
   });
 }
 
-function opengeoPinBuildMarkerGeometry(contents, iconStyle, markerColor) {
+function opengeoPinBuildMarkerGeometry(contents, iconStyle, markerColor, rimStrokeColor) {
   var style = String(iconStyle || 'teardrop');
+  var rimCol = (rimStrokeColor instanceof Array && rimStrokeColor.length >= 3)
+    ? [rimStrokeColor[0], rimStrokeColor[1], rimStrokeColor[2], 1]
+    : [1, 1, 1, 1];
   var liveColorExpr = 'try { parent.effect("Marker Color")(1).value; } catch(e) { value; }';
   var contrastDotExpr =
     'var c = [0.078, 0.45, 0.9, 1];\n' +
@@ -575,7 +598,7 @@ function opengeoPinBuildMarkerGeometry(contents, iconStyle, markerColor) {
     var ringEll = ringC.addProperty('ADBE Vector Shape - Ellipse');
     ringEll.property('ADBE Vector Ellipse Size').setValue([26, 26]);
     var ringStr = ringC.addProperty('ADBE Vector Graphic - Stroke');
-    ringStr.property('ADBE Vector Stroke Color').setValue([1, 1, 1, 1]);
+    ringStr.property('ADBE Vector Stroke Color').setValue(rimCol);
     ringStr.property('ADBE Vector Stroke Width').setValue(2.5);
     var ringFill = ringC.addProperty('ADBE Vector Graphic - Fill');
     var ringFillCol = ringFill.property('ADBE Vector Fill Color');
@@ -634,7 +657,7 @@ function opengeoPinBuildMarkerGeometry(contents, iconStyle, markerColor) {
   var bodyStr = bodyC.addProperty('ADBE Vector Graphic - Stroke');
   if (bodyStr) {
     var bsCol = bodyStr.property('ADBE Vector Stroke Color') || bodyStr.property(3);
-    if (bsCol) bsCol.setValue([1, 1, 1, 1]);
+    if (bsCol) bsCol.setValue(rimCol);
     var bsW = bodyStr.property('ADBE Vector Stroke Width') || bodyStr.property(5);
     if (bsW) bsW.setValue(3.2);
     try {
@@ -766,7 +789,9 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
           setFxVal(fx, 'Pop Duration (s)', Math.max(0.05, Math.min(3.0, p.popDuration)));
         }
         if (p.labelOffset && p.labelOffset.length >= 2) {
-          setFxVal(fx, 'Label Offset', [Number(p.labelOffset[0]) || 0, Number(p.labelOffset[1]) || -76]);
+          var offX = isFinite(Number(p.labelOffset[0])) ? Number(p.labelOffset[0]) : 0;
+          var offY = isFinite(Number(p.labelOffset[1])) ? Number(p.labelOffset[1]) : -76;
+          setFxVal(fx, 'Label Offset', [offX, offY]);
         }
         if (typeof p.pinDuration === 'number' && isFinite(p.pinDuration)) {
           try {
@@ -798,15 +823,35 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
         if (role === 'marker') {
           if (nextName) { try { layer.name = nextName + ' Marker'; } catch (eM) {} }
           if (p.attachGraphic !== undefined) { try { layer.enabled = p.attachGraphic !== false; } catch (eMg) {} }
+          if (p.strokeColor !== undefined) {
+            try {
+              var mRim = opengeoParseRgbColor(p.strokeColor, [1, 1, 1, 1]);
+              var mRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+              var mBody = mRoot && (mRoot.property('Pin Teardrop') || mRoot.property('Pin Ring'));
+              var mBodyC = mBody && (mBody.property('ADBE Vectors Group') || mBody.property('Contents'));
+              var mStr = mBodyC && mBodyC.property('ADBE Vector Graphic - Stroke');
+              var mStrC = mStr && (mStr.property('ADBE Vector Stroke Color') || mStr.property(3));
+              if (mStrC) {
+                if (typeof opengeoSetPropValueSafe === 'function') opengeoSetPropValueSafe(mStrC, comp, mRim);
+                else mStrC.setValue(mRim);
+              }
+            } catch (eRim) {}
+          }
         } else if (role === 'label') {
-          if (nextName) {
-            try { layer.name = nextName + ' Label'; } catch (eL) {}
+          if (nextName) { try { layer.name = nextName + ' Label'; } catch (eL) {} }
+          if (nextName || p.plateText !== undefined) {
             try {
               var srcText = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
               if (srcText) {
                 var td = srcText.value;
-                td.text = nextName;
-                srcText.setValue(td);
+                if (nextName) td.text = nextName;
+                if (p.plateText !== undefined) {
+                  var ptRgb = opengeoParseRgbColor(p.plateText, [1, 1, 1, 1]);
+                  td.applyFill = true;
+                  td.fillColor = [ptRgb[0], ptRgb[1], ptRgb[2]];
+                }
+                if (typeof opengeoSetPropValueSafe === 'function') opengeoSetPropValueSafe(srcText, comp, td);
+                else srcText.setValue(td);
               }
             } catch (eTxt) {}
           }
@@ -814,6 +859,20 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
         } else if (role === 'label_bg') {
           if (nextName) { try { layer.name = nextName + ' Label BG'; } catch (eB) {} }
           if (p.attachLabel !== undefined) { try { layer.enabled = p.attachLabel !== false; } catch (eBg) {} }
+          if (p.plateBg !== undefined) {
+            try {
+              var bgRgb = opengeoParseRgbColor(p.plateBg, [0.043, 0.059, 0.09, 1]);
+              var lbgC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+              var lbgG = lbgC && (lbgC.property('Label Box') || lbgC.property(1));
+              var lbgGC = lbgG && (lbgG.property('ADBE Vectors Group') || lbgG.property('Contents'));
+              var lbgF = lbgGC && lbgGC.property('ADBE Vector Graphic - Fill');
+              var lbgFC = lbgF && (lbgF.property('ADBE Vector Fill Color') || lbgF.property(4));
+              if (lbgFC) {
+                if (typeof opengeoSetPropValueSafe === 'function') opengeoSetPropValueSafe(lbgFC, comp, bgRgb);
+                else lbgFC.setValue(bgRgb);
+              }
+            } catch (eBgCol) {}
+          }
         }
         if (p.autoShy !== undefined) {
           try { layer.shy = p.autoShy !== false; } catch (eShy) {}

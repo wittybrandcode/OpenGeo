@@ -423,6 +423,39 @@
 
       this._bindMapInteractions();
 
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      if (palSvc && typeof palSvc.onChange === 'function') {
+        const unsubPal = palSvc.onChange((ev) => {
+          if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore')) return;
+          const strict = typeof palSvc.isStrictEnforcement === 'function' ? palSvc.isStrictEnforcement() : true;
+          const t = typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+          const dna = typeof palSvc.getStyleDna === 'function' ? palSvc.getStyleDna() : null;
+          const curItem = this._editingFeatureId ? this._findRouteFeature(this._editingFeatureId) : null;
+          if (curItem && (curItem.colorLocked === true || !strict)) return;
+          if (t.secondary) this.state.color = t.secondary;
+          if (t.origin) this.state.startDiscColor = t.origin;
+          if (t.destination) this.state.endDiscColor = t.destination;
+          if (t.actor) this.state.actorColor = t.actor;
+          if (t.stroke) this.state.rimStrokeColor = t.stroke;
+          if (t.plateBg) this.state.plateBg = t.plateBg;
+          if (t.plateText) this.state.plateText = t.plateText;
+          if (dna && typeof palSvc.isStrictEnforcement === 'function' && palSvc.isStrictEnforcement()) {
+            if (Number.isFinite(dna.routeStrokeWidth)) this.state.strokeWidth = dna.routeStrokeWidth;
+            if (dna.labelStyle) this.state.labelStyle = dna.labelStyle;
+            if (Number.isFinite(dna.labelCornerRadius)) {
+              this.state.labelCornerRadius = dna.labelCornerRadius;
+              this.state.labelRounded = dna.labelCornerRadius > 0;
+            }
+            if (Number.isFinite(dna.labelBgOpacity)) this.state.labelBgOpacity = dna.labelBgOpacity;
+            this.state.glowEnabled = Boolean(dna.glowEnabled);
+            this.state.casingEnabled = Boolean(dna.casingEnabled);
+          }
+          this._syncDomFromState();
+          if (this.isOpen) this._scheduleMapRender();
+        });
+        if (typeof unsubPal === 'function' && Array.isArray(this._domCleanups)) this._domCleanups.push(unsubPal);
+      }
+
       // Escape key closes studio
       if (typeof document !== 'undefined') {
         this._listen(document, 'keydown', (e) => {
@@ -646,6 +679,8 @@
       const preset = GeoRouteMath.PRESETS[presetKey];
       if (!preset) return false;
       this._activePreset = presetKey;
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
       const preserve = {
         name: this.state.name,
         startLat: this.state.startLat,
@@ -653,7 +688,14 @@
         startName: this.state.startName,
         endLat: this.state.endLat,
         endLng: this.state.endLng,
-        endName: this.state.endName
+        endName: this.state.endName,
+        color: (palT && palT.secondary) || this.state.color,
+        startDiscColor: (palT && palT.origin) || this.state.startDiscColor,
+        endDiscColor: (palT && palT.destination) || this.state.endDiscColor,
+        actorColor: (palT && palT.actor) || this.state.actorColor,
+        rimStrokeColor: (palT && palT.stroke) || this.state.rimStrokeColor,
+        plateBg: (palT && palT.plateBg) || this.state.plateBg,
+        plateText: (palT && palT.plateText) || this.state.plateText
       };
       Object.assign(this.state, preset, preserve);
       delete this.state.label;

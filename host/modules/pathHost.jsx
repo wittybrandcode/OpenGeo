@@ -330,7 +330,10 @@ function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleC
       var f = gc.addProperty('ADBE Vector Graphic - Fill');
       if (f) {
         var fc = f.property('ADBE Vector Fill Color') || f.property(4);
-        if (fc) fc.setValue(fillCol);
+        if (fc) {
+          fc.setValue(fillCol);
+          try { fc.expression = 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }'; } catch (vfExprErr) {}
+        }
       }
     }
     if (strokeCol && strokeW > 0) {
@@ -348,7 +351,11 @@ function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleC
     var ell = gc.addProperty('ADBE Vector Shape - Ellipse');
     if (ell && ell.property('ADBE Vector Ellipse Size')) ell.property('ADBE Vector Ellipse Size').setValue([sz * 0.72, sz * 0.72]);
     var df = gc.addProperty('ADBE Vector Graphic - Fill');
-    if (df && (df.property('ADBE Vector Fill Color') || df.property(4))) (df.property('ADBE Vector Fill Color') || df.property(4)).setValue(vehicleColorRgb);
+    if (df && (df.property('ADBE Vector Fill Color') || df.property(4))) {
+      var dfc = df.property('ADBE Vector Fill Color') || df.property(4);
+      dfc.setValue(vehicleColorRgb);
+      try { dfc.expression = 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }'; } catch (dfExprErr) {}
+    }
     var ds = gc.addProperty('ADBE Vector Graphic - Stroke');
     if (ds) {
       if (ds.property('ADBE Vector Stroke Color') || ds.property(3)) (ds.property('ADBE Vector Stroke Color') || ds.property(3)).setValue([1, 1, 1, 1]);
@@ -650,6 +657,19 @@ function opengeoPathPatchLive(compId, featureId, patch) {
 
   return withUndoGroup('OpenGeo: Live Patch Path', function() {
     var updated = 0;
+    var maxStopIdx = -1;
+    for (var scanIdx = 1; scanIdx <= comp.numLayers; scanIdx++) {
+      var scanLayer = comp.layer(scanIdx);
+      if (!scanLayer) continue;
+      var scanCmt = String(scanLayer.comment || '');
+      if (scanCmt.indexOf(prefix + 'stop_') === 0) {
+        var sm = /^stop_(\d+)_/.exec(scanCmt.substring(prefix.length));
+        if (sm) {
+          var sNum = parseInt(sm[1], 10);
+          if (sNum > maxStopIdx) maxStopIdx = sNum;
+        }
+      }
+    }
     for (var index = 1; index <= comp.numLayers; index++) {
       var layer = comp.layer(index);
       if (!layer) continue;
@@ -669,6 +689,16 @@ function opengeoPathPatchLive(compId, featureId, patch) {
         } catch (mErr) {}
       } else if (role.indexOf('shape:') === 0 && fx) {
         try { if (p.strokeColor instanceof Array && fx.property('Stroke Color')) opengeoSetPropValueSafe(fx.property('Stroke Color').property(1), comp, p.strokeColor); } catch (e1) {}
+        try {
+          var pRamp = fx.property('ADBE Ramp') || fx.property('Gradient Ramp');
+          if (pRamp) {
+            var pStops = p.stops instanceof Array ? p.stops : [];
+            var psC = (pStops.length > 0 && pStops[0].discColor instanceof Array) ? pStops[0].discColor : ((p.originColor instanceof Array) ? p.originColor : (p.strokeColor instanceof Array ? p.strokeColor : null));
+            var peC = (pStops.length > 1 && pStops[pStops.length - 1].discColor instanceof Array) ? pStops[pStops.length - 1].discColor : ((p.destinationColor instanceof Array) ? p.destinationColor : (p.strokeColor instanceof Array ? p.strokeColor : null));
+            if (psC && pRamp.property(2)) opengeoSetPropValueSafe(pRamp.property(2), comp, [psC[0], psC[1], psC[2], 1]);
+            if (peC && pRamp.property(4)) opengeoSetPropValueSafe(pRamp.property(4), comp, [peC[0], peC[1], peC[2], 1]);
+          }
+        } catch (ePRamp) {}
         try { if (p.strokeWidth !== undefined && fx.property('Stroke Width')) opengeoSetPropValueSafe(fx.property('Stroke Width').property(1), comp, Math.max(0.5, Number(p.strokeWidth))); } catch (e2) {}
         try { if (p.standUpright !== undefined && fx.property('Stand Upright 90')) opengeoSetPropValueSafe(fx.property('Stand Upright 90').property(1), comp, p.standUpright === true ? 1 : 0); } catch (e3) {}
         try { if (p.labelAutoOrient !== undefined && fx.property('Auto-Orient Label to Camera')) opengeoSetPropValueSafe(fx.property('Auto-Orient Label to Camera').property(1), comp, p.labelAutoOrient === false ? 0 : 1); } catch (e4) {}
@@ -684,37 +714,115 @@ function opengeoPathPatchLive(compId, featureId, patch) {
         updated++;
       } else if (role === 'vehicle' && fx) {
         try { if (p.vehicleSize !== undefined && fx.property('Vehicle Size')) opengeoSetPropValueSafe(fx.property('Vehicle Size').property(1), comp, Math.max(10, Math.min(80, Number(p.vehicleSize)))); } catch (eVs) {}
-        try { if (p.vehicleColor instanceof Array && fx.property('Vehicle Color')) opengeoSetPropValueSafe(fx.property('Vehicle Color').property(1), comp, p.vehicleColor); } catch (eVc) {}
+        try {
+          if (p.vehicleColor instanceof Array && p.vehicleColor.length >= 3) {
+            var vRgba = [p.vehicleColor[0], p.vehicleColor[1], p.vehicleColor[2], 1];
+            if (fx.property('Vehicle Color')) opengeoSetPropValueSafe(fx.property('Vehicle Color').property(1), comp, vRgba);
+            else if (typeof opengeoVectorAddColor === 'function') opengeoVectorAddColor(fx, 'Vehicle Color', vRgba);
+            // Also directly update Fill on legacy vehicle layers created before expression binding
+            var vRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+            var vGrp = vRoot && (vRoot.property('Vehicle Graphic') || vRoot.property(1));
+            var vGC = vGrp && (vGrp.property('ADBE Vectors Group') || vGrp.property('Contents'));
+            if (vGC) {
+              for (var vci = 1; vci <= vGC.numProperties; vci++) {
+                var vIt = vGC.property(vci);
+                if (vIt && vIt.matchName === 'ADBE Vector Graphic - Fill') {
+                  var vfc = vIt.property('ADBE Vector Fill Color') || vIt.property(4);
+                  if (vfc) {
+                    opengeoSetPropValueSafe(vfc, comp, vRgba);
+                    if (!vfc.expression || String(vfc.expression).indexOf('Vehicle Color') === -1) {
+                      try { vfc.expression = 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }'; } catch (vfe) {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch (eVc) {}
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyV) {} }
         updated++;
-      } else if (role.indexOf('stop_') === 0 && p.stops instanceof Array) {
+      } else if (role === 'counter') {
+        if ((p.plateText instanceof Array && p.plateText.length >= 3) || (p.plateBg instanceof Array && p.plateBg.length >= 3)) {
+          try {
+            var pCntSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
+            if (pCntSrc) {
+              var pCntDoc = pCntSrc.value;
+              if (p.plateText instanceof Array && p.plateText.length >= 3) { pCntDoc.applyFill = true; pCntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
+              if (p.plateBg instanceof Array && p.plateBg.length >= 3) { pCntDoc.applyStroke = true; pCntDoc.strokeColor = [p.plateBg[0], p.plateBg[1], p.plateBg[2]]; }
+              opengeoSetPropValueSafe(pCntSrc, comp, pCntDoc);
+            }
+          } catch (ePCnt) {}
+        }
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyPC) {} }
+        updated++;
+      } else if (role.indexOf('stop_') === 0) {
         var stopMatch = /^stop_(\d+)_(disc|label|bg)$/.exec(role);
         if (stopMatch) {
           var sIdx = parseInt(stopMatch[1], 10);
           var sKind = stopMatch[2];
-          var st = sIdx >= 0 && sIdx < p.stops.length ? p.stops[sIdx] : null;
-          if (st) {
-            if (sKind === 'disc' && fx) {
-              try { if (st.discColor instanceof Array && fx.property('Disc Color')) opengeoSetPropValueSafe(fx.property('Disc Color').property(1), comp, st.discColor); } catch (eSdc) {}
+          var hasStops = p.stops instanceof Array;
+          var st = (hasStops && sIdx >= 0 && sIdx < p.stops.length) ? p.stops[sIdx] : null;
+          var fbDiscCol = (st && st.discColor instanceof Array)
+            ? st.discColor
+            : (sIdx === 0
+              ? p.originColor
+              : (maxStopIdx > 0 && sIdx === maxStopIdx ? (p.destinationColor || p.waypointColor) : (p.waypointColor || p.destinationColor)));
+          if (sKind === 'disc' && fx) {
+            try { if (fbDiscCol instanceof Array && fx.property('Disc Color')) opengeoSetPropValueSafe(fx.property('Disc Color').property(1), comp, fbDiscCol); } catch (eSdc) {}
+            if (p.rimStrokeColor instanceof Array && p.rimStrokeColor.length >= 3) {
+              try {
+                var sdRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+                var sdCore = sdRoot && (sdRoot.property('Disc Core') || sdRoot.property('Core Disc') || sdRoot.property(1));
+                var sdC = sdCore && (sdCore.property('ADBE Vectors Group') || sdCore.property('Contents'));
+                var sdStr = sdC && sdC.property('ADBE Vector Graphic - Stroke');
+                var sdStrC = sdStr && (sdStr.property('ADBE Vector Stroke Color') || sdStr.property(3));
+                if (sdStrC && !sdStrC.expression) opengeoSetPropValueSafe(sdStrC, comp, [p.rimStrokeColor[0], p.rimStrokeColor[1], p.rimStrokeColor[2], 1]);
+              } catch (eSrim) {}
+            }
+            if (st) {
               try { if (st.discSize !== undefined && fx.property('Disc Size')) opengeoSetPropValueSafe(fx.property('Disc Size').property(1), comp, Math.max(6, Math.min(64, Number(st.discSize)))); } catch (eSds) {}
               try { if (st.showDisc !== undefined) layer.enabled = st.showDisc !== false; } catch (eSde) {}
-            } else if (sKind === 'label') {
-              try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSle) {}
-              if (typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) {
-                try {
-                  var stSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
-                  if (stSrc) {
-                    var stDoc = stSrc.value;
-                    stDoc.text = st.name.replace(/^\s+|\s+$/g, '');
-                    stSrc.setValue(stDoc);
-                  }
-                } catch (eStTxt) {}
-              }
-            } else if (sKind === 'bg') {
-              try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSbe) {}
             }
-            updated++;
+          } else if (sKind === 'label') {
+            if (st) { try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSle) {} }
+            if ((st && typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) || (p.plateText instanceof Array && p.plateText.length >= 3) || (p.plateBg instanceof Array && p.plateBg.length >= 3)) {
+              try {
+                var stSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
+                if (stSrc) {
+                  var stDoc = stSrc.value;
+                  if (st && typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) stDoc.text = st.name.replace(/^\s+|\s+$/g, '');
+                  if (p.plateText instanceof Array && p.plateText.length >= 3) { stDoc.applyFill = true; stDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
+                  if (p.plateBg instanceof Array && p.plateBg.length >= 3) {
+                    var stLight = (0.299 * p.plateBg[0] + 0.587 * p.plateBg[1] + 0.114 * p.plateBg[2]) > 0.65;
+                    stDoc.applyStroke = !stLight;
+                    stDoc.strokeWidth = stLight ? 0 : 3.5;
+                    if (!stLight) stDoc.strokeColor = [0.06, 0.09, 0.14];
+                  }
+                  opengeoSetPropValueSafe(stSrc, comp, stDoc);
+                }
+              } catch (eStTxt) {}
+            }
+          } else if (sKind === 'bg') {
+            if (st) { try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSbe) {} }
+            try {
+              var pbgC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+              var pbgG = pbgC && (pbgC.property('Callout Plate') || pbgC.property(1));
+              var pbgGC = pbgG && (pbgG.property('ADBE Vectors Group') || pbgG.property('Contents'));
+              if (pbgGC) {
+                if (p.plateBg instanceof Array && p.plateBg.length >= 3) {
+                  var pbgF = pbgGC.property('ADBE Vector Graphic - Fill');
+                  var pbgFC = pbgF && (pbgF.property('ADBE Vector Fill Color') || pbgF.property(4));
+                  if (pbgFC) opengeoSetPropValueSafe(pbgFC, comp, [p.plateBg[0], p.plateBg[1], p.plateBg[2], 1]);
+                }
+                if (fbDiscCol instanceof Array && fbDiscCol.length >= 3) {
+                  var pbgS = pbgGC.property('ADBE Vector Graphic - Stroke');
+                  var pbgSC = pbgS && (pbgS.property('ADBE Vector Stroke Color') || pbgS.property(3));
+                  if (pbgSC) opengeoSetPropValueSafe(pbgSC, comp, [fbDiscCol[0], fbDiscCol[1], fbDiscCol[2], 1]);
+                }
+              }
+            } catch (ePbgCol) {}
           }
+          updated++;
         }
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShySt) {} }
       } else if (p.autoShy !== undefined && role !== 'tracker') {

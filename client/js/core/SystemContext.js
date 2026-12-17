@@ -19,6 +19,10 @@
       this._workspace = options.workspace || null;
       this._busyOverlay = options.busyOverlay || null;
       this._livePatcher = options.livePatcher || null;
+      this._colorPalette = options.colorPalette || null;
+      this._colorPaletteModal = options.colorPaletteModal || null;
+      this._labelStyle = options.labelStyle || null;
+      this._labelStudioModal = options.labelStudioModal || null;
     }
 
     setSceneServices(renderer, popover) {
@@ -36,6 +40,16 @@
 
     setLivePatcher(livePatcher) {
       this._livePatcher = livePatcher || null;
+    }
+
+    setColorPaletteService(paletteService, paletteModal) {
+      this._colorPalette = paletteService || null;
+      if (paletteModal !== undefined) this._colorPaletteModal = paletteModal || null;
+    }
+
+    setLabelStyleService(labelService, labelModal) {
+      this._labelStyle = labelService || null;
+      if (labelModal !== undefined) this._labelStudioModal = labelModal || null;
     }
 
     setGeoParser(parserFn) {
@@ -357,6 +371,118 @@
           onChange(listener) {
             return self._livePatcher && typeof self._livePatcher.onChange === 'function'
               ? self._livePatcher.onChange(listener) : (() => {});
+          }
+        }),
+        palette: Object.freeze({
+          list() {
+            return self._colorPalette && typeof self._colorPalette.list === 'function'
+              ? self._colorPalette.list() : [];
+          },
+          get(id) {
+            return self._colorPalette && typeof self._colorPalette.get === 'function'
+              ? self._colorPalette.get(id) : null;
+          },
+          getActive() {
+            return self._colorPalette && typeof self._colorPalette.getActive === 'function'
+              ? self._colorPalette.getActive() : null;
+          },
+          getActiveId() {
+            return self._colorPalette && typeof self._colorPalette.getActiveId === 'function'
+              ? self._colorPalette.getActiveId() : 'broadcast-news';
+          },
+          getTokens() {
+            return self._colorPalette && typeof self._colorPalette.getTokens === 'function'
+              ? self._colorPalette.getTokens() : {};
+          },
+          getCategorical() {
+            return self._colorPalette && typeof self._colorPalette.getCategorical === 'function'
+              ? self._colorPalette.getCategorical() : [];
+          },
+          getSwatches() {
+            return self._colorPalette && typeof self._colorPalette.getSwatches === 'function'
+              ? self._colorPalette.getSwatches() : [];
+          },
+          getStyleDna() {
+            return self._colorPalette && typeof self._colorPalette.getStyleDna === 'function'
+              ? self._colorPalette.getStyleDna() : {};
+          },
+          getMapStyle() {
+            return self._colorPalette && typeof self._colorPalette.getMapStyle === 'function'
+              ? self._colorPalette.getMapStyle() : {};
+          },
+          isStrictEnforcement() {
+            return Boolean(self._colorPalette && typeof self._colorPalette.isStrictEnforcement === 'function' && self._colorPalette.isStrictEnforcement());
+          },
+          setStrictEnforcement(enabled) {
+            return self._colorPalette && typeof self._colorPalette.setStrictEnforcement === 'function'
+              ? self._colorPalette.setStrictEnforcement(enabled) : false;
+          },
+          getChoropleth() {
+            return self._colorPalette && typeof self._colorPalette.getChoropleth === 'function'
+              ? self._colorPalette.getChoropleth() : null;
+          },
+          setActive(id, opts) {
+            return self._colorPalette && typeof self._colorPalette.setActive === 'function'
+              ? self._colorPalette.setActive(id, opts) : null;
+          },
+          saveCustom(raw, opts) {
+            return self._colorPalette && typeof self._colorPalette.saveCustom === 'function'
+              ? self._colorPalette.saveCustom(raw, opts) : null;
+          },
+          duplicate(id, name) {
+            return self._colorPalette && typeof self._colorPalette.duplicate === 'function'
+              ? self._colorPalette.duplicate(id, name) : null;
+          },
+          deleteCustom(id) {
+            return self._colorPalette && typeof self._colorPalette.deleteCustom === 'function'
+              ? self._colorPalette.deleteCustom(id) : false;
+          },
+          exportJson(id) {
+            return self._colorPalette && typeof self._colorPalette.exportJson === 'function'
+              ? self._colorPalette.exportJson(id) : null;
+          },
+          importJson(raw, opts) {
+            return self._colorPalette && typeof self._colorPalette.importJson === 'function'
+              ? self._colorPalette.importJson(raw, opts) : null;
+          },
+          onChange(listener) {
+            return self._colorPalette && typeof self._colorPalette.onChange === 'function'
+              ? self._colorPalette.onChange(listener) : (() => {});
+          },
+          openManager() {
+            if (self._colorPaletteModal && typeof self._colorPaletteModal.open === 'function') {
+              self._colorPaletteModal.open();
+              return true;
+            }
+            return false;
+          }
+        }),
+        labels: Object.freeze({
+          getAll() {
+            return self._labelStyle && typeof self._labelStyle.getAllProfiles === 'function'
+              ? self._labelStyle.getAllProfiles() : {};
+          },
+          getProfile(categoryId) {
+            return self._labelStyle && typeof self._labelStyle.getProfile === 'function'
+              ? self._labelStyle.getProfile(categoryId) : {};
+          },
+          updateProfile(categoryId, patch, opts) {
+            return self._labelStyle && typeof self._labelStyle.updateProfile === 'function'
+              ? self._labelStyle.updateProfile(categoryId, patch, opts) : null;
+          },
+          isSyncWithTheme() {
+            return Boolean(self._labelStyle && typeof self._labelStyle.isSyncWithTheme === 'function' && self._labelStyle.isSyncWithTheme());
+          },
+          onChange(listener) {
+            return self._labelStyle && typeof self._labelStyle.onChange === 'function'
+              ? self._labelStyle.onChange(listener) : (() => {});
+          },
+          openStudio(categoryId) {
+            if (self._labelStudioModal && typeof self._labelStudioModal.open === 'function') {
+              self._labelStudioModal.open(categoryId);
+              return true;
+            }
+            return false;
           }
         })
       });

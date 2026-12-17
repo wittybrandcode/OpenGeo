@@ -56,37 +56,42 @@
     }
 
     _defaultState(centerLat, centerLng, spanDeg) {
+      const pal = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+      const dna = pal && typeof pal.getStyleDna === 'function' ? pal.getStyleDna() : {};
       const cLat = Number.isFinite(centerLat) ? centerLat : 36.2;
       const cLng = Number.isFinite(centerLng) ? centerLng : 1.5;
       const d = Number.isFinite(spanDeg) ? Math.max(0.02, Math.min(8, spanDeg)) : 1.4;
       return {
         name: 'Road Route',
         nodes: [
-          { id: 'n-1', lat: Number((cLat + d * 0.25).toFixed(5)), lng: Number((cLng - d * 0.7).toFixed(5)), name: 'Start', pointType: 'stop', isStop: true, pauseSec: 0, color: '#10b981', discStyle: 'circle', discSize: 18, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 },
-          { id: 'n-2', lat: Number((cLat - d * 0.1).toFixed(5)), lng: Number(cLng.toFixed(5)), name: 'Checkpoint', pointType: 'stop', isStop: true, pauseSec: 0.6, color: '#38bdf8', discStyle: 'square', discSize: 16, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 },
-          { id: 'n-3', lat: Number((cLat - d * 0.25).toFixed(5)), lng: Number((cLng + d * 0.7).toFixed(5)), name: 'Destination', pointType: 'stop', isStop: true, pauseSec: 0, color: '#f59e0b', discStyle: 'location', discSize: 20, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 }
+          { id: 'n-1', lat: Number((cLat + d * 0.25).toFixed(5)), lng: Number((cLng - d * 0.7).toFixed(5)), name: 'Start', pointType: 'stop', isStop: true, pauseSec: 0, color: t.origin || '#10b981', discStyle: 'circle', discSize: 18, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 },
+          { id: 'n-2', lat: Number((cLat - d * 0.1).toFixed(5)), lng: Number(cLng.toFixed(5)), name: 'Checkpoint', pointType: 'stop', isStop: true, pauseSec: 0.6, color: t.waypoint || '#38bdf8', discStyle: 'square', discSize: 16, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 },
+          { id: 'n-3', lat: Number((cLat - d * 0.25).toFixed(5)), lng: Number((cLng + d * 0.7).toFixed(5)), name: 'Destination', pointType: 'stop', isStop: true, pauseSec: 0, color: t.destination || t.secondary || '#f59e0b', discStyle: 'location', discSize: 20, showDisc: true, showLabel: true, labelOffsetX: 0, labelOffsetY: 0 }
         ],
         smoothing: 35,
         routingProfile: 'driving',
         guideLineEnabled: true,
-        color: '#f59e0b',
-        strokeWidth: 6,
+        color: t.secondary || '#f59e0b',
+        strokeWidth: Number.isFinite(dna.routeStrokeWidth) ? dna.routeStrokeWidth : 6,
         lineStyle: 'double-road',
-        casingEnabled: true,
-        glowEnabled: false,
+        casingEnabled: dna.casingEnabled !== undefined ? Boolean(dna.casingEnabled) : true,
+        glowEnabled: Boolean(dna.glowEnabled),
         gradientStroke: false,
         vehicleStyle: 'car',
         vehicleSize: 26,
-        vehicleColor: '#ffffff',
+        vehicleColor: t.actor || '#ffffff',
+        plateBg: t.plateBg || '#0b0f17',
+        plateText: t.plateText || '#ffffff',
         orientationMode: 'top-down',
         vehicleAngleOffset: 0,
         turnSmoothing: 60,
-        labelStyle: 'pill',
-        labelRounded: true,
-        labelCornerRadius: 10,
+        labelStyle: dna.labelStyle || 'pill',
+        labelRounded: dna.labelCornerRadius !== undefined ? dna.labelCornerRadius > 0 : true,
+        labelCornerRadius: Number.isFinite(dna.labelCornerRadius) ? dna.labelCornerRadius : 10,
         labelPaddingX: 14,
         labelPaddingY: 7,
-        labelBgOpacity: 88,
+        labelBgOpacity: Number.isFinite(dna.labelBgOpacity) ? dna.labelBgOpacity : 88,
         labelAutoOrient: true,
         labelRotation: 0,
         standUpright: false,
@@ -173,6 +178,21 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
+      if (!this.editingFeatureId && this.app && this.app.systemContext && this.app.systemContext.palette) {
+        const pt = this.app.systemContext.palette.getTokens();
+        if (pt) {
+          this.state.color = pt.secondary || this.state.color;
+          this.state.vehicleColor = pt.actor || this.state.vehicleColor;
+          this.state.plateBg = pt.plateBg || this.state.plateBg;
+          this.state.plateText = pt.plateText || this.state.plateText;
+          if (Array.isArray(this.state.nodes)) {
+            for (let ni = 0; ni < this.state.nodes.length; ni++) {
+              this.state.nodes[ni].color = ni === 0 ? (pt.origin || '#10b981') : (ni === this.state.nodes.length - 1 ? (pt.destination || '#f59e0b') : (pt.waypoint || '#38bdf8'));
+            }
+          }
+          if (typeof this._syncDomFromState === 'function') this._syncDomFromState();
+        }
+      }
       this._syncSceneRefsBadge();
       const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
       if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
@@ -273,6 +293,21 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
+      if (!this.editingFeatureId && this.app && this.app.systemContext && this.app.systemContext.palette) {
+        const pt = this.app.systemContext.palette.getTokens();
+        if (pt) {
+          this.state.color = pt.secondary || this.state.color;
+          this.state.vehicleColor = pt.actor || this.state.vehicleColor;
+          this.state.plateBg = pt.plateBg || this.state.plateBg;
+          this.state.plateText = pt.plateText || this.state.plateText;
+          if (Array.isArray(this.state.nodes)) {
+            for (let ni = 0; ni < this.state.nodes.length; ni++) {
+              this.state.nodes[ni].color = ni === 0 ? (pt.origin || '#10b981') : (ni === this.state.nodes.length - 1 ? (pt.destination || '#f59e0b') : (pt.waypoint || '#38bdf8'));
+            }
+          }
+          if (typeof this._syncDomFromState === 'function') this._syncDomFromState();
+        }
+      }
       this._syncSceneRefsBadge();
       this._renderStopList();
       this._updateUndoRedoButtons();
@@ -311,10 +346,15 @@
       if (el.redoBtn) el.redoBtn.disabled = this._redoStack.length === 0;
     }
 
+    _getPalTok() {
+      const p = this.app && this.app.systemContext && this.app.systemContext.palette;
+      return p && typeof p.getTokens === 'function' ? p.getTokens() : {};
+    }
+
     appendNode(lat, lng, label, forceStop) {
       this.pushUndoSnapshot();
       const nodes = this.state.nodes;
-      // Demote old last node to regular stop/via only if it was default "Destination" and we have >= 2 nodes
+      const t = this._getPalTok();
       const idx = nodes.length;
       nodes.push({
         id: `n-${Date.now().toString(36)}-${idx}`,
@@ -323,7 +363,7 @@
         name: label || `Stop ${idx}`,
         isStop: forceStop !== undefined ? Boolean(forceStop) : (idx <= 1 || Boolean(label)),
         pauseSec: 0,
-        color: '#f59e0b',
+        color: t.destination || '#f59e0b',
         discStyle: 'pulse',
         discSize: 18,
         showDisc: true,
@@ -339,6 +379,7 @@
 
     insertNodeAfter(afterIdx, lat, lng, isStop) {
       this.pushUndoSnapshot();
+      const t = this._getPalTok();
       const idx = Math.max(0, Math.min(this.state.nodes.length - 1, afterIdx)) + 1;
       this.state.nodes.splice(idx, 0, {
         id: `n-${Date.now().toString(36)}-${idx}`,
@@ -347,7 +388,7 @@
         name: isStop ? `Stop ${idx}` : '',
         isStop: Boolean(isStop),
         pauseSec: isStop ? 0.5 : 0,
-        color: '#38bdf8',
+        color: t.waypoint || '#38bdf8',
         discStyle: 'dot-ring',
         discSize: 16,
         showDisc: true,
@@ -386,6 +427,7 @@
         }
       }
       const idx = afterIdx + 1;
+      const t = this._getPalTok();
       this.state.nodes.splice(idx, 0, {
         id: `n-${Date.now().toString(36)}-${idx}`,
         lat: split.lat,
@@ -393,7 +435,7 @@
         name: '',
         isStop: false,
         pauseSec: 0,
-        color: '#38bdf8',
+        color: t.waypoint || '#38bdf8',
         discStyle: 'dot-ring',
         discSize: 16,
         showDisc: true,
@@ -465,6 +507,7 @@
       const nextType = ['via', 'pass', 'stop'].includes(pointType) ? pointType : 'via';
       this.pushUndoSnapshot();
       n.pointType = nextType;
+      const t = this._getPalTok();
       if (nextType === 'via') {
         n.isStop = false;
         n.pauseSec = 0;
@@ -472,13 +515,13 @@
         n.isStop = true;
         n.pauseSec = 0;
         if (!n.name) n.name = `Waypoint ${idx}`;
-        if (!n.color) n.color = '#38bdf8';
+        if (!n.color) n.color = t.waypoint || '#38bdf8';
         if (!n.discStyle) n.discStyle = 'circle';
       } else {
         n.isStop = true;
         if (!n.pauseSec || Number(n.pauseSec) <= 0) n.pauseSec = 0.8;
         if (!n.name) n.name = `Stop ${idx}`;
-        if (!n.color) n.color = '#a78bfa';
+        if (!n.color) n.color = t.waypoint || t.primary || '#38bdf8';
         if (!n.discStyle) n.discStyle = 'location';
       }
       this.selectedNodeIndex = idx;
@@ -520,12 +563,15 @@
     _recolorEndpoints() {
       const ns = this.state.nodes;
       if (!ns.length) return;
+      const t = this._getPalTok();
+      const orig = t.origin || '#10b981';
+      const dest = t.destination || '#f59e0b';
       ns[0].isStop = true;
-      if (!ns[0].color || ns[0].color === '#f59e0b') ns[0].color = '#10b981';
+      if (!ns[0].color || ns[0].color === '#f59e0b' || ns[0].color === dest) ns[0].color = orig;
       if (ns.length > 1) {
         const last = ns[ns.length - 1];
         last.isStop = true;
-        if (!last.color || last.color === '#10b981') last.color = '#f59e0b';
+        if (!last.color || last.color === '#10b981' || last.color === orig) last.color = dest;
       }
     }
 
@@ -806,25 +852,15 @@
     }
 
     dispose() {
+      this.close();
       this._stopPreviewPlayback();
       if (this._searchDebounceTimer) clearTimeout(this._searchDebounceTimer);
-      if (this._tileBusUnsub) {
-        try { this._tileBusUnsub(); } catch (_e) {}
-        this._tileBusUnsub = null;
-      }
-      if (this._registryUnsub) {
-        try { this._registryUnsub(); } catch (_e) {}
-        this._registryUnsub = null;
-      }
-      if (this._scenePrefsUnsub) {
-        try { this._scenePrefsUnsub(); } catch (_e) {}
-        this._scenePrefsUnsub = null;
+      for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub']) {
+        if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }
       }
       if (this.canvasEditor) this.canvasEditor.dispose();
-      while (this._domCleanups.length) {
-        const fn = this._domCleanups.pop();
-        try { fn(); } catch (_e) {}
-      }
+      while (this._domCleanups.length) { try { this._domCleanups.pop()(); } catch (_e) {} }
+      this._bound = false;
     }
   }
 

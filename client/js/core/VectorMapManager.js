@@ -28,6 +28,25 @@ class VectorMapManager {
       : null;
   }
 
+  _getActivePaletteColors() {
+    const pal = this.app && this.app.systemContext && this.app.systemContext.palette;
+    const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+    const dna = pal && typeof pal.getStyleDna === 'function' ? pal.getStyleDna() : {};
+    const toRgba = (hex, fbHex, fbArr) => (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.hexToRgb01Alpha === 'function')
+      ? ColorPaletteCatalog.hexToRgb01Alpha(hex, 1, fbHex)
+      : fbArr;
+    return {
+      primaryHex: t.primary || '#10b981',
+      strokeHex: t.stroke || '#ffffff',
+      categorical: pal && typeof pal.getCategorical === 'function' ? pal.getCategorical() : null,
+      fill: toRgba(t.primary, '#10b981', [16 / 255, 185 / 255, 129 / 255, 1.0]),
+      stroke: toRgba(t.stroke, '#ffffff', [1.0, 1.0, 1.0, 1.0]),
+      label: toRgba(t.plateText, '#ffffff', [1.0, 1.0, 1.0, 1.0]).slice(0, 3),
+      fillOpacity: Number.isFinite(dna.regionFillOpacity) ? dna.regionFillOpacity : 75,
+      strokeWidth: Number.isFinite(dna.regionStrokeWidth) ? dna.regionStrokeWidth : 3
+    };
+  }
+
   destroy() {
     if (typeof this._unsubscribeDraw === 'function') {
       this._unsubscribeDraw();
@@ -69,6 +88,7 @@ class VectorMapManager {
     const labelPoint = continent.label || null;
     const labelLatLng = labelPoint ? this._worldPointToLatLng(labelPoint[0], labelPoint[1]) : null;
 
+    const palC = this._getActivePaletteColors();
     const payload = {
       dataTier: 'continent50m',
       dataset: `vectors/continents/${continent.code}.json`,
@@ -80,11 +100,11 @@ class VectorMapManager {
       featureSignature: `continent-${continent.code}-unified`,
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       features: resolved.features,
       provenance: resolved.provenance,
       layers: [{
@@ -92,12 +112,12 @@ class VectorMapManager {
         title: 'CONTINENT OUTLINE',
         isClosed: true,
         features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       }],
-      labels: continent.label ? [{ name: layerName, point: continent.label, color: [1.0, 1.0, 1.0] }] : []
+      labels: continent.label ? [{ name: layerName, point: continent.label, color: palC.label.slice() }] : []
     };
 
     const activeMapCompId = this.app.compositionController
@@ -157,6 +177,7 @@ class VectorMapManager {
     const labelLatLng = labelPoint ? this._worldPointToLatLng(labelPoint[0], labelPoint[1]) : null;
     const currentZoom = (this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
       ? this.app.session.mapState.compZoom : 6;
+    const palC = this._getActivePaletteColors();
     const payload = {
       dataset: 'vectors/country-outlines-10m.json',
       selectionRule: 'country exterior rings only (international land borders + coastline; no EEZ)',
@@ -167,23 +188,23 @@ class VectorMapManager {
       featureSignature: featureSignature,
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       features: resolved.features,
       layers: [{
         id: 'country-outline',
         title: 'COUNTRY OUTLINE',
         isClosed: true,
         features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       }],
-      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: [1.0, 1.0, 1.0] }] : []
+      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: palC.label.slice() }] : []
     };
 
     const activeMapCompId = this.app.compositionController
@@ -244,6 +265,7 @@ class VectorMapManager {
     const labelLatLng = labelPoint ? this._worldPointToLatLng(labelPoint[0], labelPoint[1]) : null;
     const currentZoom = (this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
       ? this.app.session.mapState.compZoom : 6;
+    const palC = this._getActivePaletteColors();
     const payload = {
       dataTier: 'studio10m',
       dataset: `vectors/country-outlines-studio10m/${resolved.country.iso3}.json`,
@@ -255,11 +277,11 @@ class VectorMapManager {
       featureSignature: featureSignature,
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       features: resolved.features,
       provenance: resolved.provenance,
       layers: [{
@@ -267,12 +289,12 @@ class VectorMapManager {
         title: 'COUNTRY OUTLINE',
         isClosed: true,
         features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       }],
-      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: [1.0, 1.0, 1.0] }] : []
+      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: palC.label.slice() }] : []
     };
 
     const activeMapCompId = this.app.compositionController
@@ -364,6 +386,7 @@ class VectorMapManager {
     const labelLatLng = labelPoint ? this._worldPointToLatLng(labelPoint[0], labelPoint[1]) : null;
 
     const canonicalCode = String((resolved.country && resolved.country.iso3) || countryCode || '').trim().toUpperCase();
+    const palC = this._getActivePaletteColors();
     const payload = {
       dataTier: 'ultra-osm',
       dataset: `osm-boundaries/${canonicalCode}.json`,
@@ -375,11 +398,11 @@ class VectorMapManager {
       featureSignature: featureSignature,
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       features: resolved.features,
       provenance: resolved.provenance,
       layers: [{
@@ -387,12 +410,12 @@ class VectorMapManager {
         title: 'COUNTRY OUTLINE',
         isClosed: true,
         features: resolved.features,
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       }],
-      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: [1.0, 1.0, 1.0] }] : []
+      labels: resolved.country.label ? [{ name: layerName, point: resolved.country.label, color: palC.label.slice() }] : []
     };
 
     const activeMapCompId = this.app && this.app.compositionController
@@ -515,14 +538,15 @@ class VectorMapManager {
       if (feature && feature.geometry) this._collectGeoJSONGeometry(feature.geometry, groups);
     }
 
+    const palC = this._getActivePaletteColors();
     const layers = [];
     if (groups.polygons.length) {
       layers.push({
         id: 'geojson-polygons', title: 'POLYGONS', isClosed: true,
         features: [{ id: 'geojson-polygons', name: 'Polygons', isClosed: true, rings: groups.polygons }],
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 75,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       });
     }
@@ -531,7 +555,7 @@ class VectorMapManager {
         id: 'geojson-lines', title: 'LINES', isClosed: false,
         features: [{ id: 'geojson-lines', name: 'Lines', isClosed: false, rings: groups.lines }],
         fillOpacity: 0,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.fill.slice(),
         strokeOpacity: 100
       });
     }
@@ -539,9 +563,9 @@ class VectorMapManager {
       layers.push({
         id: 'geojson-points', title: 'POINTS', isClosed: true,
         features: [{ id: 'geojson-points', name: 'Points', isClosed: true, rings: groups.points }],
-        fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
+        fillColor: palC.fill.slice(),
         fillOpacity: 100,
-        strokeColor: [1.0, 1.0, 1.0, 1.0],
+        strokeColor: palC.stroke.slice(),
         strokeOpacity: 100
       });
     }
@@ -563,11 +587,11 @@ class VectorMapManager {
       featureId: featureSignature,
       featureSignature,
       referenceZoom: currentZoom,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [16 / 255, 185 / 255, 129 / 255, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       layers,
       labels: []
     };
@@ -609,6 +633,7 @@ class VectorMapManager {
 
   _buildCustomGeoJSONPayload(validation, fileName, importConfig) {
     const engine = this._getGeoJSONEngine();
+    const palC = this._getActivePaletteColors();
     const isBloc = importConfig.mode === 'bloc';
     const layerName = this._getGeoJSONLayerName(isBloc ? (importConfig.blocName || fileName) : fileName);
     if (Array.isArray(importConfig.selectedFeatures) && importConfig.selectedFeatures.length === 0) {
@@ -721,8 +746,8 @@ class VectorMapManager {
       }
 
       const blocColor = (engine && engine.hexToRgb01)
-        ? engine.hexToRgb01(importConfig.blocColor || '#10b981')
-        : [0.06, 0.72, 0.50];
+        ? engine.hexToRgb01(importConfig.blocColor || palC.primaryHex)
+        : palC.fill.slice(0, 3);
       const blocName = importConfig.blocName || 'Unified Bloc';
 
       if (groups.polygons.length) {
@@ -733,7 +758,7 @@ class VectorMapManager {
           features: [{ id: 'geojson-bloc-poly', name: blocName, isClosed: true, rings: groups.polygons }],
           fillColor: [blocColor[0], blocColor[1], blocColor[2], 1.0],
           fillOpacity: 75,
-          strokeColor: [1.0, 1.0, 1.0, 1.0],
+          strokeColor: palC.stroke.slice(),
           strokeOpacity: 100
         });
       }
@@ -756,7 +781,7 @@ class VectorMapManager {
           features: [{ id: 'geojson-bloc-points', name: `${blocName} Points`, isClosed: true, rings: groups.points }],
           fillColor: [blocColor[0], blocColor[1], blocColor[2], 1.0],
           fillOpacity: 100,
-          strokeColor: [1.0, 1.0, 1.0, 1.0],
+          strokeColor: palC.stroke.slice(),
           strokeOpacity: 100
         });
       }
@@ -788,10 +813,10 @@ class VectorMapManager {
       for (let i = 0; i < selectedFeatures.length; i++) {
         const feat = selectedFeatures[i];
         if (!feat || !feat.geometry) continue;
-        const meta = metas[i] || (engine && engine.resolveFeatureMetadata ? engine.resolveFeatureMetadata(feat, i) : {
+        const meta = metas[i] || (engine && engine.resolveFeatureMetadata ? engine.resolveFeatureMetadata(feat, i, { palette: palC.categorical, strokeColor: palC.strokeHex }) : {
           name: `Feature ${i + 1}`,
-          fillColor: '#10b981',
-          fillOpacity: 65
+          fillColor: palC.primaryHex,
+          fillOpacity: palC.fillOpacity
         });
 
         const featGroups = { polygons: [], lines: [], points: [] };
@@ -812,8 +837,8 @@ class VectorMapManager {
         }
 
         const colorRgb = (engine && engine.hexToRgb01)
-          ? engine.hexToRgb01(meta.fillColor || '#10b981')
-          : [0.06, 0.72, 0.50];
+          ? engine.hexToRgb01(meta.fillColor || palC.primaryHex)
+          : palC.fill.slice(0, 3);
         const colorVec = [colorRgb[0], colorRgb[1], colorRgb[2], 1.0];
         const fOpacity = meta.fillOpacity !== undefined ? meta.fillOpacity : 65;
 
@@ -877,7 +902,7 @@ class VectorMapManager {
             features: [{ id: `feat-${e.idx}`, name: e.name, isClosed: true, rings: e.rings }],
             fillColor: e.fillColor,
             fillOpacity: e.fillOpacity,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeColor: palC.stroke.slice(),
             strokeOpacity: 100
           });
         }
@@ -902,7 +927,7 @@ class VectorMapManager {
             features: [{ id: `feat-pts-${e.idx}`, name: e.name, isClosed: true, rings: e.rings }],
             fillColor: e.fillColor,
             fillOpacity: 100,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeColor: palC.stroke.slice(),
             strokeOpacity: 100
           });
         }
@@ -928,13 +953,13 @@ class VectorMapManager {
               isClosed: true,
               fillColor: e.fillColor,
               fillOpacity: e.fillOpacity,
-              strokeColor: [1.0, 1.0, 1.0, 1.0],
+              strokeColor: palC.stroke.slice(),
               strokeOpacity: 100,
               rings: e.rings
             })),
             fillColor: polyEntries[0].fillColor,
             fillOpacity: polyEntries[0].fillOpacity,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeColor: palC.stroke.slice(),
             strokeOpacity: 100
           });
         }
@@ -971,13 +996,13 @@ class VectorMapManager {
               isClosed: true,
               fillColor: e.fillColor,
               fillOpacity: 100,
-              strokeColor: [1.0, 1.0, 1.0, 1.0],
+              strokeColor: palC.stroke.slice(),
               strokeOpacity: 100,
               rings: e.rings
             })),
             fillColor: pointEntries[0].fillColor,
             fillOpacity: 100,
-            strokeColor: [1.0, 1.0, 1.0, 1.0],
+            strokeColor: palC.stroke.slice(),
             strokeOpacity: 100
           });
         }
@@ -1004,11 +1029,11 @@ class VectorMapManager {
       referenceZoom: currentZoom,
       standUpright: Boolean(importConfig.standUpright),
       studioState: importConfig && importConfig.studioState ? importConfig.studioState : null,
-      strokeWidth: 3,
-      strokeColor: [1.0, 1.0, 1.0, 1.0],
-      fillColor: [0.06, 0.72, 0.50, 1.0],
-      fillOpacity: 75,
-      labelColor: [1.0, 1.0, 1.0],
+      strokeWidth: palC.strokeWidth,
+      strokeColor: palC.stroke.slice(),
+      fillColor: palC.fill.slice(),
+      fillOpacity: palC.fillOpacity,
+      labelColor: palC.label.slice(),
       layers,
       labels
     };
@@ -1126,13 +1151,14 @@ class VectorMapManager {
     const rawPt = this._projectGeoJSONPoint([pos.lon, pos.lat]);
     if (!rawPt) return null;
     const aligned = this._alignGeoJSONPathToCamera([rawPt], 262144);
+    const palC = this._getActivePaletteColors();
     const entry = {
       name,
       text: name,
       point: aligned[0] || rawPt,
       lat: pos.lat,
       lng: pos.lon,
-      color: [1.0, 1.0, 1.0]
+      color: palC.label.slice()
     };
     if (layerId) entry.layerId = String(layerId);
     return entry;

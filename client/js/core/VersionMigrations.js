@@ -52,6 +52,8 @@ const OpenGeoVersionMigrations = {
       compHeight: source.compHeight || source.height,
       displayName: String(source.displayName || source.mapName || 'OpenGeo Map').slice(0, 80),
       activeRevision: source.activeRevision || null,
+      colorPalette: (typeof source.colorPalette === 'string' || (source.colorPalette && typeof source.colorPalette === 'object')) ? source.colorPalette : null,
+      labelProfiles: (source.labelProfiles && typeof source.labelProfiles === 'object') ? source.labelProfiles : null,
       features: Array.isArray(source.features) ? source.features.slice(0, 500) : [],
       cartography: source.cartography && typeof source.cartography === 'object' ? {
         policyId: source.cartography.policyId || null,

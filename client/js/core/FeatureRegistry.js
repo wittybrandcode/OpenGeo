@@ -15,6 +15,7 @@ class FeatureRegistry {
     if (existing) {
       if (!normalized.previewPayload) normalized.previewPayload = existing.previewPayload || null;
       normalized.previewAvailable = normalized.previewAvailable || existing.previewAvailable === true || !!normalized.previewPayload;
+      if (item.colorLocked === undefined) normalized.colorLocked = existing.colorLocked === true;
     }
     const candidate = new Map(this._items);
     candidate.set(normalized.id, normalized);
@@ -60,6 +61,14 @@ class FeatureRegistry {
     item.visible = !!visible;
     item.hostPresent = item.hostPresent !== false;
     if (!options.silent) this._notify({ type: 'visibility', id: item.id, visible: item.visible });
+    return true;
+  }
+
+  setColorLocked(id, locked, options = {}) {
+    const item = this._items.get(String(id || ''));
+    if (!item) return false;
+    item.colorLocked = Boolean(locked);
+    if (!options.silent) this._notify({ type: 'colorLock', id: item.id, colorLocked: item.colorLocked });
     return true;
   }
 
@@ -127,6 +136,7 @@ class FeatureRegistry {
       featureSignature: String(item.featureSignature || id).slice(0, 160),
       layerName: String(item.layerName || item.name || id).slice(0, 160),
       visible: item.visible !== false,
+      colorLocked: item.colorLocked === true,
       hostPresent: item.hostPresent !== false,
       wasHostPresent: item.wasHostPresent === true,
       previewAvailable: item.previewAvailable === true || !!item.previewPayload,

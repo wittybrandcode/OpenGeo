@@ -229,10 +229,9 @@ class LayersPanel {
     // Color Swatch
     const swatch = document.createElement('span'); swatch.className = 'feature-layer-swatch';
     const preview = item.previewPayload;
-    const firstLayerFill = (preview && Array.isArray(preview.layers) && preview.layers[0] && Array.isArray(preview.layers[0].fillColor))
-      ? preview.layers[0].fillColor
-      : null;
-    const rawFill = firstLayerFill || (preview && Array.isArray(preview.fillColor) ? preview.fillColor : null);
+    const firstLayer = preview && Array.isArray(preview.layers) && preview.layers[0] ? preview.layers[0] : null;
+    const firstLayerCol = firstLayer && (Array.isArray(firstLayer.fillColor) ? firstLayer.fillColor : (Array.isArray(firstLayer.strokeColor) ? firstLayer.strokeColor : null));
+    const rawFill = firstLayerCol || (preview && (Array.isArray(preview.fillColor) ? preview.fillColor : (Array.isArray(preview.strokeColor) ? preview.strokeColor : null))) || null;
     let colorHex = '#10b981';
     if (rawFill && rawFill.length >= 3) {
       const r = Math.round(rawFill[0] * 255);
@@ -297,6 +296,24 @@ class LayersPanel {
       editStyle.addEventListener('click', () => this._openStyleModal(item));
     }
 
+    // Per-Layer Theme Color Lock (protects custom colors from Strict Theme Enforcement)
+    const isColorLocked = item.colorLocked === true;
+    const lockBtn = this._button(
+      isColorLocked ? 'lock' : 'unlock',
+      isColorLocked
+        ? 'Color locked — protected from active Theme Palette changes (click to unlock)'
+        : 'Following active Theme Palette — click to lock custom color'
+    );
+    lockBtn.classList.add('feature-layer-color-lock');
+    if (isColorLocked) lockBtn.classList.add('locked');
+    lockBtn.addEventListener('click', () => {
+      if (this.featureRegistry && typeof this.featureRegistry.setColorLocked === 'function') {
+        this.featureRegistry.setColorLocked(item.id, !isColorLocked);
+        const compCtx = this.app && this.app.systemContext && this.app.systemContext.comp;
+        if (compCtx && typeof compCtx.scheduleMetadataSave === 'function') compCtx.scheduleMetadataSave();
+      }
+    });
+
     // Send to AE if preview-only
     let send = null;
     if (!item.hostPresent && this.app.activeCompId) {
@@ -323,6 +340,7 @@ class LayersPanel {
     row.appendChild(swatch);
     row.appendChild(body);
     row.appendChild(focus);
+    row.appendChild(lockBtn);
     if (editStudioBtn) row.appendChild(editStudioBtn);
     if (editStyle) row.appendChild(editStyle);
     if (send) row.appendChild(send);
@@ -371,7 +389,14 @@ class LayersPanel {
       this.mergeNameInput.value = `Merged: ${names.slice(0, 2).join(' + ')}${names.length > 2 ? ` (+${names.length - 2})` : ''}`;
     }
 
-    // Color swatches
+    // Color swatches synced to active Color Palette
+    const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+    const palSwatches = palSvc && typeof palSvc.getSwatches === 'function' ? palSvc.getSwatches() : null;
+    const palTok = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+    if (Array.isArray(palSwatches) && palSwatches.length) {
+      this._paletteColors = palSwatches.slice();
+      this._selectedMergeColor = palTok.primary || palSwatches[0];
+    }
     if (this.mergeColorPalette) {
       while (this.mergeColorPalette.firstChild) {
         this.mergeColorPalette.removeChild(this.mergeColorPalette.firstChild);

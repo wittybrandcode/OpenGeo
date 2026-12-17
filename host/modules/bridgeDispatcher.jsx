@@ -61,7 +61,11 @@ var opengeoBridgeHandlers = {
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
   'pin.patchLive': { kind: 'json', run: function(args) { return opengeoPatchSpatialPinLive(args.compId, args.featureId, args.patch); } },
   'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
-  'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } }
+  'keyframe.clear': { kind: 'json', run: function(args) { return opengeoClearCameraKeyframes(args.compId); } },
+  'theme.syncController': { kind: 'json', run: function(args) { return opengeoThemeSyncController(args.compId, args.theme); } },
+  'theme.applyMapGrade': { kind: 'json', run: function(args) { return opengeoThemeApplyMapGrade(args.compId, args.grade); } },
+  'theme.readController': { kind: 'json', run: function(args) { return opengeoThemeReadController(args.compId); } },
+  'label.applyCategory': { kind: 'json', run: function(args) { return opengeoLabelApplyCategoryLive(args.compId, args.categoryId, args.profile, args.colors, args.lockedIds); } }
 };
 
 function opengeoBridgeFailureFromText(text, requestId, command) {

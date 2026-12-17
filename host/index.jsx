@@ -4,6 +4,8 @@
 
 #include "modules/json2.jsx"
 #include "modules/helpers.jsx"
+#include "modules/themeControllerHost.jsx"
+#include "modules/labelEngineHost.jsx"
 #include "modules/metadataSync.jsx"
 #include "modules/compositionAssets.jsx"
 #include "modules/compositionTiles.jsx"

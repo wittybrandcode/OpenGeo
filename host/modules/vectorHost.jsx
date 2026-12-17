@@ -657,6 +657,16 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '  hasVis ? ((vis && showLbl) ? 100 : 0) : value;\n' +
       '}';
   }
+  if (typeof opengeoLabelAttachToTextLayer === 'function' && payload && payload.labelProfile) {
+    try {
+      var rBgCmt = String(comment || '').replace(':label:', ':label_bg:');
+      opengeoLabelAttachToTextLayer(outerComp, textLayer, {
+        category: 'region', bgComment: rBgCmt, bgName: textLayer.name + ' BG',
+        profile: payload.labelProfile, plateBg: payload.plateBg, plateText: payload.plateText || payload.labelColor,
+        accentColor: payload.fillColor, borderColor: payload.fillColor, addMarkers: true, applyOwnMotion: false
+      });
+    } catch (rLblBgErr) {}
+  }
   return textLayer;
 }
 
@@ -1341,8 +1351,18 @@ function opengeoFeatureUpdateStyle(compId, featureId, style) {
           }
           updated++;
         }
-      } else if (role.indexOf('label:') === 0 && s.showLabel !== undefined) {
-        layer.enabled = !!s.showLabel;
+      } else if (role.indexOf('label:') === 0) {
+        if (s.showLabel !== undefined) layer.enabled = !!s.showLabel;
+        if (s.labelColor instanceof Array && s.labelColor.length >= 3) {
+          try {
+            var vTxtSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
+            if (vTxtSrc) {
+              var vTd = vTxtSrc.value;
+              vTd.fillColor = [Number(s.labelColor[0]) || 0, Number(s.labelColor[1]) || 0, Number(s.labelColor[2]) || 0];
+              vTxtSrc.setValue(vTd);
+            }
+          } catch (eLblCol) {}
+        }
         updated++;
       }
     }

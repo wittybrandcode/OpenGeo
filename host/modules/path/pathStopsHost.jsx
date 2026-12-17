@@ -109,12 +109,15 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
               (cFill.property('ADBE Vector Fill Color') || cFill.property(4)).expression = 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
             }
           }
+          var stopRimCol = (payload.rimStrokeColor instanceof Array && payload.rimStrokeColor.length >= 3)
+            ? [payload.rimStrokeColor[0], payload.rimStrokeColor[1], payload.rimStrokeColor[2], 1]
+            : [1, 1, 1, 1];
           var cStr = cC.addProperty('ADBE Vector Graphic - Stroke');
           if (cStr) {
             var csC = cStr.property('ADBE Vector Stroke Color') || cStr.property(3);
             if (csC) {
               if (discStyle === 'ring') csC.expression = 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
-              else csC.setValue([1, 1, 1, 1]);
+              else csC.setValue(stopRimCol);
             }
             var csW = cStr.property('ADBE Vector Stroke Width') || cStr.property(5);
             if (csW) csW.setValue(discStyle === 'ring' ? 3.5 : 2.5);
@@ -206,16 +209,22 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
         lbl.comment = featurePrefix + 'stop_' + stopIdx + '_label';
         lbl.threeDLayer = true;
         try {
-          var srcText = lbl.property('Source Text');
-          var doc = srcText.value;
-          doc.fontSize = 24;
-          doc.fillColor = [1, 1, 1];
-          doc.applyStroke = true;
-          doc.strokeColor = [0.06, 0.09, 0.14];
-          doc.strokeWidth = 3.5;
-          doc.strokeOverFill = false;
-          doc.justification = ParagraphJustification.CENTER_JUSTIFY;
-          srcText.setValue(doc);
+          var srcText = opengeoProp(opengeoProp(lbl, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || lbl.property('Source Text');
+          if (srcText) {
+            var doc = srcText.value;
+            doc.fontSize = 24;
+            var stTxtCol = (payload.plateText instanceof Array && payload.plateText.length >= 3) ? payload.plateText : [1, 1, 1];
+            doc.applyFill = true;
+            doc.fillColor = [stTxtCol[0], stTxtCol[1], stTxtCol[2]];
+            var stBgCol = (payload.plateBg instanceof Array && payload.plateBg.length >= 3) ? payload.plateBg : [0.05, 0.08, 0.14, 1];
+            var stLight = (0.299 * stBgCol[0] + 0.587 * stBgCol[1] + 0.114 * stBgCol[2]) > 0.65;
+            doc.applyStroke = !stLight;
+            doc.strokeColor = [0.06, 0.09, 0.14];
+            doc.strokeWidth = stLight ? 0 : 3.5;
+            doc.strokeOverFill = false;
+            doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+            srcText.setValue(doc);
+          }
         } catch (txtErr) {}
 
         var off = (stop.labelOffset instanceof Array && stop.labelOffset.length >= 2) ? stop.labelOffset : [0, -28];
@@ -288,7 +297,23 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           '}';
 
         var lblStyle = String(payload.labelStyle || 'pill');
-        if (lblStyle === 'pill' || lblStyle === 'tag') {
+        if (typeof opengeoLabelAttachToTextLayer === 'function' && payload.labelProfile) {
+          try {
+            var pEngBg = opengeoLabelAttachToTextLayer(outerComp, lbl, {
+              category: 'pathStop',
+              bgComment: featurePrefix + 'stop_' + stopIdx + '_bg',
+              bgName: 'OG - ' + stopName + ' - ' + roleTag + ' BG',
+              profile: payload.labelProfile,
+              plateBg: payload.plateBg,
+              plateText: payload.plateText,
+              accentColor: discColor,
+              borderColor: discColor,
+              addMarkers: false,
+              applyOwnMotion: false
+            });
+            if (pEngBg) added++;
+          } catch (pEngErr) {}
+        } else if (lblStyle === 'pill' || lblStyle === 'tag') {
           try {
             var bg = outerComp.layers.addShape();
             if (bg) {
@@ -345,7 +370,10 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
                 }
                 var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
                 if (bgFill) {
-                  if (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)) (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)).setValue([0.05, 0.08, 0.14, 1]);
+                  var pPlateFill = (payload.plateBg instanceof Array && payload.plateBg.length >= 3)
+                    ? [payload.plateBg[0], payload.plateBg[1], payload.plateBg[2], 1]
+                    : [0.05, 0.08, 0.14, 1];
+                  if (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)) (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)).setValue(pPlateFill);
                   var bfo = bgFill.property('ADBE Vector Fill Opacity') || bgFill.property(5);
                   if (bfo) {
                     bfo.setValue(defBgOp);

@@ -126,6 +126,12 @@ class CompositionController {
         bearing: Number.isFinite(Number(liveCamera.bearing)) ? Number(liveCamera.bearing) : state.bearing
       }) : state;
       this.hydrate(mergedState, compId);
+      if (state.colorPalette && this.app.colorPaletteService && typeof this.app.colorPaletteService.restoreForComposition === 'function') {
+        try { this.app.colorPaletteService.restoreForComposition(state.colorPalette); } catch (_palRestErr) {}
+      }
+      if (state.labelProfiles && this.app.labelStyleService && typeof this.app.labelStyleService.restoreForComposition === 'function') {
+        try { this.app.labelStyleService.restoreForComposition(state.labelProfiles); } catch (_lblRestErr) {}
+      }
       if (this.app.syncEngine) {
         this.app.syncEngine._lastAeCamState = liveCamera
           ? `${liveCamera.lat}_${liveCamera.lng}_${liveCamera.zoom}_${liveCamera.bearing || 0}_${liveCamera.pitch || 0}`
@@ -209,6 +215,13 @@ class CompositionController {
       if (!compId || this.app._suppressViewportEffects || this.app.activeCompId !== compId ||
           this.loadRevision !== loadRevision || !this.app.session || this.app.session.documentId !== documentId) return;
       try {
+        if (this.app.session && this.app.colorPaletteService && typeof this.app.colorPaletteService.getActive === 'function') {
+          const ap = this.app.colorPaletteService.getActive();
+          this.app.session.colorPalette = ap ? (ap.builtIn ? ap.id : ap) : null;
+        }
+        if (this.app.session && this.app.labelStyleService && typeof this.app.labelStyleService.getAllProfiles === 'function') {
+          this.app.session.labelProfiles = this.app.labelStyleService.getAllProfiles();
+        }
         await this.app.metadataManager.saveToComp(compId, this.app.viewport, this.app.tileManager, this.app.session);
       } catch (saveErr) {
         console.warn('[CompositionController] Scheduled metadata save failed:', saveErr && saveErr.message ? saveErr.message : saveErr);
