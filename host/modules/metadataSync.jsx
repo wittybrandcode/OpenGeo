@@ -118,7 +118,7 @@ function opengeoSetCompMetadata(compId, dataString) {
     if (!parsedMetadata || typeof parsedMetadata !== 'object' || !parsedMetadata.opengeo || typeof parsedMetadata.opengeo !== 'object') {
       return 'error: [METADATA_INVALID] OpenGeo metadata root is missing';
     }
-    if (parsedMetadata.opengeo.features !== undefined && (!(parsedMetadata.opengeo.features instanceof Array) || parsedMetadata.opengeo.features.length > 500)) {
+    if (parsedMetadata.opengeo.features !== undefined && (!((Object.prototype.toString.call(parsedMetadata.opengeo.features) === '[object Array]')) || parsedMetadata.opengeo.features.length > 500)) {
       return 'error: [METADATA_FEATURE_LIMIT] Composition feature registry is invalid';
     }
     var comp = ensureComp(compId);

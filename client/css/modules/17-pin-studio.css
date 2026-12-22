@@ -4,15 +4,14 @@
  * ============================================================================ */
 
 .pin-studio-badge {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: var(--accent-default, #10b981);
-  color: var(--accent-default, #10b981);
+  background: var(--btn-fill-selected, #143d2f);
+  border: none;
+  color: var(--btn-fill-selected-text, #6ee7b7);
 }
 
 #spatial-pin-modal .og-studio-tool-btn.pin-tool-active {
-  background: rgba(16, 185, 129, 0.18);
-  border-color: var(--accent-default, #10b981);
-  color: #d1fae5;
+  background: var(--btn-fill-selected, #143d2f);
+  color: var(--btn-fill-selected-text, #6ee7b7);
 }
 
 .pin-studio-inspector {
@@ -112,20 +111,19 @@
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
-  transition: border-color 0.12s ease, transform 0.1s ease;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
 }
 
 .pin-color-pill:hover {
-  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
   transform: scale(1.06);
 }
 
 .pin-color-pill.active {
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 1px var(--accent-default, #10b981);
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px var(--accent-default, #10b981);
 }
 
 .pin-color-custom {
@@ -133,8 +131,8 @@
   height: 22px;
   padding: 1px;
   margin-left: 2px;
-  background: var(--bg-input, #121212);
-  border: 1px solid var(--border-focus, #505050);
+  background: var(--input-fill-bg, #131313);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
 }
@@ -217,25 +215,25 @@
 .pin-manager-act-btn {
   width: 22px;
   height: 22px;
-  border: 1px solid var(--border-color, #363636);
+  border: none;
   border-radius: 0px;
-  background: var(--bg-toolbar, #1f1f1f);
-  color: var(--text-secondary, #cbd5e1);
+  background: var(--btn-fill-bg, #272727);
+  color: var(--btn-fill-muted-text, #a1a8b3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .pin-manager-act-btn:hover {
-  background: var(--bg-hover, #2a2a2a);
+  background: var(--btn-fill-hover, #333333);
   color: #ffffff;
 }
 
 .pin-manager-act-btn.danger:hover {
-  background: rgba(239, 68, 68, 0.25);
-  border-color: rgba(239, 68, 68, 0.6);
-  color: #fecaca;
+  background: var(--btn-fill-danger, #3f1d20);
+  color: var(--btn-fill-danger-text, #fca5a5);
 }
 
 .pin-manager-empty {

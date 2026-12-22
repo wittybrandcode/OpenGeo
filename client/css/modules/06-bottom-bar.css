@@ -1,12 +1,13 @@
-/* Bottom Bar */
+/* Bottom Bar — Two-Zone Fill-Only Dock (Features Left | Utilities Right) */
 .bottom-bar {
-  height: 32px;
+  height: 38px;
   background: var(--bg-toolbar);
-  border-top: 1px solid var(--border-color);
+  border-top: 1px solid #2b2b2b;
   display: flex;
   align-items: center;
-  padding: 0 var(--spacing-sm);
-  gap: 6px;
+  justify-content: space-between;
+  padding: 0 8px;
+  gap: 8px;
   flex-shrink: 0;
   box-sizing: border-box;
   position: relative;
@@ -18,57 +19,127 @@
   z-index: calc(var(--z-search-bar, 500) + 10);
 }
 
+.bottom-dock-zone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
 .bottom-group {
   display: flex;
   align-items: center;
   gap: 3px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: #131313;
+  border: none;
   border-radius: 0px;
-  padding: 1px 2px;
+  padding: 3px;
 }
 
 .bottom-btn {
-  height: 22px;
+  height: 26px;
   border: none;
-  background: transparent;
+  background: var(--btn-fill-subtle, #202020);
   border-radius: 0px;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
+  gap: 5px;
+  padding: 0 8px;
   font-family: var(--font-family);
   font-size: var(--font-xs);
   color: var(--text-secondary);
-  transition: background 0.12s, color 0.12s;
+  transition: background 0.12s ease, color 0.12s ease;
   white-space: nowrap;
   box-sizing: border-box;
 }
 
-.bottom-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.bottom-btn:hover { background: var(--btn-fill-hover, #333333); color: #ffffff; }
 
 .bottom-btn svg {
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }
+
+/* Primary Core Map Feature Buttons (Highlighted Left Zone) */
+.bottom-feature-btn {
+  height: 26px;
+  padding: 0 10px;
+  gap: 6px;
+  background: #262626;
+  color: #ededed;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.bottom-feature-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.15;
+}
+
+.bottom-feature-btn.feat-geojson svg { color: #10b981; }
+.bottom-feature-btn.feat-geojson:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
+.bottom-feature-btn.feat-arc svg { color: #f59e0b; }
+.bottom-feature-btn.feat-arc:hover { background: #3d2c11; color: #fcd34d; }
+.bottom-feature-btn.feat-path svg { color: #38bdf8; }
+.bottom-feature-btn.feat-path:hover { background: #113245; color: #7dd3fc; }
+.bottom-feature-btn.feat-pin svg { color: #34d399; }
+.bottom-feature-btn.feat-pin:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
+
+/* Feature Management & Styling Studios */
+.bottom-style-btn {
+  height: 26px;
+  padding: 0 9px;
+  gap: 5px;
+  background: #222222;
+  color: #d4d8e0;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.bottom-style-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.bottom-style-btn:hover { background: var(--btn-fill-hover, #333333); color: #ffffff; }
+.bottom-style-btn.feat-labels svg { color: #34d399; }
+
+/* Complementary Camera Motion & Project Utility Buttons (Right Zone) */
+.bottom-util-btn {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  background: #1f1f1f;
+  color: var(--btn-fill-muted-text, #a1a8b3);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.bottom-util-btn svg { width: 13px; height: 13px; }
+.bottom-util-btn:hover { background: var(--btn-fill-hover, #333333); color: #ededed; }
+.bottom-util-danger:hover { background: var(--btn-fill-danger, #3f1d20); color: var(--btn-fill-danger-text, #fca5a5); }
 
 .create-map-btn {
-  width: 24px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   justify-content: center;
-  color: #121212;
-  background: var(--accent-default);
-  border: 1px solid var(--accent-hover);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
+  border: none;
   border-radius: 0px;
 }
-.create-map-btn:hover { color: #121212; background: var(--accent-hover); }
-.create-map-btn svg { width: 14px; height: 14px; }
+.create-map-btn:hover { color: var(--btn-fill-primary-text, #081510); background: var(--btn-fill-primary-hover, #24ca90); }
+.create-map-btn svg { width: 14px; height: 14px; stroke-width: 2.4; }
 
 .keyframe-record-btn.active {
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.14);
+  color: #fca5a5;
+  background: var(--btn-fill-danger, #3f1d20);
 }
 
 .keyframe-record-btn.active svg { fill: currentColor; }
@@ -81,14 +152,15 @@
 }
 
 .status-text {
-  margin-left: auto;
-  font-size: 9px;
+  flex: 1 1 auto;
+  margin: 0 4px;
+  text-align: center;
+  font-size: 9.5px;
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  flex-shrink: 1;
 }
 
 /* ==========================================================================
@@ -113,8 +185,8 @@
 .quality-radio-group {
   display: inline-flex;
   align-items: center;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  background: var(--input-fill-bg, #131313);
+  border: none;
   border-radius: 0px;
   padding: 2px;
   gap: 2px;
@@ -187,11 +259,11 @@
 /* Sovereign primary Finalize button */
 .sovereign-finalize-btn {
   height: 24px;
-  background: var(--accent-default) !important;
-  color: #121212 !important;
-  border: 1px solid var(--accent-hover) !important;
-  border-radius: 0px !important;
-  padding: 0 10px 0 8px;
+  background: var(--btn-fill-primary, #10b981) !important;
+  color: var(--btn-fill-primary-text, #081510) !important;
+  border: none !important;
+  border-radius: 0px;
+  padding: 0 11px 0 9px;
   font-weight: 700 !important;
   font-size: 11px !important;
   letter-spacing: 0.3px;
@@ -200,15 +272,15 @@
   gap: 6px !important;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.14s ease !important;
+  transition: background 0.14s ease !important;
 }
 
 .sovereign-finalize-btn:hover {
-  background: var(--accent-hover) !important;
+  background: var(--btn-fill-primary-hover, #24ca90) !important;
 }
 
 .sovereign-finalize-btn:active {
-  background: var(--accent-active) !important;
+  background: var(--btn-fill-primary-active, #059669) !important;
 }
 
 .sovereign-finalize-btn .finalize-icon {
@@ -219,6 +291,46 @@
 
 .sovereign-finalize-btn span {
   font-weight: 700;
+}
+
+.easing-studio-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.easing-preset-select {
+  height: 26px;
+  font-size: 10px;
+  padding: 0 20px 0 6px;
+  background: var(--input-fill-bg, #131313);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 5px center;
+  background-size: 11px 11px;
+  -webkit-appearance: none;
+  appearance: none;
+  color: var(--text-primary);
+  border: none;
+  border-radius: 0px;
+  outline: none;
+  cursor: pointer;
+  color-scheme: dark;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.easing-preset-select:hover {
+  background-color: var(--input-fill-hover, #181818);
+}
+
+.easing-preset-select:focus {
+  background-color: var(--input-fill-focus, #151f1b);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
+}
+
+.easing-preset-select option {
+  background: var(--bg-panel, #181818);
+  color: var(--text-primary, #ededed);
 }
 
 /* Preflight tile estimate badge for Finalize */

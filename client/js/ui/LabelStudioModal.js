@@ -531,7 +531,7 @@
       let bgMode = this._bgMode;
       if (bgMode === 'auto') {
         const pal = this._palette && typeof this._palette.getActive === 'function' ? this._palette.getActive() : null;
-        const src = pal && pal.mapStyle ? pal.mapStyle.source : 'esri';
+        const src = pal && pal.mapStyle ? (pal.mapStyle.tileSource || pal.mapStyle.source || 'esri') : 'esri';
         bgMode = src === 'cartoLight' ? 'light' : (src === 'cartoDark' ? 'dark' : 'satellite');
       }
       ctx.clearRect(0, 0, W, H);

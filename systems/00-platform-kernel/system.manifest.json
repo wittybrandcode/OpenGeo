@@ -37,6 +37,7 @@
     "StudioWorkspaceController",
     "Toast",
     "TooltipManager",
+    "NumericStepperEnhancer",
     "OperationPresenter",
     "ToolbarController"
   ],
@@ -89,6 +90,7 @@
       "js/core/AEBridge.js",
       "js/ui/Toast.js",
       "js/ui/TooltipManager.js",
+      "js/ui/NumericStepperEnhancer.js",
       "js/ui/OperationPresenter.js",
       "js/ui/DialogManager.js",
       "js/ui/SceneRefsPopover.js",

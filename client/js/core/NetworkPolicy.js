@@ -91,4 +91,5 @@ class NetworkPolicy {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = NetworkPolicy;
-else if (typeof window !== 'undefined') window.NetworkPolicy = NetworkPolicy;
+
+if (typeof window !== 'undefined') window.NetworkPolicy = NetworkPolicy;

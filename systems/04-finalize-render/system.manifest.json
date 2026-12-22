@@ -14,7 +14,9 @@
     "FinalizeStateMachine",
     "FinalizeTimelineScanner",
     "FinalizeTransactionManager",
-    "FinalizeController"
+    "FinalizeController",
+    "FinalizeBudgetEvaluator",
+    "FinalizeArtifactCleanup"
   ],
   "client": {
     "partials": [],
@@ -23,6 +25,8 @@
       "js/core/fsm/FinalizeStateMachine.js",
       "js/core/FinalizeTimelineScanner.js",
       "js/core/FinalizeTransactionManager.js",
+      "js/core/FinalizeBudgetEvaluator.js",
+      "js/core/FinalizeArtifactCleanup.js",
       "js/core/FinalizeController.js"
     ]
   },

@@ -143,12 +143,16 @@
       } finally {
         ch.inFlight = false;
         this._activeCount = Math.max(0, this._activeCount - 1);
-        this._emitState();
         for (let i = 0; i < waiters.length; i++) {
           try { waiters[i](result); } catch (_wErr) {}
         }
         if (ch.pendingFn && !ch.timer) {
           this._drain(key);
+        } else {
+          if (!ch.timer && !ch.pendingFn && !ch.inFlight && ch.pendingWaiters.length === 0) {
+            this._channels.delete(String(key || 'default'));
+          }
+          this._emitState();
         }
       }
     }
@@ -165,6 +169,7 @@
       for (let i = 0; i < waiters.length; i++) {
         try { waiters[i](false); } catch (_e) {}
       }
+      if (!ch.inFlight) this._channels.delete(String(key || 'default'));
     }
 
     cancelAll() {

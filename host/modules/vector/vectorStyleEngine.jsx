@@ -111,7 +111,7 @@ $._opengeo.vector = $._opengeo.vector || {};
   }
 
   function patchPerGroupStyles(layer, comp, gStyles) {
-    if (!layer || !(gStyles instanceof Array) || !gStyles.length) return;
+    if (!layer || !((Object.prototype.toString.call(gStyles) === '[object Array]')) || !gStyles.length) return;
     try {
       var rootC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
       if (!rootC || rootC.numProperties <= 0) return;
@@ -126,10 +126,10 @@ $._opengeo.vector = $._opengeo.vector || {};
           var item = grpC.property(ci);
           if (!item) continue;
           if (item.matchName === 'ADBE Vector Graphic - Fill') {
-            if (gs.fillColor instanceof Array && item.property('ADBE Vector Fill Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Fill Color'), comp, gs.fillColor);
+            if ((Object.prototype.toString.call(gs.fillColor) === '[object Array]') && item.property('ADBE Vector Fill Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Fill Color'), comp, gs.fillColor);
             if (gs.fillOpacity !== undefined && item.property('ADBE Vector Fill Opacity')) opengeoSetPropValueSafe(item.property('ADBE Vector Fill Opacity'), comp, Number(gs.fillOpacity));
           } else if (item.matchName === 'ADBE Vector Graphic - Stroke') {
-            if (gs.strokeColor instanceof Array && item.property('ADBE Vector Stroke Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Stroke Color'), comp, gs.strokeColor);
+            if ((Object.prototype.toString.call(gs.strokeColor) === '[object Array]') && item.property('ADBE Vector Stroke Color')) opengeoSetPropValueSafe(item.property('ADBE Vector Stroke Color'), comp, gs.strokeColor);
           }
         }
       }

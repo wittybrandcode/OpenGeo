@@ -9,18 +9,33 @@ class ProjectMapsPanel {
     this.session = (isDeps && appOrDeps.session) || (this.app && this.app.session) || null;
 
     this.modal = document.getElementById('project-maps-modal');
+    this.panel = document.getElementById('project-maps-panel');
     this.listElement = document.getElementById('project-maps-list');
+    this.countElement = document.getElementById('project-maps-count');
     this.openButton = document.getElementById('project-maps-btn');
+    this.createButton = document.getElementById('project-maps-create');
     this.closeButton = document.getElementById('project-maps-close');
+    this.footerCloseButton = document.getElementById('project-maps-footer-close');
+    this.captureActiveButton = document.getElementById('project-maps-capture-active');
     this.refreshButton = document.getElementById('project-maps-refresh');
     this.thumbnailProcessor = typeof ThumbnailProcessor !== 'undefined' ? new ThumbnailProcessor() : null;
     this._revision = 0;
     this._previousFocus = null;
     this._unsubscribeThumbnail = null;
     this._autoPlayTimers = new Set();
+    this._activeMapEntry = null;
     this._onOpen = () => this.open();
+    this._onCreateNew = () => this._createNewMap();
     this._onClose = () => this.close();
     this._onRefresh = () => this.refresh();
+    this._onCaptureActive = () => {
+      if (this._activeMapEntry && this._activeMapEntry.button && !this._activeMapEntry.button.disabled) {
+        this._captureThumbnail(this._activeMapEntry.map, this._activeMapEntry.button, this._activeMapEntry.statusElement);
+      }
+    };
+    this._onBackdropClick = event => {
+      if (event.target === this.modal) this.close();
+    };
     this._onKeyDown = event => {
       if (!this.modal || !this.modal.classList.contains('visible')) return;
       const openDialog = document.getElementById('opengeo-dialog');
@@ -37,8 +52,12 @@ class ProjectMapsPanel {
       }
     };
     if (this.openButton) this.openButton.addEventListener('click', this._onOpen);
+    if (this.createButton) this.createButton.addEventListener('click', this._onCreateNew);
     if (this.closeButton) this.closeButton.addEventListener('click', this._onClose);
+    if (this.footerCloseButton) this.footerCloseButton.addEventListener('click', this._onClose);
+    if (this.captureActiveButton) this.captureActiveButton.addEventListener('click', this._onCaptureActive);
     if (this.refreshButton) this.refreshButton.addEventListener('click', this._onRefresh);
+    if (this.modal) this.modal.addEventListener('click', this._onBackdropClick);
     document.addEventListener('keydown', this._onKeyDown);
     this._onThumbnailUpdated = () => {
       if (this.modal && this.modal.classList.contains('visible')) {
@@ -59,7 +78,8 @@ class ProjectMapsPanel {
     this._previousFocus = document.activeElement;
     this.modal.classList.add('visible');
     this.modal.setAttribute('aria-hidden', 'false');
-    if (this.closeButton) this.closeButton.focus();
+    if (this.panel && typeof this.panel.focus === 'function') this.panel.focus();
+    else if (this.closeButton && typeof this.closeButton.focus === 'function') this.closeButton.focus();
     this.refresh();
   }
 
@@ -88,13 +108,29 @@ class ProjectMapsPanel {
     }
   }
 
+  _createNewMap() {
+    this.close();
+    const createCompBtn = typeof document !== 'undefined' ? document.getElementById('create-comp-btn') : null;
+    if (createCompBtn && typeof createCompBtn.click === 'function') {
+      createCompBtn.click();
+    }
+  }
+
   _renderMaps(maps, result) {
     this._clearList();
+    this._activeMapEntry = null;
+    if (this.countElement) {
+      this.countElement.textContent = maps.length === 1 ? '1 Map' : `${maps.length} Maps`;
+    }
     if (!maps.length) {
-      this._renderMessage('No OpenGeo maps in this project. Use + to create the first map.', 'map');
+      if (this.captureActiveButton) this.captureActiveButton.disabled = true;
+      this._renderMessage('No OpenGeo maps in this project yet.', 'map', true);
       return;
     }
     maps.forEach(map => this.listElement.appendChild(this._createCard(map, true)));
+    if (this.captureActiveButton) {
+      this.captureActiveButton.disabled = !(this._activeMapEntry && this._activeMapEntry.button && !this._activeMapEntry.button.disabled);
+    }
     if (result.truncated) {
       const note = document.createElement('div');
       note.className = 'project-maps-note';
@@ -161,9 +197,13 @@ class ProjectMapsPanel {
         stripImg.alt = '';
         stripImg.referrerPolicy = 'no-referrer';
 
+        const liveCanvas = document.createElement('canvas');
+        liveCanvas.className = 'project-map-live-canvas';
+        const liveCtx = liveCanvas.getContext ? liveCanvas.getContext('2d') : null;
+
         const scrubBar = document.createElement('div');
         scrubBar.className = 'project-map-scrub-bar';
-        scrubBar.title = 'Scrub map timeline preview';
+        scrubBar.setAttribute('aria-label', 'Scrub map timeline preview');
 
         const scrubFill = document.createElement('div');
         scrubFill.className = 'project-map-scrub-fill';
@@ -181,6 +221,7 @@ class ProjectMapsPanel {
 
         stripContainer.appendChild(stripImg);
         thumbnail.appendChild(stripContainer);
+        thumbnail.appendChild(liveCanvas);
         thumbnail.appendChild(scrubBar);
 
         const videoBadge = document.createElement('span');
@@ -194,9 +235,15 @@ class ProjectMapsPanel {
         playPoly.setAttribute('points', '5 3 19 12 5 21 5 3');
         playSvg.appendChild(playPoly);
         videoBadge.appendChild(playSvg);
-        videoBadge.appendChild(document.createTextNode(' Preview'));
+        videoBadge.appendChild(document.createTextNode(isSequence ? ` Live · ${frameCount}f` : ` Preview · ${frameCount}f`));
         thumbnail.appendChild(videoBadge);
 
+        let autoPlayTimer = null;
+        let isHovered = false;
+        let currentFrame = 0;
+        const totalDuration = Math.max(1, Number(map.duration) || 10);
+
+        const seqImages = [];
         if (!isSequence) {
           stripImg.style.width = `${frameCount * 100}%`;
           stripImg.style.objectFit = 'cover';
@@ -205,25 +252,76 @@ class ProjectMapsPanel {
           stripImg.style.width = '100%';
           stripImg.style.objectFit = 'contain';
           stripImg.style.padding = '4px';
-          // Preload sequence frames in browser cache for instant 60fps frame swapping
+          // Preload sequence frames into Image objects for zero-flicker canvas playback
           for (let sIdx = 0; sIdx < sequenceUrls.length; sIdx++) {
             const pre = new Image();
+            pre.referrerPolicy = 'no-referrer';
+            const capturedIdx = sIdx;
+            pre.onload = () => {
+              if (isHovered && currentFrame === capturedIdx) setFrame(capturedIdx);
+            };
             pre.src = sequenceUrls[sIdx];
+            seqImages.push(pre);
           }
         }
 
-        let autoPlayTimer = null;
-        let currentFrame = 0;
-        const totalDuration = Math.max(1, Number(map.duration) || 10);
+        const drawCanvasFrame = (imgEl) => {
+          if (!liveCtx || !imgEl || !imgEl.complete || !imgEl.naturalWidth) return false;
+          const rect = thumbnail.getBoundingClientRect();
+          const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+          const cssW = Math.max(1, Math.round(rect.width || 256));
+          const cssH = Math.max(1, Math.round(rect.height || 150));
+          const cw = Math.round(cssW * dpr);
+          const ch = Math.round(cssH * dpr);
+          if (liveCanvas.width !== cw || liveCanvas.height !== ch) {
+            liveCanvas.width = cw;
+            liveCanvas.height = ch;
+          }
+          const iw = imgEl.naturalWidth;
+          const ih = imgEl.naturalHeight;
+          try {
+            // Solid dark background prevents static cover bleed-through
+            liveCtx.fillStyle = '#0b1116';
+            liveCtx.fillRect(0, 0, cw, ch);
+            // Ambient cover fill
+            const coverScale = Math.max(cw / iw, ch / ih);
+            const covW = iw * coverScale;
+            const covH = ih * coverScale;
+            liveCtx.save();
+            liveCtx.globalAlpha = 0.36;
+            liveCtx.drawImage(imgEl, (cw - covW) / 2, (ch - covH) / 2, covW, covH);
+            liveCtx.restore();
+            // Crisp uncropped foreground contain frame
+            const pad = Math.round(4 * dpr);
+            const containScale = Math.min((cw - pad * 2) / iw, (ch - pad * 2) / ih);
+            const conW = iw * containScale;
+            const conH = ih * containScale;
+            liveCtx.drawImage(imgEl, (cw - conW) / 2, (ch - conH) / 2, conW, conH);
+            return true;
+          } catch (_drawErr) {
+            return false;
+          }
+        };
 
         const setFrame = (idx) => {
           const clamped = Math.max(0, Math.min(frameCount - 1, idx));
-          if (isSequence && sequenceUrls[clamped]) {
-            image.src = sequenceUrls[clamped];
-            if (stripImg) stripImg.src = sequenceUrls[clamped];
+          if (isSequence && seqImages[clamped]) {
+            if (drawCanvasFrame(seqImages[clamped])) {
+              liveCanvas.classList.add('active');
+              stripContainer.classList.remove('active');
+            } else {
+              // Bulletproof fallback if image is still decoding or canvas draw is blocked in CEP
+              stripImg.src = sequenceUrls[clamped];
+              stripImg.style.transform = 'none';
+              stripContainer.classList.add('active');
+              liveCanvas.classList.remove('active');
+            }
+            thumbnail.classList.add('playing-motion');
           } else if (stripImg) {
             const offsetPct = (clamped / frameCount) * 100;
             stripImg.style.transform = `translateX(-${offsetPct}%)`;
+            stripContainer.classList.add('active');
+            thumbnail.classList.add('playing-motion');
           }
           const pct = (clamped / Math.max(1, frameCount - 1)) * 100;
           scrubHandle.style.left = `${pct}%`;
@@ -232,8 +330,16 @@ class ProjectMapsPanel {
           const currentSec = (clamped / Math.max(1, frameCount - 1)) * totalDuration;
           const mins = Math.floor(currentSec / 60);
           const secs = (currentSec % 60).toFixed(1);
-          timecodeBadge.textContent = `${mins > 0 ? mins + ':' : ''}${secs.padStart(4, '0')}s • Frame ${clamped + 1}/${frameCount}`;
-          timecodeBadge.style.left = `${pct}%`;
+          timecodeBadge.textContent = `${mins > 0 ? mins + ':' : ''}${secs.padStart(4, '0')}s • ${clamped + 1}/${frameCount}`;
+          timecodeBadge.style.left = `${Math.max(18, Math.min(82, pct))}%`;
+        };
+
+        const resetScrubUi = () => {
+          currentFrame = 0;
+          scrubHandle.style.left = '0%';
+          scrubFill.style.width = '0%';
+          timecodeBadge.textContent = '00:00';
+          timecodeBadge.style.left = '18%';
         };
 
         const startAutoPlay = () => {
@@ -241,14 +347,16 @@ class ProjectMapsPanel {
             clearInterval(autoPlayTimer);
             this._autoPlayTimers.delete(autoPlayTimer);
           }
+          videoBadge.classList.add('playing');
           autoPlayTimer = setInterval(() => {
             currentFrame = (currentFrame + 1) % frameCount;
             setFrame(currentFrame);
-          }, 110);
+          }, 95);
           this._autoPlayTimers.add(autoPlayTimer);
         };
 
         const stopAutoPlay = () => {
+          videoBadge.classList.remove('playing');
           if (autoPlayTimer) {
             clearInterval(autoPlayTimer);
             this._autoPlayTimers.delete(autoPlayTimer);
@@ -257,25 +365,17 @@ class ProjectMapsPanel {
         };
 
         card.addEventListener('mouseenter', () => {
+          isHovered = true;
           scrubBar.classList.add('active');
-          if (!isSequence) stripContainer.classList.add('active');
           currentFrame = 0;
           setFrame(0);
           startAutoPlay();
         });
 
-        const handleScrubMove = (e) => {
+        scrubBar.addEventListener('mouseenter', () => {
           stopAutoPlay();
-          const rect = thumbnail.getBoundingClientRect();
-          if (rect.width > 0) {
-            const relX = Math.max(0, Math.min(rect.width - 1, e.clientX - rect.left));
-            const progress = relX / rect.width;
-            const targetFrame = Math.floor(progress * frameCount);
-            setFrame(targetFrame);
-          }
-        };
+        });
 
-        card.addEventListener('mousemove', handleScrubMove);
         scrubBar.addEventListener('mousemove', (e) => {
           e.stopPropagation();
           stopAutoPlay();
@@ -283,17 +383,23 @@ class ProjectMapsPanel {
           if (sRect.width > 0) {
             const relX = Math.max(0, Math.min(sRect.width - 1, e.clientX - sRect.left));
             const progress = relX / sRect.width;
-            const targetFrame = Math.floor(progress * frameCount);
-            setFrame(targetFrame);
+            currentFrame = Math.floor(progress * frameCount);
+            setFrame(currentFrame);
           }
         });
 
+        scrubBar.addEventListener('mouseleave', () => {
+          if (isHovered) startAutoPlay();
+        });
+
         card.addEventListener('mouseleave', () => {
+          isHovered = false;
           stopAutoPlay();
           scrubBar.classList.remove('active');
-          if (!isSequence) stripContainer.classList.remove('active');
-          image.src = url;
-          setFrame(0);
+          liveCanvas.classList.remove('active');
+          stripContainer.classList.remove('active');
+          thumbnail.classList.remove('playing-motion');
+          resetScrubUi();
         });
       }
     }
@@ -331,10 +437,18 @@ class ProjectMapsPanel {
     cardActions.appendChild(captureButton);
 
     const body = document.createElement('div'); body.className = 'project-map-card-body';
+    const cardHead = document.createElement('div'); cardHead.className = 'project-map-card-head';
     const name = document.createElement('strong'); name.textContent = map.displayName || map.compName || 'OpenGeo Map';
+    const badges = document.createElement('div'); badges.className = 'project-map-badges';
+    if (map.active) badges.appendChild(this._badge('Active'));
+    if (map.isFinalized) badges.appendChild(this._badge('Final'));
+    if (map.needsRepair) badges.appendChild(this._badge('Repair', true));
+    cardHead.appendChild(name);
+    if (badges.childNodes.length > 0) cardHead.appendChild(badges);
+    const providerLabel = map.providerId ? String(map.providerId).toUpperCase() : 'LOCAL';
     const details = document.createElement('span');
-    details.textContent = `${Number(map.width) || 0}×${Number(map.height) || 0} · ${map.providerId || 'local'} · ${Number(map.featureCount) || 0} layers`;
-    body.appendChild(name); body.appendChild(details);
+    details.textContent = `${Number(map.width) || 0}×${Number(map.height) || 0} · ${providerLabel} · ${Number(map.featureCount) || 0} layers`;
+    body.appendChild(cardHead); body.appendChild(details);
 
     const captureStatus = document.createElement('div');
     captureStatus.className = 'project-map-capture-status';
@@ -347,7 +461,7 @@ class ProjectMapsPanel {
     } else if (!map.active) {
       captureStatus.textContent = 'Open this map to capture its preview.';
     } else {
-      captureStatus.textContent = map.thumbnailPath ? 'Preview cover selected' : 'No preview cover selected';
+      captureStatus.textContent = map.thumbnailPath ? 'Hover to preview · Click camera to refresh' : 'Click camera to capture preview';
     }
     body.appendChild(captureStatus);
     captureButton.addEventListener('click', event => {
@@ -355,12 +469,9 @@ class ProjectMapsPanel {
       event.stopPropagation();
       this._captureThumbnail(map, captureButton, captureStatus);
     });
-
-    const badges = document.createElement('div'); badges.className = 'project-map-badges';
-    if (map.active) badges.appendChild(this._badge('Active'));
-    if (map.isFinalized) badges.appendChild(this._badge('Final'));
-    if (map.needsRepair) badges.appendChild(this._badge('Needs repair', true));
-    body.appendChild(badges);
+    if (map.active) {
+      this._activeMapEntry = { map, button: captureButton, statusElement: captureStatus };
+    }
     openButton.appendChild(thumbnail); openButton.appendChild(body);
     openButton.addEventListener('click', () => this._openMap(map, openButton));
     card.appendChild(openButton);
@@ -448,16 +559,42 @@ class ProjectMapsPanel {
       const captureOptions = {
         viewportWidth: this.app.viewport && this.app.viewport.width,
         viewportHeight: this.app.viewport && this.app.viewport.height,
+        bufferX: this.app.mapRenderer && this.app.mapRenderer.bufferX,
+        bufferY: this.app.mapRenderer && this.app.mapRenderer.bufferY,
         frameWidth: this.app.mapState && this.app.mapState.frameWidth,
         frameHeight: this.app.mapState && this.app.mapState.frameHeight
       };
       const optimized = await this.thumbnailProcessor.captureCanvas(sourceCanvas, result.thumbnailTargetPath, captureOptions);
 
-      // Generate multi-frame sequence and filmstrip for rich hover scrubbing!
+      // Generate real animated timeline sequence (up to 24 frames) or vivid Ken Burns sequence (18 frames)
+      let frameCanvases = [];
       try {
-        const frameCanvases = typeof this.thumbnailProcessor.generateCinematicFrames === 'function'
-          ? this.thumbnailProcessor.generateCinematicFrames(sourceCanvas, 10, captureOptions)
-          : [];
+        let trajectory = null;
+        try {
+          trajectory = await this.app.aeBridge.invoke('trajectory.scan', { compId: map.compId, sampleStep: 1 }, { timeoutMs: 15000 });
+        } catch (_scanErr) {
+          trajectory = null;
+        }
+        const trajFrames = Array.isArray(trajectory)
+          ? trajectory
+          : (trajectory && Array.isArray(trajectory.frames) ? trajectory.frames : []);
+        const hasMovement = typeof this.thumbnailProcessor.hasTrajectoryMovement === 'function'
+          ? this.thumbnailProcessor.hasTrajectoryMovement(trajFrames)
+          : trajFrames.length > 1;
+        if (hasMovement && typeof this.thumbnailProcessor.captureTrajectoryFrames === 'function') {
+          frameCanvases = await this.thumbnailProcessor.captureTrajectoryFrames(this.app, trajFrames, Object.assign({}, captureOptions, {
+            maxFrames: 24,
+            onProgress: (done, total) => {
+              if (statusElement) statusElement.textContent = `Capturing timeline ${done}/${total}...`;
+            }
+          }));
+        }
+        if (frameCanvases.length < 2 && typeof this.thumbnailProcessor.generateCinematicFrames === 'function') {
+          for (let ci = 0; ci < frameCanvases.length; ci++) {
+            if (frameCanvases[ci]) { frameCanvases[ci].width = 0; frameCanvases[ci].height = 0; }
+          }
+          frameCanvases = this.thumbnailProcessor.generateCinematicFrames(sourceCanvas, 18, captureOptions);
+        }
         if (frameCanvases && frameCanvases.length > 0) {
           const seqPattern = result.thumbnailTargetPath.replace(/\.png$/i, '_%d.png');
           if (typeof this.thumbnailProcessor.savePngSequence === 'function') {
@@ -475,6 +612,10 @@ class ProjectMapsPanel {
         }
       } catch (motionErr) {
         console.warn('[ProjectMapsPanel] Motion preview sequence generation skipped:', motionErr);
+      } finally {
+        for (let fi = 0; fi < frameCanvases.length; fi++) {
+          if (frameCanvases[fi]) { frameCanvases[fi].width = 0; frameCanvases[fi].height = 0; }
+        }
       }
 
       globalEventBus.emit('toast:show', {
@@ -584,13 +725,32 @@ class ProjectMapsPanel {
     }
   }
 
-  _renderMessage(message, icon) {
+  _renderMessage(message, icon, showCreateCta = false) {
     this._clearList();
+    this._activeMapEntry = null;
+    if (this.countElement) this.countElement.textContent = '0';
+    if (this.captureActiveButton) this.captureActiveButton.disabled = true;
     if (!this.listElement) return;
     const empty = document.createElement('div'); empty.className = 'project-maps-empty';
     const element = document.createElement('i'); element.setAttribute('data-lucide', icon || 'map');
     const text = document.createElement('span'); text.textContent = message;
-    empty.appendChild(element); empty.appendChild(text); this.listElement.appendChild(empty);
+    empty.appendChild(element); empty.appendChild(text);
+    if (showCreateCta) {
+      const cta = document.createElement('button');
+      cta.type = 'button';
+      cta.className = 'project-maps-empty-cta';
+      cta.title = 'Create your first OpenGeo map';
+      cta.setAttribute('aria-label', 'Create your first OpenGeo map');
+      const plusIcon = document.createElement('i');
+      plusIcon.setAttribute('data-lucide', 'plus');
+      const ctaLabel = document.createElement('span');
+      ctaLabel.textContent = 'Create New Map';
+      cta.appendChild(plusIcon);
+      cta.appendChild(ctaLabel);
+      cta.addEventListener('click', () => this._createNewMap());
+      empty.appendChild(cta);
+    }
+    this.listElement.appendChild(empty);
     if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.listElement }), 0);
   }
 
@@ -610,9 +770,14 @@ class ProjectMapsPanel {
     this._clearAutoPlayTimers();
     this._revision++;
     this._isOpeningMap = false;
+    this._activeMapEntry = null;
     if (this.openButton) this.openButton.removeEventListener('click', this._onOpen);
+    if (this.createButton) this.createButton.removeEventListener('click', this._onCreateNew);
     if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);
+    if (this.footerCloseButton) this.footerCloseButton.removeEventListener('click', this._onClose);
+    if (this.captureActiveButton) this.captureActiveButton.removeEventListener('click', this._onCaptureActive);
     if (this.refreshButton) this.refreshButton.removeEventListener('click', this._onRefresh);
+    if (this.modal) this.modal.removeEventListener('click', this._onBackdropClick);
     document.removeEventListener('keydown', this._onKeyDown);
     if (typeof this._unsubscribeThumbnail === 'function') {
       this._unsubscribeThumbnail();
@@ -622,4 +787,5 @@ class ProjectMapsPanel {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ProjectMapsPanel;
-else if (typeof window !== 'undefined') window.ProjectMapsPanel = ProjectMapsPanel;
+
+if (typeof window !== 'undefined') window.ProjectMapsPanel = ProjectMapsPanel;

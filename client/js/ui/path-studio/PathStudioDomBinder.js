@@ -129,6 +129,8 @@
         if (!this.isOpen) return;
         const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
         if (e.key === 'Escape') {
+          const dlg = document.getElementById('opengeo-dialog');
+          if (dlg && (dlg.classList.contains('visible') || (dlg.style && dlg.style.display && dlg.style.display !== 'none'))) return;
           e.preventDefault();
           this.close();
           return;
@@ -427,6 +429,7 @@
       this._invalidateGeometry();
       this._syncDomFromState();
       this._refreshSummaryAndCanvas();
+      if (typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ immediate: true });
     },
 
     _switchTab(tabId) {

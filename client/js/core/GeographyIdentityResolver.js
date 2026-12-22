@@ -336,4 +336,5 @@ class GeographyIdentityResolver {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GeographyIdentityResolver;
-else if (typeof window !== 'undefined') window.GeographyIdentityResolver = GeographyIdentityResolver;
+
+if (typeof window !== 'undefined') window.GeographyIdentityResolver = GeographyIdentityResolver;

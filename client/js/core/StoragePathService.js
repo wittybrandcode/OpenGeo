@@ -243,4 +243,5 @@ StoragePathService._cachedMachineRoot = null;
 StoragePathService._cachedUserData = null;
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StoragePathService;
-else if (typeof window !== 'undefined') window.StoragePathService = StoragePathService;
+
+if (typeof window !== 'undefined') window.StoragePathService = StoragePathService;

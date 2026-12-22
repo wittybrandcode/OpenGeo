@@ -9,27 +9,12 @@
   "fileSizePolicy": {
     "defaultMaxLines": 900,
     "legacyCeilings": {
-      "host/modules/vectorHost.jsx": 1420,
-      "client/js/core/FeatureManager.js": 1400,
-      "client/css/modules/14-geojson-modal.css": 1220,
       "client/js/core/geometry/GeoPathMath.js": 1300,
-      "client/js/core/VectorMapManager.js": 1250,
-      "client/js/core/FinalizeController.js": 1200,
       "client/js/core/geometry/GeoRouteMath.js": 1050,
       "client/js/core/GeoJSONEngine.js": 1020
     }
   },
-  "legacyPrivateAppAllowlist": [
-    "client/js/app.js",
-    "client/js/core/ApplicationCoordinator.js",
-    "client/js/core/CompositionController.js",
-    "client/js/core/FeatureManager.js",
-    "client/js/core/FinalizeController.js",
-    "client/js/core/PreviewController.js",
-    "client/js/core/SyncManager.js",
-    "client/js/core/VectorMapManager.js",
-    "client/js/engine/TilePlanner.js"
-  ],
+  "legacyPrivateAppAllowlist": [],
   "systems": [
     {
       "id": "00-platform-kernel",
@@ -69,6 +54,7 @@
         "StudioWorkspaceController",
         "Toast",
         "TooltipManager",
+        "NumericStepperEnhancer",
         "OperationPresenter",
         "ToolbarController"
       ],
@@ -121,6 +107,7 @@
           "js/core/AEBridge.js",
           "js/ui/Toast.js",
           "js/ui/TooltipManager.js",
+          "js/ui/NumericStepperEnhancer.js",
           "js/ui/OperationPresenter.js",
           "js/ui/DialogManager.js",
           "js/ui/SceneRefsPopover.js",
@@ -370,7 +357,9 @@
         "FinalizeStateMachine",
         "FinalizeTimelineScanner",
         "FinalizeTransactionManager",
-        "FinalizeController"
+        "FinalizeController",
+        "FinalizeBudgetEvaluator",
+        "FinalizeArtifactCleanup"
       ],
       "client": {
         "partials": [],
@@ -379,6 +368,8 @@
           "js/core/fsm/FinalizeStateMachine.js",
           "js/core/FinalizeTimelineScanner.js",
           "js/core/FinalizeTransactionManager.js",
+          "js/core/FinalizeBudgetEvaluator.js",
+          "js/core/FinalizeArtifactCleanup.js",
           "js/core/FinalizeController.js"
         ]
       },
@@ -467,7 +458,8 @@
         "GeoDataRepository",
         "OsmBoundaryService",
         "CartographyPolicy",
-        "VectorMapManager"
+        "VectorMapManager",
+        "GeoJSONPayloadBuilder"
       ],
       "client": {
         "partials": [],
@@ -486,6 +478,7 @@
           "js/core/GeoDataRepository.js",
           "js/core/OsmBoundaryService.js",
           "js/core/CartographyPolicy.js",
+          "js/core/GeoJSONPayloadBuilder.js",
           "js/core/VectorMapManager.js"
         ]
       },
@@ -526,7 +519,10 @@
         "FeatureManager",
         "FeatureOverlayLayer",
         "SceneContextRenderer",
-        "LayersPanel"
+        "LayersPanel",
+        "FeatureLivePatchBridge",
+        "FeatureGeometryConverter",
+        "FeatureStorageService"
       ],
       "client": {
         "partials": [
@@ -542,6 +538,9 @@
           "js/overlays/FeatureOverlayLayer.js",
           "js/overlays/SceneContextRenderer.js",
           "js/ui/LayersPanel.js",
+          "js/core/FeatureLivePatchBridge.js",
+          "js/core/FeatureGeometryConverter.js",
+          "js/core/FeatureStorageService.js",
           "js/core/FeatureManager.js"
         ]
       },
@@ -550,6 +549,9 @@
           "modules/vector/vectorPathBuilder.jsx",
           "modules/vector/vectorStyleEngine.jsx",
           "modules/vector/vectorRigTimeline.jsx",
+          "modules/vector/vectorExpressions.jsx",
+          "modules/vector/vectorPayloadValidator.jsx",
+          "modules/vector/vectorFeatureLifecycle.jsx",
           "modules/vectorHost.jsx"
         ],
         "commands": [
@@ -602,6 +604,8 @@
       },
       "host": {
         "includes": [
+          "modules/pin/spatialPinGeometryHost.jsx",
+          "modules/pin/spatialPinPatchHost.jsx",
           "modules/spatialPinHost.jsx"
         ],
         "commands": [
@@ -634,7 +638,8 @@
         "GeoJSONSceneMatcher",
         "GeoJSONCanvasView",
         "GeoJSONTableView",
-        "GeoJSONImportModal"
+        "GeoJSONImportModal",
+        "GeoJSONSidebarChoropleth"
       ],
       "client": {
         "partials": [
@@ -648,6 +653,7 @@
           "js/overlays/GeoJSONLayer.js",
           "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
           "js/ui/geojson-studio/GeoJSONCanvasView.js",
+          "js/ui/geojson-studio/GeoJSONSidebarChoropleth.js",
           "js/ui/geojson-studio/GeoJSONTableView.js",
           "js/ui/GeoJSONImportModal.js"
         ]
@@ -760,6 +766,8 @@
       "host": {
         "includes": [
           "modules/path/pathStopsHost.jsx",
+          "modules/path/pathRoadStylingHost.jsx",
+          "modules/path/pathVehicleRigHost.jsx",
           "modules/pathHost.jsx"
         ],
         "commands": [

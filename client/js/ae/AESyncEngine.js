@@ -111,6 +111,8 @@ class AESyncEngine {
     this._lastPushedCamera = null;
     this._cameraWrites.clear();
     this._latestLocalIntentRevision = 0;
+    this._lastAcknowledgedRevision = 0;
+    this._lastPushCompletedAt = 0;
     this._detachedAeCamera = null;
     this.isKeyframeRecording = false;
     if (this._cameraPushTimer) clearTimeout(this._cameraPushTimer);
@@ -183,6 +185,8 @@ class AESyncEngine {
     this._pendingCamera = null;
     this._cameraWrites.clear();
     this._latestLocalIntentRevision = 0;
+    this._lastAcknowledgedRevision = 0;
+    this._lastPushCompletedAt = 0;
     this._detachedAeCamera = null;
   }
 
@@ -272,8 +276,8 @@ class AESyncEngine {
         if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         if (result && result.applied === false) {
           this._cameraWrites.delete(camera.revision);
-          this._lastPushedCamera = null;
           if (camera.revision === this._latestLocalIntentRevision) {
+            this._lastPushedCamera = null;
             this._latestLocalIntentRevision = this._lastAcknowledgedRevision;
             this._detachedAeCamera = result.camera || null;
           }
@@ -288,8 +292,8 @@ class AESyncEngine {
       } catch (e) {
         if (!this.isRunning || camera.compId !== this.getActiveCompId()) return;
         this._cameraWrites.delete(camera.revision);
-        this._lastPushedCamera = null;
         if (camera.revision === this._latestLocalIntentRevision) {
+          this._lastPushedCamera = null;
           this._latestLocalIntentRevision = this._lastAcknowledgedRevision;
         }
         if (e && e.message && e.message.indexOf('Object is invalid') !== -1) {
@@ -431,6 +435,7 @@ class AESyncEngine {
       this._lastAcknowledgedRevision = revision;
       this._latestLocalIntentRevision = revision;
       this._cameraWrites.clear();
+      this._lastAeCamState = null;
       this._detachedAeCamera = null;
       return false;
     }
@@ -556,4 +561,11 @@ class AESyncEngine {
       }
     }
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = AESyncEngine;
+}
+if (typeof window !== 'undefined') {
+  window.AESyncEngine = AESyncEngine;
 }

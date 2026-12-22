@@ -41,6 +41,8 @@
   "host": {
     "includes": [
       "modules/path/pathStopsHost.jsx",
+      "modules/path/pathRoadStylingHost.jsx",
+      "modules/path/pathVehicleRigHost.jsx",
       "modules/pathHost.jsx"
     ],
     "commands": [

@@ -30,6 +30,8 @@
   },
   "host": {
     "includes": [
+      "modules/pin/spatialPinGeometryHost.jsx",
+      "modules/pin/spatialPinPatchHost.jsx",
       "modules/spatialPinHost.jsx"
     ],
     "commands": [

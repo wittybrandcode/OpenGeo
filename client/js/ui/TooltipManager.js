@@ -173,7 +173,8 @@ const globalTooltipManager = new TooltipManager();
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { TooltipManager, globalTooltipManager };
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.TooltipManager = TooltipManager;
   window.globalTooltipManager = globalTooltipManager;
 }

@@ -470,7 +470,7 @@ function createMockHostEnvironment(options = {}) {
   assert(css.includes('.project-map-video-badge'), 'CSS includes .project-map-video-badge for preview indicator');
 
   // 4d. FinalizeController wires auto-capture upon commit completion
-  const finalizeSource = fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeController.js'), 'utf8');
+  const finalizeSource = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeController.js'), 'utf8'));
   assert(finalizeSource.includes('_autoCaptureThumbnail'), 'FinalizeController includes _autoCaptureThumbnail method');
   assert(finalizeSource.includes('this._autoCaptureThumbnail(activeCompId, snapshot, trajectory'), 'FinalizeController triggers auto-capture on finalize completion');
 
@@ -644,6 +644,70 @@ function createMockHostEnvironment(options = {}) {
   panelInst._autoPlayTimers.add(t2);
   panelInst.close();
   assert(panelInst._autoPlayTimers.size === 0 && clearedIds.includes(t1) && clearedIds.includes(t2), 'ProjectMapsPanel.close() clears all active hover autoPlay timers');
+}
+
+// ============================================================================
+// 6. TASK-6.6: Live Feature Count, 24-Frame Trajectory Preview, Stale Cleanup & + New Map Button
+// ============================================================================
+{
+  // 6a. Live featureCount from opengeo:feature:* & opengeo:pin:* layers when metadata.features is empty
+  const sandbox = createMockHostEnvironment({ isSaved: true, filesExist: true });
+  const compWithLayers = new sandbox.CompItem(77, 'Vector Showcase', 1920, 1080, JSON.stringify({
+    opengeo: { documentId: 'doc_77', displayName: 'Vector Showcase', source: 'esri', features: [] }
+  }), true);
+  const LayerCtor = compWithLayers._layers[0].constructor;
+  compWithLayers._layers.push(new LayerCtor('opengeo:feature:algeria:shape:0', 'Algeria Fill'));
+  compWithLayers._layers.push(new LayerCtor('opengeo:feature:algeria:label:0', 'Algeria Label'));
+  compWithLayers._layers.push(new LayerCtor('opengeo:feature:route_1:stroke:0', 'Route Stroke'));
+  compWithLayers._layers.push(new LayerCtor('opengeo:pin:pin_1:body', 'Algiers Pin'));
+  compWithLayers._layers.push(new LayerCtor('opengeo:pin_child:pin_1:shadow', 'Algiers Shadow'));
+  compWithLayers.numLayers = compWithLayers._layers.length;
+  const desc = sandbox.opengeoProjectMapDescriptor(compWithLayers, 77);
+  assert(desc.featureCount === 3, `Live featureCount deduplicates unique features/pins (got ${desc.featureCount}, expected 3)`);
+
+  // 6b. ThumbnailProcessor defaults to 24 samples & prunes stale leftover frames
+  const ThumbnailProcessor = require(path.join(projectRoot, 'client/js/core/ThumbnailProcessor.js'));
+  const proc = new ThumbnailProcessor();
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ lat: i, lon: i, zoom: 5 }));
+  const sampledDefault = proc.sampleTrajectoryIndices(sixty);
+  assert(sampledDefault.length === 24, `sampleTrajectoryIndices default maxSamples is 24 (got ${sampledDefault.length})`);
+  assert(proc.generateCinematicFrames.length >= 1, 'generateCinematicFrames is defined on ThumbnailProcessor');
+  const procSrc = fs.readFileSync(path.join(projectRoot, 'client/js/core/ThumbnailProcessor.js'), 'utf8');
+  assert(procSrc.includes('async captureTrajectoryFrames('), 'ThumbnailProcessor implements captureTrajectoryFrames');
+  assert(procSrc.includes('staleIdx = frames.length'), 'ThumbnailProcessor.savePngSequence prunes stale leftover frames');
+  assert(procSrc.includes('Math.min(24, frameCount)'), 'ThumbnailProcessor supports up to 24 cinematic frames');
+
+  // 6c. + New Map button in HTML partial & wired in ProjectMapsPanel + zero scrubBar.title tooltip occlusion
+  const partialHtml = fs.readFileSync(path.join(projectRoot, 'client/partials/02-overlays-and-settings.html'), 'utf8');
+  assert(partialHtml.includes('id="project-maps-create"') && /id="project-maps-create"[^>]*title="/.test(partialHtml), 'Project Maps header includes #project-maps-create button with title attribute');
+  assert(partialHtml.includes('class="project-maps-accent"'), 'Project Maps modal includes .project-maps-accent bar');
+  assert(partialHtml.includes('id="project-maps-count"'), 'Project Maps header includes #project-maps-count pill');
+  assert(partialHtml.includes('class="project-maps-footer"'), 'Project Maps modal includes .project-maps-footer');
+  assert(partialHtml.includes('id="project-maps-capture-active"') && /id="project-maps-capture-active"[^>]*title="/.test(partialHtml), 'Project Maps footer includes #project-maps-capture-active with title');
+  assert(partialHtml.includes('id="project-maps-footer-close"') && /id="project-maps-footer-close"[^>]*title="/.test(partialHtml), 'Project Maps footer includes #project-maps-footer-close with title');
+
+  const panelSrc = fs.readFileSync(path.join(projectRoot, 'client/js/ui/ProjectMapsPanel.js'), 'utf8');
+  assert(panelSrc.includes('_createNewMap()'), 'ProjectMapsPanel defines _createNewMap()');
+  assert(panelSrc.includes('project-maps-empty-cta'), 'ProjectMapsPanel renders empty-state Create New Map CTA');
+  assert(panelSrc.includes('project-map-live-canvas'), 'ProjectMapsPanel uses zero-flicker .project-map-live-canvas');
+  assert(panelSrc.includes('captureTrajectoryFrames'), 'ProjectMapsPanel invokes captureTrajectoryFrames on animated comps');
+  assert(!panelSrc.includes('scrubBar.title ='), 'ProjectMapsPanel avoids native scrubBar.title tooltip occlusion');
+  assert(panelSrc.includes('trajectory.frames'), 'ProjectMapsPanel unwraps { frames } from trajectory.scan');
+  assert(panelSrc.includes('this.panel.focus()'), 'ProjectMapsPanel focuses panel container on open instead of close button');
+  assert(panelSrc.includes('project-maps-capture-active') && panelSrc.includes('project-maps-footer-close'), 'ProjectMapsPanel wires footer buttons');
+
+  // 6d. Object-shaped trajectory.scan normalization, movement detection & previewController.render
+  const sampledObj = proc.sampleTrajectoryIndices({ frames: sixty });
+  assert(sampledObj.length === 24, `sampleTrajectoryIndices handles { frames } object (got ${sampledObj.length})`);
+  assert(proc.hasTrajectoryMovement({ frames: [{ lat: 10, lon: 10, zoom: 5 }, { lat: 15, lon: 12, zoom: 7 }] }) === true, 'hasTrajectoryMovement detects animated { frames }');
+  assert(proc.hasTrajectoryMovement({ frames: [{ lat: 10, lon: 10, zoom: 5 }, { lat: 10, lon: 10, zoom: 5 }] }) === false, 'hasTrajectoryMovement rejects static { frames }');
+  assert(procSrc.includes('app.previewController.render()'), 'ThumbnailProcessor.captureTrajectoryFrames calls app.previewController.render()');
+
+  // 6e. CSS collision bug regressions & playing-motion rule
+  const modalCss = fs.readFileSync(path.join(projectRoot, 'client/css/modules/08-project-maps.css'), 'utf8');
+  assert(!modalCss.includes('.project-maps-header span'), 'CSS avoids broad .project-maps-header span collision');
+  assert(!modalCss.includes('.project-map-thumbnail img {'), 'CSS avoids broad .project-map-thumbnail img opacity override');
+  assert(modalCss.includes('.project-map-thumbnail.playing-motion'), 'CSS defines .project-map-thumbnail.playing-motion state');
 }
 
 console.log('====================================');

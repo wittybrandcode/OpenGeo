@@ -179,4 +179,5 @@ class FeatureRegistry {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = FeatureRegistry;
-else if (typeof window !== 'undefined') window.FeatureRegistry = FeatureRegistry;
+
+if (typeof window !== 'undefined') window.FeatureRegistry = FeatureRegistry;

@@ -606,6 +606,8 @@
     }
 
     close() {
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this._editingFeatureId) lp.cancel(`pin:${this._editingFeatureId}`);
       this.isOpen = false;
       const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
       if (scene && typeof scene.closePopover === 'function') scene.closePopover();
@@ -620,19 +622,25 @@
       const app = this.app;
       const modal = typeof document !== 'undefined' ? document.getElementById('spatial-pin-modal') : null;
       if (modal) {
-        const initLat = (options.camera && Number.isFinite(Number(options.camera.centerLat)))
-          ? Number(options.camera.centerLat)
-          : (app.mapState && Number.isFinite(app.mapState.latitude) ? app.mapState.latitude : 36.7538);
-        const initLng = (options.camera && Number.isFinite(Number(options.camera.centerLng)))
-          ? Number(options.camera.centerLng)
-          : (app.mapState && Number.isFinite(app.mapState.longitude) ? app.mapState.longitude : 3.0588);
+        const hasExplicitLat = options && Number.isFinite(Number(options.lat));
+        const hasExplicitLng = options && Number.isFinite(Number(options.lng));
+        const initLat = hasExplicitLat
+          ? Number(options.lat)
+          : ((options.camera && Number.isFinite(Number(options.camera.centerLat)))
+            ? Number(options.camera.centerLat)
+            : (app.mapState && Number.isFinite(app.mapState.latitude) ? app.mapState.latitude : 36.7538));
+        const initLng = hasExplicitLng
+          ? Number(options.lng)
+          : ((options.camera && Number.isFinite(Number(options.camera.centerLng)))
+            ? Number(options.camera.centerLng)
+            : (app.mapState && Number.isFinite(app.mapState.longitude) ? app.mapState.longitude : 3.0588));
         const initZoom = (options.camera && Number.isFinite(Number(options.camera.zoom)))
           ? Number(options.camera.zoom)
-          : (app.mapState && Number.isFinite(app.mapState.zoom) ? app.mapState.zoom : 5);
+          : (hasExplicitLat ? Math.max(8, (app.mapState && app.mapState.zoom) || 8) : (app.mapState && Number.isFinite(app.mapState.zoom) ? app.mapState.zoom : 5));
 
         this.state.lat = Number(initLat.toFixed(5));
         this.state.lng = Number(initLng.toFixed(5));
-        this.state.name = 'Spatial Pin';
+        this.state.name = (options && options.name && String(options.name).trim()) ? String(options.name).trim().slice(0, 80) : 'Spatial Pin';
         this._editingFeatureId = null;
         const palEl = document.getElementById('pin-color-palette');
         if (palEl) this._renderDynamicPinSwatches(palEl);

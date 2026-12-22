@@ -25,7 +25,7 @@ function opengeoImportCompositionTiles(mapComp, mapPivot, folders, tiles, data, 
 
   // Sort ascending by sourceZoom so layers.add() stacks lower-zoom base tiles
   // underneath higher-zoom detail tiles.
-  var sortedTiles = (tiles instanceof Array) ? tiles.slice(0) : [];
+  var sortedTiles = ((Object.prototype.toString.call(tiles) === '[object Array]')) ? tiles.slice(0) : [];
   if (sortedTiles.length > 1) {
     sortedTiles.sort(function(a, b) {
       var za = (a && a.sourceZoom !== undefined ? a.sourceZoom : (a ? a.z : 0)) || 0;

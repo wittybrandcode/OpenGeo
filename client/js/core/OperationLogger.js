@@ -272,4 +272,5 @@ class OperationLogger {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = OperationLogger;
-else if (typeof window !== 'undefined') window.OperationLogger = OperationLogger;
+
+if (typeof window !== 'undefined') window.OperationLogger = OperationLogger;

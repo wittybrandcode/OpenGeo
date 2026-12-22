@@ -38,27 +38,26 @@
   padding: 0 4px;
   font-size: 10px;
   font-weight: 600;
-  color: var(--text-secondary, #9ca3af);
-  background: var(--bg-input, #242424);
-  border: 1px solid var(--border-color, #363636);
+  color: var(--btn-fill-muted-text, #a1a8b3);
+  background: var(--btn-fill-bg, #272727);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .og-studio-preset-btn:hover {
-  color: var(--text-primary, #ededed);
-  background: var(--bg-hover, #2a2a2a);
-  border-color: var(--border-focus, #505050);
+  color: #ffffff;
+  background: var(--btn-fill-hover, #333333);
 }
 
 .og-studio-preset-btn.active {
-  color: #d1fae5;
-  background: rgba(16, 185, 129, 0.18);
-  border-color: var(--accent-default, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
+  font-weight: 700;
 }
 
 .og-studio-tabs {
@@ -67,7 +66,7 @@
   gap: 2px;
   padding: 2px;
   background: var(--bg-canvas, #121212);
-  border: 1px solid var(--border-color, #363636);
+  border: none;
   border-radius: 0px;
 }
 
@@ -75,23 +74,23 @@
   height: 24px;
   font-size: 10.5px;
   font-weight: 600;
-  color: var(--text-secondary, #9ca3af);
+  color: var(--btn-fill-muted-text, #a1a8b3);
   background: transparent;
-  border: 1px solid transparent;
+  border: none;
   border-radius: 0px;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .og-studio-tab-btn:hover {
   color: var(--text-primary, #ededed);
-  background: var(--bg-hover, #2a2a2a);
+  background: var(--btn-fill-subtle-hover, #2c2c2c);
 }
 
 .og-studio-tab-btn.active {
   color: #ffffff;
-  background: var(--bg-active, #333333);
-  border-color: var(--border-focus, #505050);
+  background: var(--btn-fill-bg, #272727);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
 }
 
 .og-studio-inspector-body {
@@ -185,33 +184,33 @@
   text-overflow: ellipsis;
 }
 
-/* Sharp 0px Dark Inputs, Number Spinners & Custom Select Arrows */
+/* Recessed Fill-Only 0px Dark Inputs & Custom Select Arrows */
 .og-studio-input,
 .og-studio-select {
   width: 100%;
   height: 26px;
   box-sizing: border-box;
-  padding: 0 7px;
-  background-color: var(--bg-canvas, #121212);
-  border: 1px solid var(--border-color, #363636);
+  padding: 0 8px;
+  background-color: var(--input-fill-bg, #131313);
+  border: none;
   color: var(--text-primary, #ededed);
   font-family: var(--font-family);
   font-size: 11px;
   border-radius: 0px;
   outline: none;
   color-scheme: dark;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .og-studio-input:hover,
 .og-studio-select:hover {
-  border-color: var(--border-focus, #505050);
+  background-color: var(--input-fill-hover, #181818);
 }
 
 .og-studio-input:focus,
 .og-studio-select:focus {
-  border-color: var(--accent-default, #10b981);
-  background-color: #0e0e0e;
+  background-color: var(--input-fill-focus, #151f1b);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
 }
 
 .og-studio-input::placeholder {
@@ -222,19 +221,6 @@
   font-family: var(--font-family-mono, monospace);
   font-variant-numeric: tabular-nums;
   padding-right: 4px;
-}
-
-.og-studio-input[type="number"]::-webkit-inner-spin-button,
-.og-studio-input[type="number"]::-webkit-outer-spin-button {
-  opacity: 0.78;
-  cursor: pointer;
-  height: 22px;
-  margin-left: 2px;
-}
-
-.og-studio-input[type="number"]:hover::-webkit-inner-spin-button,
-.og-studio-input[type="number"]:focus::-webkit-inner-spin-button {
-  opacity: 1;
 }
 
 .og-studio-select {
@@ -375,27 +361,26 @@
   align-items: center;
   justify-content: center;
   height: 23px;
-  padding: 0 9px;
+  padding: 0 10px;
   font-size: 10px;
   font-weight: 500;
-  color: var(--text-secondary, #9ca3af);
-  background: var(--bg-input, #242424);
-  border: 1px solid var(--border-color, #363636);
+  color: var(--btn-fill-muted-text, #a1a8b3);
+  background: var(--btn-fill-bg, #272727);
+  border: none;
   border-radius: 0px;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
   white-space: nowrap;
 }
 
 .og-studio-pill-toggle:hover span {
-  color: var(--text-primary, #ededed);
-  background: var(--bg-hover, #2a2a2a);
-  border-color: var(--border-focus, #505050);
+  color: #ffffff;
+  background: var(--btn-fill-hover, #333333);
 }
 
 .og-studio-pill-toggle input[type="checkbox"]:checked + span {
-  color: #d1fae5;
-  background: rgba(16, 185, 129, 0.18);
-  border-color: var(--accent-default, #10b981);
+  color: var(--btn-fill-selected-text, #6ee7b7);
+  background: var(--btn-fill-selected, #143d2f);
+  font-weight: 600;
 }
 
 .og-studio-pill-toggle.mini span {
@@ -449,13 +434,13 @@
   font-weight: 600;
   border-radius: 0px;
   cursor: pointer;
-  border: 1px solid transparent;
+  border: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
 
 .og-studio-btn svg,
@@ -473,30 +458,27 @@
 }
 
 .og-studio-btn-secondary {
-  color: var(--text-primary, #ededed);
-  background: var(--bg-hover, #252525);
-  border-color: var(--border-color, #383838);
+  color: var(--btn-fill-text, #ededed);
+  background: var(--btn-fill-bg, #272727);
 }
 
 .og-studio-btn-secondary:hover:not(:disabled) {
   color: #ffffff;
-  background: var(--bg-active, #333333);
-  border-color: var(--border-focus, #505050);
+  background: var(--btn-fill-hover, #333333);
 }
 
 .og-studio-btn-primary {
-  color: #0d1117;
-  background: var(--accent-default, #10b981);
-  border-color: var(--accent-hover, #34d399);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
 }
 
 .og-studio-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover, #34d399);
-  color: #0d1117;
+  background: var(--btn-fill-primary-hover, #24ca90);
+  color: var(--btn-fill-primary-text, #081510);
 }
 
 .og-studio-btn-primary:active:not(:disabled) {
-  background: var(--accent-active, #059669);
+  background: var(--btn-fill-primary-active, #059669);
 }
 
 @media (max-width: 680px) {
@@ -527,7 +509,7 @@
 /* Shared Cross-System Scene Reference Popover (Ring 0 — Sharp 0px) */
 .og-studio-scene-popover {
   position: fixed;
-  z-index: 10050;
+  z-index: var(--z-studio-popover, 2180);
   width: 224px;
   display: none;
   flex-direction: column;
@@ -647,13 +629,25 @@
   width: 100%;
   justify-content: center;
   height: 24px;
+  border: none;
   border-radius: 0px;
-  background: rgba(16, 185, 129, 0.14);
-  border-color: var(--accent-default, #10b981);
-  color: #d1fae5;
+  background: var(--btn-fill-selected, #143d2f);
+  color: var(--btn-fill-selected-text, #6ee7b7);
 }
 
 .og-studio-scene-fit-btn:hover {
-  background: rgba(16, 185, 129, 0.28);
+  background: var(--btn-fill-selected-hover, #194f3d);
   color: #ffffff;
+}
+
+.og-studio-field-mb0 {
+  margin-bottom: 0;
+}
+
+.og-studio-field-mb8 {
+  margin-bottom: 8px;
+}
+
+.og-studio-field-end {
+  justify-content: flex-end;
 }

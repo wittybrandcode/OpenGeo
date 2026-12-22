@@ -125,6 +125,20 @@ class MetadataManager {
   async saveToComp(compId, viewport, tileManager, session) {
     if (!compId || !viewport || !tileManager) return false;
 
+    let liveColorPalette = session ? session.colorPalette : null;
+    if (typeof window !== 'undefined' && window.app && window.app.colorPaletteService && typeof window.app.colorPaletteService.getActive === 'function') {
+      const activePal = window.app.colorPaletteService.getActive();
+      if (activePal) liveColorPalette = activePal.builtIn ? activePal.id : activePal;
+    }
+    let liveLabelProfiles = session ? session.labelProfiles : null;
+    if (typeof window !== 'undefined' && window.app && window.app.labelStyleService && typeof window.app.labelStyleService.getAllProfiles === 'function') {
+      liveLabelProfiles = window.app.labelStyleService.getAllProfiles();
+    }
+    if (session) {
+      session.colorPalette = liveColorPalette;
+      session.labelProfiles = liveLabelProfiles;
+    }
+
     const state = {
       opengeo: {
         version: typeof OpenGeoVersions !== 'undefined' ? OpenGeoVersions.metadataSchema : '2.2.0',
@@ -140,8 +154,8 @@ class MetadataManager {
         compWidth: viewport.mapState.compWidth,
         compHeight: viewport.mapState.compHeight,
         displayName: String(session && session.composition && session.composition.displayName || 'OpenGeo Map').slice(0, 80),
-        colorPalette: (session && session.colorPalette) || (typeof window !== 'undefined' && window.app && window.app.colorPaletteService ? (window.app.colorPaletteService.getActive() && window.app.colorPaletteService.getActive().builtIn ? window.app.colorPaletteService.getActiveId() : window.app.colorPaletteService.getActive()) : null),
-        labelProfiles: (session && session.labelProfiles) || (typeof window !== 'undefined' && window.app && window.app.labelStyleService ? window.app.labelStyleService.getAllProfiles() : null),
+        colorPalette: liveColorPalette,
+        labelProfiles: liveLabelProfiles,
         cartography: this._getCartographyStamp(),
         features: session && session.featureRegistry ? session.featureRegistry.serialize() : []
       }
@@ -227,4 +241,11 @@ class MetadataManager {
     }
     return null;
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = MetadataManager;
+}
+if (typeof window !== 'undefined') {
+  window.MetadataManager = MetadataManager;
 }

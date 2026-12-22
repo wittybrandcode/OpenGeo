@@ -591,4 +591,5 @@ class LayersPanel {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = LayersPanel;
-else if (typeof window !== 'undefined') window.LayersPanel = LayersPanel;
+
+if (typeof window !== 'undefined') window.LayersPanel = LayersPanel;

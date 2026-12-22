@@ -58,7 +58,7 @@ runTest('TB.1: TilePlanner detects zoom transitions and calculates boundary inte
   const TilePlanner = loadBrowserClass('client/js/engine/TilePlanner.js', 'TilePlanner', sandbox);
 
   const planner = new TilePlanner({
-    _buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
+    buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
   });
 
   // 10 frames transitioning from zoom 4 to zoom 5 at frame 5 (t = 0.5s at 10 fps)
@@ -105,7 +105,7 @@ runTest('TB.2: Dual-zoom tiles co-exist during the blend transition window', () 
   const TilePlanner = loadBrowserClass('client/js/engine/TilePlanner.js', 'TilePlanner', sandbox);
 
   const planner = new TilePlanner({
-    _buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
+    buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
   });
 
   const frames = [
@@ -147,7 +147,7 @@ runTest('TB.3: Static framing creates zero transitions and downloads single zoom
   const TilePlanner = loadBrowserClass('client/js/engine/TilePlanner.js', 'TilePlanner', sandbox);
 
   const planner = new TilePlanner({
-    _buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
+    buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
   });
 
   // Pan across 5 frames with constant zoom
@@ -220,7 +220,7 @@ runTest('TB.6: MegaTiles are sorted by zoom level ascending so higher zoom is on
 // TB.7: FinalizeController forwards zoomTransitions in payloadObject
 // ----------------------------------------------------------------------------
 runTest('TB.7: FinalizeController packages zoomTransitions into host payload', () => {
-  const finalizeCode = fs.readFileSync(sourcePath('client/js/core/FinalizeController.js'), 'utf8');
+  const finalizeCode = (fs.readFileSync(sourcePath('client/js/core/FinalizeTransactionManager.js'), 'utf8') + '\n' + fs.readFileSync(sourcePath('client/js/core/FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(sourcePath('client/js/core/FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(sourcePath('client/js/core/FinalizeController.js'), 'utf8'));
 
   assert(finalizeCode.includes('plan.zoomTransitions'), 'FinalizeController must pass plan.zoomTransitions');
   assert(finalizeCode.includes('zoomTransitions: zoomTransitions || []'), 'prepareComposition must include zoomTransitions in payloadObject');
@@ -365,7 +365,7 @@ runTest('TB.13: TilePlanner includes z-2 base coverage for constant-zoom pans wh
   const TilePlanner = loadBrowserClass('client/js/engine/TilePlanner.js', 'TilePlanner', sandbox);
 
   const planner = new TilePlanner({
-    _buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
+    buildTileUrl: (source, x, y, z) => `tile://${source}/${z}/${x}/${y}`
   });
 
   const plan = planner.createPlan([

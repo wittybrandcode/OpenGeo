@@ -46,7 +46,7 @@ function opengeoRouteExtractDiscMeta(layer, role) {
 }
 
 function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, payload, node, role, timing, featurePrefix) {
-  if (!outerComp || !primaryShape || !node || !(node.point instanceof Array) || node.point.length < 2) return 0;
+  if (!outerComp || !primaryShape || !node || !((Object.prototype.toString.call(node.point) === '[object Array]')) || node.point.length < 2) return 0;
   var added = 0;
   var safeMapLayerName = opengeoVectorEscapeExpressionString(mapLayerName);
   var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
@@ -58,7 +58,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
   var nodeName = String(node.name || (role === 'start' ? 'Origin' : 'Destination'));
   var triggerTime = role === 'start' ? timing.baseTime : timing.arriveTime;
   var popIn = node.popIn === true && payload.animateReveal === true;
-  var discColor = (node.discColor instanceof Array && node.discColor.length >= 3)
+  var discColor = ((Object.prototype.toString.call(node.discColor) === '[object Array]') && node.discColor.length >= 3)
     ? [node.discColor[0], node.discColor[1], node.discColor[2], 1]
     : [0.06, 0.72, 0.5, 1];
 
@@ -121,7 +121,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           cEll.property('ADBE Vector Ellipse Size').expression =
             'try { var d = effect("Disc Size")(1).value; [d, d]; } catch(e) { [' + discSize + ', ' + discSize + ']; }';
 
-          var discRimInit = (payload.rimStrokeColor instanceof Array && payload.rimStrokeColor.length >= 3)
+          var discRimInit = ((Object.prototype.toString.call(payload.rimStrokeColor) === '[object Array]') && payload.rimStrokeColor.length >= 3)
             ? [payload.rimStrokeColor[0], payload.rimStrokeColor[1], payload.rimStrokeColor[2], 1]
             : [1, 1, 1, 1];
           var cStr = coreC.addProperty('ADBE Vector Graphic - Stroke');
@@ -221,12 +221,12 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           if (srcText) {
             var doc = srcText.value;
             doc.fontSize = 28;
-            var lblCol = (node.labelColor instanceof Array && node.labelColor.length >= 3)
+            var lblCol = ((Object.prototype.toString.call(node.labelColor) === '[object Array]') && node.labelColor.length >= 3)
               ? node.labelColor
-              : ((payload.plateText instanceof Array && payload.plateText.length >= 3) ? payload.plateText : [1, 1, 1]);
+              : (((Object.prototype.toString.call(payload.plateText) === '[object Array]') && payload.plateText.length >= 3) ? payload.plateText : [1, 1, 1]);
             doc.applyFill = true;
             doc.fillColor = [lblCol[0], lblCol[1], lblCol[2]];
-            var plateBgInit = (payload.plateBg instanceof Array && payload.plateBg.length >= 3) ? payload.plateBg : [0.05, 0.08, 0.14, 1];
+            var plateBgInit = ((Object.prototype.toString.call(payload.plateBg) === '[object Array]') && payload.plateBg.length >= 3) ? payload.plateBg : [0.05, 0.08, 0.14, 1];
             var isLightPlate = (0.299 * plateBgInit[0] + 0.587 * plateBgInit[1] + 0.114 * plateBgInit[2]) > 0.65;
             doc.applyStroke = !isLightPlate;
             doc.strokeColor = isLightPlate ? [0.95, 0.94, 0.91] : [0.06, 0.09, 0.14];
@@ -237,9 +237,9 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           }
         } catch (txtErr) {}
 
-        var baseOff = (node.labelBaseOffset instanceof Array && node.labelBaseOffset.length >= 2)
+        var baseOff = ((Object.prototype.toString.call(node.labelBaseOffset) === '[object Array]') && node.labelBaseOffset.length >= 2)
           ? node.labelBaseOffset
-          : ((node.labelOffset instanceof Array && node.labelOffset.length >= 2) ? node.labelOffset : [0, -28]);
+          : (((Object.prototype.toString.call(node.labelOffset) === '[object Array]') && node.labelOffset.length >= 2) ? node.labelOffset : [0, -28]);
         var offX = Number(baseOff[0]) || 0;
         var offY = Number(baseOff[1]) || 0;
         var roleFxPrefix = role === 'start' ? 'Start' : 'End';
@@ -401,7 +401,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
                 var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
                 if (bgFill) {
                   var bfc = bgFill.property('ADBE Vector Fill Color') || bgFill.property(4);
-                  var plateFillInit = (payload.plateBg instanceof Array && payload.plateBg.length >= 3)
+                  var plateFillInit = ((Object.prototype.toString.call(payload.plateBg) === '[object Array]') && payload.plateBg.length >= 3)
                     ? [payload.plateBg[0], payload.plateBg[1], payload.plateBg[2], 1]
                     : [0.05, 0.08, 0.14, 1];
                   if (bfc) bfc.setValue(plateFillInit);
@@ -429,7 +429,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
 }
 
 function opengeoRoutePatchLive(compId, featureId, patch) {
-  var comp = ensureComp(compId);
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
   var cleanId = opengeoVectorNormalizeFeatureId(featureId);
   if (!cleanId) return 'error: invalid featureId.';
@@ -467,15 +467,15 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
           }
         } catch (eTilt) {}
         try {
-          if (p.strokeColor instanceof Array && fx.property('Stroke Color') && fx.property('Stroke Color').property(1)) {
+          if ((Object.prototype.toString.call(p.strokeColor) === '[object Array]') && fx.property('Stroke Color') && fx.property('Stroke Color').property(1)) {
             opengeoSetPropValueSafe(fx.property('Stroke Color').property(1), comp, p.strokeColor);
           }
         } catch (eSc) {}
         try {
           var rampEff = fx.property('ADBE Ramp') || fx.property('Gradient Ramp');
           if (rampEff) {
-            var rStart = (p.startDiscColor instanceof Array && p.startDiscColor.length >= 3) ? p.startDiscColor : (p.strokeColor instanceof Array ? p.strokeColor : null);
-            var rEnd = (p.endDiscColor instanceof Array && p.endDiscColor.length >= 3) ? p.endDiscColor : (p.strokeColor instanceof Array ? p.strokeColor : null);
+            var rStart = ((Object.prototype.toString.call(p.startDiscColor) === '[object Array]') && p.startDiscColor.length >= 3) ? p.startDiscColor : ((Object.prototype.toString.call(p.strokeColor) === '[object Array]') ? p.strokeColor : null);
+            var rEnd = ((Object.prototype.toString.call(p.endDiscColor) === '[object Array]') && p.endDiscColor.length >= 3) ? p.endDiscColor : ((Object.prototype.toString.call(p.strokeColor) === '[object Array]') ? p.strokeColor : null);
             if (rStart && rampEff.property(2)) opengeoSetPropValueSafe(rampEff.property(2), comp, [rStart[0], rStart[1], rStart[2], 1]);
             if (rEnd && rampEff.property(4)) opengeoSetPropValueSafe(rampEff.property(4), comp, [rEnd[0], rEnd[1], rEnd[2], 1]);
           }
@@ -562,7 +562,7 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
           }
         } catch (eHs) {}
         try {
-          var nextHeadCol = (p.actorColor instanceof Array && p.actorColor.length >= 3) ? p.actorColor : ((p.strokeColor instanceof Array && p.strokeColor.length >= 3) ? p.strokeColor : null);
+          var nextHeadCol = ((Object.prototype.toString.call(p.actorColor) === '[object Array]') && p.actorColor.length >= 3) ? p.actorColor : (((Object.prototype.toString.call(p.strokeColor) === '[object Array]') && p.strokeColor.length >= 3) ? p.strokeColor : null);
           var hRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
           var hGrp = hRoot && (hRoot.property('Head Graphic') || hRoot.property(1));
           var hGC = hGrp && (hGrp.property('ADBE Vectors Group') || hGrp.property('Contents'));
@@ -582,7 +582,7 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
               }
             }
           }
-          if (p.rimStrokeColor instanceof Array && p.rimStrokeColor.length >= 3 && hGC) {
+          if ((Object.prototype.toString.call(p.rimStrokeColor) === '[object Array]') && p.rimStrokeColor.length >= 3 && hGC) {
             var hS = hGC.property('ADBE Vector Graphic - Stroke');
             var hSC = hS && (hS.property('ADBE Vector Stroke Color') || hS.property(3));
             if (hSC) opengeoSetPropValueSafe(hSC, comp, [p.rimStrokeColor[0], p.rimStrokeColor[1], p.rimStrokeColor[2], 1]);
@@ -591,13 +591,13 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyH) {} }
         updated++;
       } else if (role === 'counter') {
-        if ((p.plateText instanceof Array && p.plateText.length >= 3) || (p.plateBg instanceof Array && p.plateBg.length >= 3)) {
+        if (((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
           try {
             var cntSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (cntSrc) {
               var cntDoc = cntSrc.value;
-              if (p.plateText instanceof Array && p.plateText.length >= 3) { cntDoc.applyFill = true; cntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-              if (p.plateBg instanceof Array && p.plateBg.length >= 3) { cntDoc.applyStroke = true; cntDoc.strokeColor = [p.plateBg[0], p.plateBg[1], p.plateBg[2]]; }
+              if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { cntDoc.applyFill = true; cntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
+              if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) { cntDoc.applyStroke = true; cntDoc.strokeColor = [p.plateBg[0], p.plateBg[1], p.plateBg[2]]; }
               opengeoSetPropValueSafe(cntSrc, comp, cntDoc);
             }
           } catch (eCnt) {}
@@ -615,11 +615,11 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
           }
         } catch (eDs) {}
         try {
-          if (discCol instanceof Array && fx.property('Disc Color') && fx.property('Disc Color').property(1)) {
+          if ((Object.prototype.toString.call(discCol) === '[object Array]') && fx.property('Disc Color') && fx.property('Disc Color').property(1)) {
             opengeoSetPropValueSafe(fx.property('Disc Color').property(1), comp, discCol);
           }
         } catch (eDc) {}
-        if (p.rimStrokeColor instanceof Array && p.rimStrokeColor.length >= 3) {
+        if ((Object.prototype.toString.call(p.rimStrokeColor) === '[object Array]') && p.rimStrokeColor.length >= 3) {
           try {
             var rdRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
             var rdCore = rdRoot && (rdRoot.property('Core Disc') || rdRoot.property(1));
@@ -641,14 +641,14 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         try {
           if (showLbl !== undefined) layer.enabled = showLbl !== false;
         } catch (eShowL) {}
-        if ((typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) || (p.plateText instanceof Array && p.plateText.length >= 3) || (p.plateBg instanceof Array && p.plateBg.length >= 3)) {
+        if ((typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) || ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
           try {
             var lblSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (lblSrc) {
               var lblDoc = lblSrc.value;
               if (typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) lblDoc.text = nextLblText.replace(/^\s+|\s+$/g, '');
-              if (p.plateText instanceof Array && p.plateText.length >= 3) { lblDoc.applyFill = true; lblDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-              if (p.plateBg instanceof Array && p.plateBg.length >= 3) {
+              if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { lblDoc.applyFill = true; lblDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
+              if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) {
                 var rLight = (0.299 * p.plateBg[0] + 0.587 * p.plateBg[1] + 0.114 * p.plateBg[2]) > 0.65;
                 lblDoc.applyStroke = !rLight;
                 lblDoc.strokeWidth = rLight ? 0 : 4;
@@ -670,12 +670,12 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
           var rbgG = rbgC && (rbgC.property('Callout Plate') || rbgC.property(1));
           var rbgGC = rbgG && (rbgG.property('ADBE Vectors Group') || rbgG.property('Contents'));
           if (rbgGC) {
-            if (p.plateBg instanceof Array && p.plateBg.length >= 3) {
+            if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) {
               var rbgF = rbgGC.property('ADBE Vector Graphic - Fill');
               var rbgFC = rbgF && (rbgF.property('ADBE Vector Fill Color') || rbgF.property(4));
               if (rbgFC) opengeoSetPropValueSafe(rbgFC, comp, [p.plateBg[0], p.plateBg[1], p.plateBg[2], 1]);
             }
-            if (bgBorderCol instanceof Array && bgBorderCol.length >= 3) {
+            if ((Object.prototype.toString.call(bgBorderCol) === '[object Array]') && bgBorderCol.length >= 3) {
               var rbgS = rbgGC.property('ADBE Vector Graphic - Stroke');
               var rbgSC = rbgS && (rbgS.property('ADBE Vector Stroke Color') || rbgS.property(3));
               if (rbgSC) opengeoSetPropValueSafe(rbgSC, comp, [bgBorderCol[0], bgBorderCol[1], bgBorderCol[2], 1]);

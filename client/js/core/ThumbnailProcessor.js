@@ -228,13 +228,55 @@ class ThumbnailProcessor {
   }
 
   /**
-   * Samples a bounded set of evenly distributed indices along the trajectory.
-   * Gives 4-5 samples per animated segment, capped at maxSamples (default 12).
+   * Normalizes a trajectory response (either raw array or { frames: [...] }) to a frame array.
    */
-  sampleTrajectoryIndices(trajectory, maxSamples = 12) {
-    if (!Array.isArray(trajectory) || trajectory.length === 0) return [];
-    if (trajectory.length === 1) return [0];
-    const total = trajectory.length;
+  _normalizeTrajectoryFrames(trajectory) {
+    if (Array.isArray(trajectory)) return trajectory;
+    if (trajectory && Array.isArray(trajectory.frames)) return trajectory.frames;
+    return [];
+  }
+
+  /**
+   * Returns true if the trajectory contains meaningful camera movement across frames.
+   */
+  hasTrajectoryMovement(trajectory) {
+    const frames = this._normalizeTrajectoryFrames(trajectory);
+    if (frames.length <= 1) return false;
+    const firstCam = frames[0];
+    if (!firstCam) return false;
+    const firstLat = Number(firstCam.lat) || 0;
+    const firstLon = Number(firstCam.lon !== undefined ? firstCam.lon : firstCam.lng) || 0;
+    const firstZoom = Number(firstCam.compZoom !== undefined ? firstCam.compZoom : firstCam.zoom) || 0;
+    const firstPitch = Number(firstCam.pitch) || 0;
+    const firstBearing = Number(firstCam.bearing) || 0;
+    for (let i = 1; i < frames.length; i++) {
+      const cur = frames[i];
+      if (!cur) continue;
+      const lat = Number(cur.lat) || 0;
+      const lon = Number(cur.lon !== undefined ? cur.lon : cur.lng) || 0;
+      const zoom = Number(cur.compZoom !== undefined ? cur.compZoom : cur.zoom) || 0;
+      const pitch = Number(cur.pitch) || 0;
+      const bearing = Number(cur.bearing) || 0;
+      if (Math.abs(lat - firstLat) > 0.0005 ||
+          Math.abs(lon - firstLon) > 0.0005 ||
+          Math.abs(zoom - firstZoom) > 0.02 ||
+          Math.abs(pitch - firstPitch) > 0.5 ||
+          Math.abs(bearing - firstBearing) > 0.5) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Samples a bounded set of evenly distributed indices along the trajectory.
+   * Gives smooth coverage across animated timelines, capped at maxSamples (default 24).
+   */
+  sampleTrajectoryIndices(trajectory, maxSamples = 24) {
+    const frames = this._normalizeTrajectoryFrames(trajectory);
+    if (frames.length === 0) return [];
+    if (frames.length === 1) return [0];
+    const total = frames.length;
     const targetCount = Math.max(2, Math.min(maxSamples, total));
     const indices = [];
     const step = (total - 1) / (targetCount - 1);
@@ -309,11 +351,130 @@ class ThumbnailProcessor {
   }
 
   /**
-   * Generates a high-quality multi-frame cinematic motion sequence from a source canvas.
-   * Produces 8-12 crisp supersampled frames with subtle orbital/zoom drift so that every
-   * map card exhibits a stunning, alive, smooth hover preview.
+   * Captures a single cropped composition-aspect offscreen canvas from sourceCanvas.
    */
-  generateCinematicFrames(sourceCanvas, frameCount = 10, options = {}) {
+  captureFrameCanvas(sourceCanvas, options = {}) {
+    if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return null;
+    const bufX = Math.max(1, Number(options.bufferX) || (
+      sourceCanvas.clientWidth > 0 && Number(options.viewportWidth) > 0 && sourceCanvas.clientWidth > Number(options.viewportWidth) * 1.05
+        ? (sourceCanvas.clientWidth / Number(options.viewportWidth))
+        : 1
+    ));
+    const bufY = Math.max(1, Number(options.bufferY) || (
+      sourceCanvas.clientHeight > 0 && Number(options.viewportHeight) > 0 && sourceCanvas.clientHeight > Number(options.viewportHeight) * 1.05
+        ? (sourceCanvas.clientHeight / Number(options.viewportHeight))
+        : 1
+    ));
+    const logicalWidth = Math.max(1, Number(options.viewportWidth) || (sourceCanvas.clientWidth ? sourceCanvas.clientWidth / bufX : 0) || sourceCanvas.width);
+    const logicalHeight = Math.max(1, Number(options.viewportHeight) || (sourceCanvas.clientHeight ? sourceCanvas.clientHeight / bufY : 0) || sourceCanvas.height);
+    const frameWidth = Math.max(1, Math.min(logicalWidth, Number(options.frameWidth) || logicalWidth));
+    const frameHeight = Math.max(1, Math.min(logicalHeight, Number(options.frameHeight) || logicalHeight));
+    const pixelScaleX = sourceCanvas.width / (logicalWidth * bufX);
+    const pixelScaleY = sourceCanvas.height / (logicalHeight * bufY);
+    const sourceWidth = Math.max(1, Math.min(sourceCanvas.width, frameWidth * pixelScaleX));
+    const sourceHeight = Math.max(1, Math.min(sourceCanvas.height, frameHeight * pixelScaleY));
+    const sourceX = Math.max(0, (sourceCanvas.width - sourceWidth) / 2);
+    const sourceY = Math.max(0, (sourceCanvas.height - sourceHeight) / 2);
+    const outW = Math.max(160, Math.min(640, Number(options.outWidth) || 480));
+    const aspect = (frameWidth && frameHeight) ? (frameWidth / frameHeight) : (16 / 9);
+    const outH = Math.max(90, Math.round(outW / (aspect > 0 ? aspect : (16 / 9))));
+    const frameCanvas = document.createElement('canvas');
+    frameCanvas.width = outW;
+    frameCanvas.height = outH;
+    const ctx = frameCanvas.getContext('2d', { alpha: false });
+    if (ctx) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sourceCanvas, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, outW, outH);
+    }
+    return frameCanvas;
+  }
+
+  /**
+   * Captures real multi-frame animation sequence directly from the live OpenGeo preview
+   * along an After Effects camera trajectory, restoring the user's original camera cleanly.
+   */
+  async captureTrajectoryFrames(app, trajectory, options = {}) {
+    if (!app || !app.session || !app.mapRenderer || !app.mapRenderer.canvas) return [];
+    const frames = this._normalizeTrajectoryFrames(trajectory);
+    const sampleIndices = this.sampleTrajectoryIndices(frames, options.maxFrames || 24);
+    if (sampleIndices.length < 2) return [];
+    const sourceCanvas = app.mapRenderer.canvas;
+    const vp = app.viewport;
+    const prevCam = {
+      lat: vp ? vp.centerLat : 0,
+      lng: vp ? vp.centerLng : 0,
+      compZoom: (app.mapState && typeof app.mapState.getCompZoom === 'function')
+        ? app.mapState.getCompZoom()
+        : (vp ? vp.zoom : 2),
+      pitch: (app.mapState && typeof app.mapState.getPitch === 'function') ? app.mapState.getPitch() : 0,
+      bearing: (app.mapState && typeof app.mapState.getBearing === 'function') ? app.mapState.getBearing() : 0
+    };
+    const settleMs = Math.max(8, Math.min(220, Number(options.settleMs) || 65));
+    const applyCam = (cam) => {
+      const run = () => {
+        if (app.syncEngine) app.syncEngine.isApplyingAeState = true;
+        try {
+          app.session.setCamera({
+            lat: Number(cam.lat) || 0,
+            lng: Number(cam.lon !== undefined ? cam.lon : cam.lng) || 0,
+            compZoom: Number(cam.compZoom !== undefined ? cam.compZoom : cam.zoom) || 2,
+            pitch: Math.max(0, Math.min(45, Number(cam.pitch) || 0)),
+            bearing: Number(cam.bearing) || 0
+          }, { origin: 'ae' });
+        } finally {
+          if (app.syncEngine) app.syncEngine.isApplyingAeState = false;
+        }
+      };
+      if (app.coordinator && typeof app.coordinator.withViewportSuppressed === 'function') {
+        app.coordinator.withViewportSuppressed(run);
+      } else {
+        run();
+      }
+    };
+    const renderLiveFrame = () => {
+      if (app.previewController && typeof app.previewController.render === 'function') {
+        app.previewController.render();
+      } else if (typeof app.mapRenderer.render === 'function') {
+        const tiles = app.tileManager && typeof app.tileManager.getTilesForRender === 'function'
+          ? app.tileManager.getTilesForRender() : [];
+        const overlays = [app.geoJSONLayer, app.featureOverlayLayer, app.countryHighlightLayer, app.markerLayer].filter(Boolean);
+        app.mapRenderer.render(tiles, overlays);
+      }
+    };
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const frameCanvases = [];
+    try {
+      for (let i = 0; i < sampleIndices.length; i++) {
+        const cam = frames[sampleIndices[i]];
+        if (!cam) continue;
+        applyCam(cam);
+        if (app.previewController && typeof app.previewController.triggerTileUpdate === 'function') {
+          app.previewController.triggerTileUpdate();
+        }
+        await wait(settleMs);
+        renderLiveFrame();
+        const frame = this.captureFrameCanvas(sourceCanvas, options);
+        if (frame) frameCanvases.push(frame);
+        if (typeof options.onProgress === 'function') {
+          options.onProgress(i + 1, sampleIndices.length);
+        }
+      }
+    } finally {
+      applyCam(prevCam);
+      if (app.previewController && typeof app.previewController.triggerTileUpdate === 'function') {
+        app.previewController.triggerTileUpdate();
+      }
+      renderLiveFrame();
+    }
+    return frameCanvases;
+  }
+
+  /**
+   * Generates a vivid, seamless multi-frame Ken Burns cinematic motion sequence
+   * from a static source canvas so hover preview always feels alive and fluid.
+   */
+  generateCinematicFrames(sourceCanvas, frameCount = 18, options = {}) {
     if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) return [];
     const bufX = Math.max(1, Number(options.bufferX) || (
       sourceCanvas.clientWidth > 0 && Number(options.viewportWidth) > 0 && sourceCanvas.clientWidth > Number(options.viewportWidth) * 1.05
@@ -341,18 +502,19 @@ class ThumbnailProcessor {
     const outH = Math.max(90, Math.round(outW / (aspect > 0 ? aspect : (16 / 9))));
 
     const frames = [];
-    const count = Math.max(4, Math.min(16, frameCount));
+    const count = Math.max(4, Math.min(24, frameCount));
 
     for (let i = 0; i < count; i++) {
       const progress = count > 1 ? i / (count - 1) : 0;
-      // 1:1 Faithful composition crop - zero zoom inflation
-      const panOffsetX = (progress - 0.5) * (sourceWidth * 0.012);
-      const panOffsetY = (Math.sin(progress * Math.PI * 2) * 0.5) * (sourceHeight * 0.006);
-
-      const cropW = sourceWidth;
-      const cropH = sourceHeight;
-      const cropX = Math.max(0, Math.min(sourceCanvas.width - cropW, sourceX + panOffsetX));
-      const cropY = Math.max(0, Math.min(sourceCanvas.height - cropH, sourceY + panOffsetY));
+      // Seamless cosine ease-in-out Ken Burns push-in + gentle orbital drift
+      const wave = 0.5 - 0.5 * Math.cos(progress * Math.PI * 2);
+      const zoomFactor = 1 + 0.14 * wave;
+      const cropW = Math.max(1, sourceWidth / zoomFactor);
+      const cropH = Math.max(1, sourceHeight / zoomFactor);
+      const centerX = sourceX + sourceWidth / 2 + Math.sin(progress * Math.PI * 2) * (sourceWidth * 0.055);
+      const centerY = sourceY + sourceHeight / 2 + Math.sin(progress * Math.PI * 4) * (sourceHeight * 0.022);
+      const cropX = Math.max(0, Math.min(sourceCanvas.width - cropW, centerX - cropW / 2));
+      const cropY = Math.max(0, Math.min(sourceCanvas.height - cropH, centerY - cropH / 2));
 
       const frameCanvas = document.createElement('canvas');
       frameCanvas.width = outW;
@@ -403,6 +565,7 @@ class ThumbnailProcessor {
 
     // Fast lookup for tile files (wrapped by zoom world count)
     const tileMap = new Map();
+    const availableZoomSet = new Set();
     for (const a of assets) {
       if (a && a.filePath && Number.isFinite(Number(a.z)) && Number.isFinite(Number(a.x)) && Number.isFinite(Number(a.y))) {
         const az = Math.max(0, Math.round(Number(a.z)));
@@ -410,12 +573,37 @@ class ThumbnailProcessor {
         const ax = ((Math.round(Number(a.x)) % worldTiles) + worldTiles) % worldTiles;
         const ay = Math.round(Number(a.y));
         tileMap.set(`${az}_${ax}_${ay}`, a.filePath);
+        availableZoomSet.add(az);
       }
     }
 
     const refWidth = Math.max(canvas.width, Number(options.compWidth) || canvas.width);
-    const effectiveZoom = Math.max(0, zoom + Math.log2(canvas.width / refWidth));
+    let effectiveZoom = Math.max(0, zoom + Math.log2(canvas.width / refWidth));
+    const availableZooms = Array.from(availableZoomSet).sort((a, b) => a - b);
+    if (availableZooms.length > 0) {
+      const targetIntZoom = Math.floor(effectiveZoom);
+      let hasNearZoom = false;
+      for (let d = 0; d <= 3; d++) {
+        if (availableZoomSet.has(targetIntZoom - d)) {
+          hasNearZoom = true;
+          break;
+        }
+      }
+      if (!hasNearZoom) {
+        let bestZoom = availableZooms[0];
+        let foundLowerOrEqual = false;
+        for (let zi = 0; zi < availableZooms.length; zi++) {
+          if (availableZooms[zi] <= effectiveZoom) {
+            bestZoom = availableZooms[zi];
+            foundLowerOrEqual = true;
+          }
+        }
+        if (!foundLowerOrEqual) bestZoom = availableZooms[0];
+        effectiveZoom = bestZoom;
+      }
+    }
 
+    let tilesDrawn = 0;
     try {
       const planned = planner.planViewport({
         centerLat: lat,
@@ -467,6 +655,7 @@ class ThumbnailProcessor {
             } else {
               ctx.drawImage(img, t.screenX, t.screenY, t.drawSize, t.drawSize);
             }
+            tilesDrawn++;
           } catch (tileDrawErr) {
             /* tile decode or draw error fallback */
           }
@@ -476,6 +665,7 @@ class ThumbnailProcessor {
       /* canvas rendering fallback */
     }
 
+    canvas._tilesDrawn = tilesDrawn;
     return canvas;
   }
 
@@ -512,6 +702,15 @@ class ThumbnailProcessor {
         revision: Number(stat.mtimeMs)
       });
     }
+    // Prune stale leftover frames when a shorter sequence replaces a longer one
+    for (let staleIdx = frames.length; staleIdx < 60; staleIdx++) {
+      try {
+        const stalePath = this._validatePath(basePathPattern.replace('%d', String(staleIdx)), path);
+        await fs.promises.unlink(stalePath);
+      } catch (staleErr) {
+        if (staleErr && staleErr.code === 'ENOENT') break;
+      }
+    }
     return saved;
   }
 
@@ -523,4 +722,5 @@ class ThumbnailProcessor {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ThumbnailProcessor;
-else if (typeof window !== 'undefined') window.ThumbnailProcessor = ThumbnailProcessor;
+
+if (typeof window !== 'undefined') window.ThumbnailProcessor = ThumbnailProcessor;

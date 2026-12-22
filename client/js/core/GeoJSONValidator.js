@@ -140,4 +140,5 @@ class GeoJSONValidator {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GeoJSONValidator;
-else if (typeof window !== 'undefined') window.GeoJSONValidator = GeoJSONValidator;
+
+if (typeof window !== 'undefined') window.GeoJSONValidator = GeoJSONValidator;

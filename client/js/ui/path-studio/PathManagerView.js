@@ -398,6 +398,21 @@
       if (!keyframes.length) return;
       await fm.flyCameraAlongPath(keyframes);
       this._toast(`Created ${keyframes.length} Chase Camera keyframes along path!`, 'success');
+    },
+
+    _disposeManagerView() {
+      if (this._searchDebounceTimer) {
+        clearTimeout(this._searchDebounceTimer);
+        this._searchDebounceTimer = null;
+      }
+      const el = this._elements || {};
+      if (el.managerList) {
+        while (el.managerList.firstChild) el.managerList.removeChild(el.managerList.firstChild);
+      }
+      if (el.searchResults) {
+        while (el.searchResults.firstChild) el.searchResults.removeChild(el.searchResults.firstChild);
+        el.searchResults.style.display = 'none';
+      }
     }
   };
 

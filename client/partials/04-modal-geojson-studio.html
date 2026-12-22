@@ -156,24 +156,24 @@
 
         <!-- Collapsible Slide-Over All-Features Catalog Drawer -->
         <div class="geojson-modal-picker-pane" id="geojson-picker-drawer">
-          <div class="geojson-features-section" style="flex:1; min-height:0;">
-            <div id="geojson-choropleth-bar" style="display:none; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; padding:5px 7px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.22); font-size:10.5px;">
-              <strong style="color:#6ee7b7;">Choropleth:</strong>
-              <select id="geojson-choropleth-prop" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+          <div class="geojson-features-section geojson-picker-section">
+            <div id="geojson-choropleth-bar" class="geojson-choropleth-bar" style="display:none;">
+              <strong class="geojson-choropleth-label">Choropleth:</strong>
+              <select id="geojson-choropleth-prop" class="geojson-choropleth-select">
                 <option value="">None</option>
               </select>
-              <select id="geojson-choropleth-ramp" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+              <select id="geojson-choropleth-ramp" class="geojson-choropleth-select">
                 <option value="active-palette">Active Palette</option>
                 <option value="emerald">Emerald</option>
                 <option value="heat">Heat</option>
                 <option value="ocean">Ocean</option>
                 <option value="viridis">Viridis</option>
               </select>
-              <select id="geojson-choropleth-mode" style="padding:2px 5px; background:var(--bg-elevated,#1b1f27); color:var(--text-primary,#fff); border:1px solid var(--border-color); font-size:10.5px;">
+              <select id="geojson-choropleth-mode" class="geojson-choropleth-select">
                 <option value="linear">Linear</option>
                 <option value="quantile">Quantile</option>
               </select>
-              <span id="geojson-choropleth-legend" style="margin-left:auto; color:var(--text-dim); font-size:9.5px;"></span>
+              <span id="geojson-choropleth-legend" class="geojson-choropleth-legend"></span>
             </div>
             <div class="geojson-features-toolbar">
               <input type="text" class="geojson-filter-input" id="geojson-filter-input" placeholder="Search all components...">

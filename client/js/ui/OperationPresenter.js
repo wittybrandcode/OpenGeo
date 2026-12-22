@@ -178,4 +178,5 @@ class OperationPresenter {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = OperationPresenter;
-else if (typeof window !== 'undefined') window.OperationPresenter = OperationPresenter;
+
+if (typeof window !== 'undefined') window.OperationPresenter = OperationPresenter;

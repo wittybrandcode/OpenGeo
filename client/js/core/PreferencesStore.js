@@ -38,6 +38,7 @@ class PreferencesStore {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = PreferencesStore;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.PreferencesStore = PreferencesStore;
 }

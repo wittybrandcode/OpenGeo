@@ -117,4 +117,5 @@ class CoveragePlanner {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CoveragePlanner;
-else if (typeof window !== 'undefined') window.CoveragePlanner = CoveragePlanner;
+
+if (typeof window !== 'undefined') window.CoveragePlanner = CoveragePlanner;

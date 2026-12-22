@@ -99,7 +99,7 @@
   flex-direction: column;
   background: var(--bg-panel, #181818) !important;
   border: 1px solid var(--border-color, #383838) !important;
-  border-radius: 0px !important;
+  border-radius: 0px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6) !important;
   overflow: hidden;
   animation: compModalPop 0.15s ease-out;
@@ -270,26 +270,25 @@
   width: 22px;
   height: 22px;
   border-radius: 0px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-secondary, #999999);
+  border: none;
+  background: var(--btn-fill-subtle, #202020);
+  color: var(--btn-fill-muted-text, #a1a8b3);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
   padding: 0;
 }
 
 .comp-mode-toggle-btn:hover {
-  color: var(--text-primary, #ffffff);
-  background: var(--bg-hover, #2a2a2a);
+  color: #ffffff;
+  background: var(--btn-fill-hover, #333333);
 }
 
 .comp-mode-toggle-btn.active {
-  color: var(--accent-default, #10b981);
-  background: rgba(16, 185, 129, 0.12);
-  border-color: var(--accent-default, #10b981);
+  color: var(--btn-fill-selected-text, #6ee7b7);
+  background: var(--btn-fill-selected, #143d2f);
 }
 
 .comp-mode-toggle-btn svg {
@@ -444,21 +443,20 @@
 
 .comp-btn-secondary {
   height: 28px;
-  padding: 0 12px;
+  padding: 0 13px;
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-primary, #cccccc);
-  background: var(--bg-hover, #252525);
-  border: 1px solid var(--border-color, #383838);
+  color: var(--btn-fill-text, #ededed);
+  background: var(--btn-fill-bg, #272727);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .comp-btn-secondary:hover {
-  background: #303030;
+  background: var(--btn-fill-hover, #333333);
   color: #ffffff;
-  border-color: #484848;
 }
 
 .comp-btn-primary {
@@ -466,23 +464,23 @@
   padding: 0 14px;
   font-size: 11px;
   font-weight: 600;
-  color: #0d1117;
-  background: var(--accent-default, #10b981);
-  border: 1px solid var(--accent-hover, #34d399);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.12s ease;
+  transition: background 0.12s ease;
 }
 
 .comp-btn-primary:hover {
-  background: var(--accent-hover, #34d399);
+  background: var(--btn-fill-primary-hover, #24ca90);
 }
 
 .comp-btn-primary:active {
-  background: var(--accent-active, #059669);
+  background: var(--btn-fill-primary-active, #059669);
 }
 
 .comp-btn-icon {
@@ -520,4 +518,205 @@
 .field-input:focus,
 #disk-cache-limit-mb:focus {
   border-color: var(--accent-default, #10b981);
+}
+
+/* Semantic Settings & Comp Modal Utility Classes (Strict 0px) */
+.comp-icon-badge-accent {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.comp-icon-logo {
+  width: 20px;
+  height: auto;
+}
+
+.settings-modal-panel {
+  width: min(380px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  display: flex;
+  flex-direction: column;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--border-color);
+  border-radius: 0px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.settings-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-header-logo {
+  height: 16px;
+  width: auto;
+}
+
+.settings-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-modal-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.settings-group-divider {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.settings-group-mb {
+  margin-bottom: 12px;
+}
+
+.settings-group-top-divider {
+  margin-bottom: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.settings-row-between-lg {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.settings-label-tight {
+  margin: 0;
+}
+
+.settings-label-icon-row {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-label-accent-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--accent-hover);
+}
+
+.settings-hint-muted {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.settings-accent-tag {
+  font-size: 10px;
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+.settings-label-mb {
+  margin-bottom: 4px;
+}
+
+.settings-full-input {
+  width: 100%;
+  padding: 4px 8px;
+}
+
+.settings-check-row {
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-check-row-spaced {
+  margin-top: 8px;
+}
+
+.settings-check-row input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--accent-default);
+}
+
+.settings-check-text strong {
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.settings-check-text small {
+  color: var(--text-dim);
+  font-size: 10px;
+  display: block;
+  line-height: 1.3;
+}
+
+.settings-cache-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.settings-cache-label {
+  margin-bottom: 6px;
+  display: block;
+}
+
+.settings-cache-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-cache-usage {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.settings-cache-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.settings-cache-limit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.settings-cache-limit-label {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.settings-cache-limit-input {
+  width: 78px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.settings-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 15px;
+  justify-content: flex-end;
 }

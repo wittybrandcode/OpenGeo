@@ -4,7 +4,7 @@
 // ============================================================================
 
 function opengeoRouteRgbToHex(rgb, fallbackHex) {
-  if (!(rgb instanceof Array) || rgb.length < 3) return fallbackHex || '#f59e0b';
+  if (!((Object.prototype.toString.call(rgb) === '[object Array]')) || rgb.length < 3) return fallbackHex || '#f59e0b';
   var hex = '#';
   for (var i = 0; i < 3; i++) {
     var n = Math.max(0, Math.min(255, Math.round((Number(rgb[i]) || 0) * 255)));
@@ -52,10 +52,10 @@ function opengeoRouteCreateDistanceCounter(outerComp, mapLayerName, primaryShape
       var srcText = opengeoProp(opengeoProp(counter, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || counter.property('Source Text');
       if (srcText) {
         var doc = srcText.value;
-        var cntFill = (payload.plateText instanceof Array && payload.plateText.length >= 3)
+        var cntFill = ((Object.prototype.toString.call(payload.plateText) === '[object Array]') && payload.plateText.length >= 3)
           ? [payload.plateText[0], payload.plateText[1], payload.plateText[2]]
           : [1, 1, 1];
-        var cntStroke = (payload.plateBg instanceof Array && payload.plateBg.length >= 3)
+        var cntStroke = ((Object.prototype.toString.call(payload.plateBg) === '[object Array]') && payload.plateBg.length >= 3)
           ? [payload.plateBg[0], payload.plateBg[1], payload.plateBg[2]]
           : [0.05, 0.08, 0.14];
         doc.fontSize = 22;
@@ -151,7 +151,7 @@ function opengeoVectorAddInOutMarkers(layer, tIn, tOut) {
 }
 
 function opengeoVectorIsArray(val) {
-  return !!(val && (val instanceof Array || Object.prototype.toString.call(val) === '[object Array]'));
+  return !!(val && ((Object.prototype.toString.call(val) === '[object Array]') || Object.prototype.toString.call(val) === '[object Array]'));
 }
 
 function opengeoVectorIsInLayerList(layer, list) {
@@ -178,7 +178,7 @@ function opengeoVectorApplyTimelineHygiene(outerComp, featurePrefix, visibleLaye
       var cmt = lyr.comment ? String(lyr.comment) : '';
       var matched = false;
       if (featurePrefix && cmt.indexOf(featurePrefix) === 0) matched = true;
-      else if (pinId && (cmt.indexOf('opengeo:pin_child:' + pinId + ':') === 0 || (cmt.indexOf('opengeo:pin:') === 0 && cmt.indexOf(';id=' + pinId) !== -1))) matched = true;
+      else if (pinId && (cmt.indexOf('opengeo:pin_child:' + pinId + ':') === 0 || (cmt.indexOf('opengeo:pin:') === 0 && (typeof opengeoVectorCommentMatchesPinId === 'function' ? opengeoVectorCommentMatchesPinId(cmt, pinId) : cmt.indexOf(';id=' + pinId) !== -1)))) matched = true;
       if (!matched) continue;
       var keepVisible = opengeoVectorIsInLayerList(lyr, keepList);
       try { lyr.label = labelIdx; } catch (lblColErr) {}
@@ -226,9 +226,9 @@ function opengeoRouteApplyTimelineHygiene(outerComp, featurePrefix, primaryShape
 }
 
 function opengeoRouteFlyCamera(compId, keyframes) {
-  var comp = ensureComp(compId);
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
-  if (!(keyframes instanceof Array) || keyframes.length < 2) return 'error: at least 2 camera keyframes are required.';
+  if (!((Object.prototype.toString.call(keyframes) === '[object Array]')) || keyframes.length < 2) return 'error: at least 2 camera keyframes are required.';
   var mapLayer = findLayerByComment(comp, 'opengeo:controller');
   if (!mapLayer) return 'error: OpenGeo map controller layer not found.';
   var fx = mapLayer.property('ADBE Effect Parade');
@@ -265,7 +265,7 @@ function opengeoRouteFlyCamera(compId, keyframes) {
 }
 
 function opengeoRouteSelectLayers(compId, featureId) {
-  var comp = ensureComp(compId);
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
   var cleanId = opengeoVectorNormalizeFeatureId(featureId);
   if (!cleanId) return 'error: invalid featureId.';
@@ -335,9 +335,9 @@ function opengeoRouteShiftMarkers(layer, deltaSec) {
 }
 
 function opengeoRouteStagger(compId, featureIds, gapSeconds) {
-  var comp = ensureComp(compId);
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
   if (!comp) return 'error: target composition was not found.';
-  if (!(featureIds instanceof Array) || !featureIds.length) return 'error: featureIds array is required.';
+  if (!((Object.prototype.toString.call(featureIds) === '[object Array]')) || !featureIds.length) return 'error: featureIds array is required.';
   var gap = isFinite(Number(gapSeconds)) ? Math.max(0, Math.min(30, Number(gapSeconds))) : 0.4;
   var cursor = Math.max(0, Number(comp.time) || 0);
   var staggered = 0;

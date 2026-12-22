@@ -196,9 +196,12 @@ class SyncManager {
     this._trajectoryRunId += 1;
     if (this.trajectoryTimer) clearTimeout(this.trajectoryTimer);
     this.trajectoryTimer = null;
+    const hadSyncSession = !!this._syncDownloadSession;
     if (this._syncDownloadSession) this._syncDownloadSession.cancel();
     if (this._trajectoryDownloadSession) this._trajectoryDownloadSession.cancel();
     if (this._previewStitcher) this._previewStitcher.destroy();
+    this._syncDownloadSession = null;
+    this._trajectoryDownloadSession = null;
     this._previewStitcher = null;
 
     if (this.fsm && this.fsm.canTransition(SyncState.RECORDING_KEYFRAMES)) {
@@ -209,7 +212,7 @@ class SyncManager {
       this.app.session.cancelOperation('preview', this._trajectoryOperationGeneration);
       this._trajectoryOperationGeneration = null;
     }
-    if (this._syncDownloadSession || this.app.session.operations.sync === 'running') {
+    if (hadSyncSession || this.app.session.operations.sync === 'running') {
       this._supersedeOperation('sync');
       const isFinalizing = !!(this.app && this.app.finalizeController && this.app.finalizeController.isFinalizing);
       this._syncModalVisible = false;
@@ -429,7 +432,13 @@ class SyncManager {
       }, this.app.jobManager, { timeoutMs: 60000 });
       if (!isCurrent()) return;
       await this._cleanupPreviewMegaTiles(tiles, snapshot, 'path');
-      if (result && result.compId) this.app.activeCompId = result.compId;
+      if (result && result.compId) {
+        if (this.app.syncEngine && typeof this.app.syncEngine.setActiveComp === 'function') {
+          this.app.syncEngine.setActiveComp(result.compId);
+        } else {
+          this.app.activeCompId = result.compId;
+        }
+      }
       this.app.session.completeOperation('preview', previewGeneration);
       this._trajectoryOperationGeneration = null;
       if (this.fsm && this.fsm.canTransition(SyncState.ATTACHED_IDLE)) {
@@ -485,8 +494,15 @@ class SyncManager {
     // We keep it empty to satisfy any event emitters.
   }
 
-  async exportToAE(createIfNeeded, quiet = false, useAeState = false, compSettings = null) {
+  async exportToAE(createIfNeeded, quiet = false, _unusedUseAeState = false, compSettings = null) {
     if (!createIfNeeded && this._isFinalizedViewUnchanged()) {
+      if (this.exportTimer) {
+        clearTimeout(this.exportTimer);
+        this.exportTimer = null;
+      }
+      if (this.fsm && this.fsm.state === SyncState.QUEUEING_EXPORT && this.fsm.canTransition(SyncState.ATTACHED_IDLE)) {
+        this.fsm.transition(SyncState.ATTACHED_IDLE);
+      }
       return;
     }
     if (this.exportTimer) {
@@ -626,6 +642,7 @@ class SyncManager {
       );
 
       if (!snapshot.isCurrent(this.app)) return;
+      this._providerOverrideActive = false;
       await this._cleanupPreviewMegaTiles(previewTiles, snapshot, 'viewport');
 
       if (!quiet) globalEventBus.emit('ui:status', { message: `Success: ${result.tilesImported}/${result.tilesTotal} tiles imported`, isError: false });
@@ -697,6 +714,7 @@ class SyncManager {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = SyncManager;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.SyncManager = SyncManager;
 }

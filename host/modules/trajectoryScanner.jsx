@@ -32,7 +32,7 @@ function opengeoGetCameraProperties(controller) {
 
 function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
   try {
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) return 'error: comp not found';
     
     var controller = findLayerByComment(comp, 'opengeo:controller');
@@ -157,7 +157,7 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
 function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
   return withUndoGroup("OpenGeo: Add Keyframe", function() {
     try {
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) return 'error: comp not found';
     
     var controller = findLayerByComment(comp, 'opengeo:controller');
@@ -220,7 +220,7 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
 function opengeoClearCameraKeyframes(compId) {
   return withUndoGroup("OpenGeo: Clear Camera Keyframes", function() {
     try {
-      var comp = ensureComp(compId);
+      var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
       if (!comp) return 'error: comp not found';
 
       var controller = findLayerByComment(comp, 'opengeo:controller');
@@ -277,7 +277,7 @@ function opengeoClearCameraKeyframes(compId) {
 function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
   return withUndoGroup("OpenGeo: Synchronize Camera Easing", function() {
     try {
-      var comp = ensureComp(compId);
+      var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
       if (!comp) return 'error: comp not found';
 
       var controller = findLayerByComment(comp, 'opengeo:controller');

@@ -125,6 +125,7 @@ class AEBridge {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = AEBridge;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.AEBridge = AEBridge;
 }

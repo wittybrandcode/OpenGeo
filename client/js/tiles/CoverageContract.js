@@ -196,4 +196,5 @@ class CoverageContract {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CoverageContract;
-else if (typeof window !== 'undefined') window.CoverageContract = CoverageContract;
+
+if (typeof window !== 'undefined') window.CoverageContract = CoverageContract;

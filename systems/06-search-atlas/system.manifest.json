@@ -21,7 +21,8 @@
     "GeoDataRepository",
     "OsmBoundaryService",
     "CartographyPolicy",
-    "VectorMapManager"
+    "VectorMapManager",
+    "GeoJSONPayloadBuilder"
   ],
   "client": {
     "partials": [],
@@ -40,6 +41,7 @@
       "js/core/GeoDataRepository.js",
       "js/core/OsmBoundaryService.js",
       "js/core/CartographyPolicy.js",
+      "js/core/GeoJSONPayloadBuilder.js",
       "js/core/VectorMapManager.js"
     ]
   },

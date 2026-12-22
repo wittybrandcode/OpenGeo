@@ -176,6 +176,8 @@ class App {
     this._registerFeatureAdapters();
     this.tooltipManager = typeof TooltipManager !== 'undefined' ? (window.globalTooltipManager || new TooltipManager()) : null;
     if (this.tooltipManager) this.tooltipManager.init();
+    this.numericStepper = typeof NumericStepperEnhancer !== 'undefined' ? new NumericStepperEnhancer() : null;
+    if (this.numericStepper) this.numericStepper.init();
     
     this.settingsPanel.updateState(this.tileManager.source, this.viewport.tileSize, localStorage.getItem('opengeo_theme') || 'dark');
     
@@ -311,6 +313,7 @@ class App {
     if (this.sceneRefsPopover && typeof this.sceneRefsPopover.dispose === 'function') this.sceneRefsPopover.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
+    if (this.numericStepper && typeof this.numericStepper.dispose === 'function') this.numericStepper.dispose();
     if (this.tooltipManager && typeof this.tooltipManager.dispose === 'function') this.tooltipManager.dispose();
     else if (typeof globalTooltipManager !== 'undefined' && typeof globalTooltipManager.dispose === 'function') globalTooltipManager.dispose();
     if (this.coordinator) this.coordinator.dispose();
@@ -515,8 +518,12 @@ class App {
     return this.getTileUrls(source, x, y, z);
   }
 
-  _buildTileUrl(source, x, y, z) {
+  buildTileUrl(source, x, y, z) {
     return this.providerManager.buildTileUrl(source, x, y, z) || null;
+  }
+
+  _buildTileUrl(source, x, y, z) {
+    return this.buildTileUrl(source, x, y, z);
   }
 
   _updateUIInfo() {

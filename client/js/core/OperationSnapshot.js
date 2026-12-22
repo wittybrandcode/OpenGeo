@@ -118,6 +118,7 @@ class OperationSnapshot {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = OperationSnapshot;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.OperationSnapshot = OperationSnapshot;
 }

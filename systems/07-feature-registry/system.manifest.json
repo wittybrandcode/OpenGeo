@@ -16,7 +16,10 @@
     "FeatureManager",
     "FeatureOverlayLayer",
     "SceneContextRenderer",
-    "LayersPanel"
+    "LayersPanel",
+    "FeatureLivePatchBridge",
+    "FeatureGeometryConverter",
+    "FeatureStorageService"
   ],
   "client": {
     "partials": [
@@ -32,6 +35,9 @@
       "js/overlays/FeatureOverlayLayer.js",
       "js/overlays/SceneContextRenderer.js",
       "js/ui/LayersPanel.js",
+      "js/core/FeatureLivePatchBridge.js",
+      "js/core/FeatureGeometryConverter.js",
+      "js/core/FeatureStorageService.js",
       "js/core/FeatureManager.js"
     ]
   },
@@ -40,6 +46,9 @@
       "modules/vector/vectorPathBuilder.jsx",
       "modules/vector/vectorStyleEngine.jsx",
       "modules/vector/vectorRigTimeline.jsx",
+      "modules/vector/vectorExpressions.jsx",
+      "modules/vector/vectorPayloadValidator.jsx",
+      "modules/vector/vectorFeatureLifecycle.jsx",
       "modules/vectorHost.jsx"
     ],
     "commands": [

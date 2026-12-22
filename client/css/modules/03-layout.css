@@ -133,19 +133,32 @@
 
 .toolbar-select {
   height: var(--btn-size);
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
+  background: var(--input-fill-bg, #131313);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 5px center;
+  background-size: 11px 11px;
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
   border-radius: 0px;
   color: var(--text-primary);
   font-size: var(--font-sm);
-  padding: 0 var(--spacing-sm);
+  padding: 0 20px 0 var(--spacing-sm);
   cursor: pointer;
   outline: none;
   font-family: inherit;
+  color-scheme: dark;
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
 }
 
 .toolbar-select:hover {
-  border-color: var(--accent-default);
+  background-color: var(--input-fill-hover, #181818);
+}
+
+.toolbar-select:focus {
+  background-color: var(--input-fill-focus, #151f1b);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
 }
 
 /* Provider Wrapper */

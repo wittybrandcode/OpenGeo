@@ -81,6 +81,7 @@ class TileTransport {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = TileTransport;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.TileTransport = TileTransport;
 }

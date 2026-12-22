@@ -139,6 +139,36 @@ function opengeoIsAllowedTileFile(file) {
   }
 }
 
+function opengeoIsArray(v) {
+  return !!(v && typeof v === 'object' && typeof v.length === 'number' && Object.prototype.toString.call(v) === '[object Array]');
+}
+
+function opengeoResolveOuterComp(compId) {
+  var comp = ensureComp(compId);
+  if (!comp) return null;
+  if (typeof resolveOpenGeoMapComp === 'function') {
+    try {
+      var resolved = resolveOpenGeoMapComp(comp);
+      if (resolved) return resolved;
+    } catch (eRes) {}
+  }
+  return comp;
+}
+
+function opengeoSafeSetPropValue(prop, comp, val) {
+  if (!prop) return false;
+  try {
+    if (prop.numKeys && prop.numKeys > 0 && typeof prop.setValueAtTime === 'function') {
+      prop.setValueAtTime(comp ? comp.time : 0, val);
+    } else {
+      prop.setValue(val);
+    }
+    return true;
+  } catch (eSet) {
+    return false;
+  }
+}
+
 function opengeoProp(owner, matchName, fallbackName) {
   if (!owner) return null;
   var prop = null;
@@ -492,6 +522,9 @@ $._opengeo.helpers = {
   withUndoGroup: withUndoGroup,
   opengeoIsManagedPayloadFile: opengeoIsManagedPayloadFile,
   opengeoIsValidObject: opengeoIsValidObject,
+  opengeoIsArray: opengeoIsArray,
+  opengeoResolveOuterComp: opengeoResolveOuterComp,
+  opengeoSafeSetPropValue: opengeoSafeSetPropValue,
   opengeoBuildCameraFollowExpression: opengeoBuildCameraFollowExpression,
   ensureComp: ensureComp,
   findLayerByName: findLayerByName,

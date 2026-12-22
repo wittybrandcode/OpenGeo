@@ -178,21 +178,6 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
-      if (!this.editingFeatureId && this.app && this.app.systemContext && this.app.systemContext.palette) {
-        const pt = this.app.systemContext.palette.getTokens();
-        if (pt) {
-          this.state.color = pt.secondary || this.state.color;
-          this.state.vehicleColor = pt.actor || this.state.vehicleColor;
-          this.state.plateBg = pt.plateBg || this.state.plateBg;
-          this.state.plateText = pt.plateText || this.state.plateText;
-          if (Array.isArray(this.state.nodes)) {
-            for (let ni = 0; ni < this.state.nodes.length; ni++) {
-              this.state.nodes[ni].color = ni === 0 ? (pt.origin || '#10b981') : (ni === this.state.nodes.length - 1 ? (pt.destination || '#f59e0b') : (pt.waypoint || '#38bdf8'));
-            }
-          }
-          if (typeof this._syncDomFromState === 'function') this._syncDomFromState();
-        }
-      }
       this._syncSceneRefsBadge();
       const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
       if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
@@ -262,6 +247,12 @@
     }
 
     close() {
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this.editingFeatureId) lp.cancel(`path:${this.editingFeatureId}`);
+      if (this._searchDebounceTimer) {
+        clearTimeout(this._searchDebounceTimer);
+        this._searchDebounceTimer = null;
+      }
       this._stopPreviewPlayback();
       this.isOpen = false;
       const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
@@ -293,21 +284,6 @@
       this._syncDomFromState();
       this._syncSwitcherUI();
       this._renderManagerList();
-      if (!this.editingFeatureId && this.app && this.app.systemContext && this.app.systemContext.palette) {
-        const pt = this.app.systemContext.palette.getTokens();
-        if (pt) {
-          this.state.color = pt.secondary || this.state.color;
-          this.state.vehicleColor = pt.actor || this.state.vehicleColor;
-          this.state.plateBg = pt.plateBg || this.state.plateBg;
-          this.state.plateText = pt.plateText || this.state.plateText;
-          if (Array.isArray(this.state.nodes)) {
-            for (let ni = 0; ni < this.state.nodes.length; ni++) {
-              this.state.nodes[ni].color = ni === 0 ? (pt.origin || '#10b981') : (ni === this.state.nodes.length - 1 ? (pt.destination || '#f59e0b') : (pt.waypoint || '#38bdf8'));
-            }
-          }
-          if (typeof this._syncDomFromState === 'function') this._syncDomFromState();
-        }
-      }
       this._syncSceneRefsBadge();
       this._renderStopList();
       this._updateUndoRedoButtons();
@@ -854,10 +830,12 @@
     dispose() {
       this.close();
       this._stopPreviewPlayback();
-      if (this._searchDebounceTimer) clearTimeout(this._searchDebounceTimer);
+      if (typeof this._disposeManagerView === 'function') this._disposeManagerView();
+      if (this._searchDebounceTimer) { clearTimeout(this._searchDebounceTimer); this._searchDebounceTimer = null; }
       for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub']) {
         if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }
       }
+      if (this.stopListView && typeof this.stopListView.dispose === 'function') this.stopListView.dispose();
       if (this.canvasEditor) this.canvasEditor.dispose();
       while (this._domCleanups.length) { try { this._domCleanups.pop()(); } catch (_e) {} }
       this._bound = false;

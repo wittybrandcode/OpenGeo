@@ -287,4 +287,5 @@ class CountryHighlightLayer {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CountryHighlightLayer;
-else if (typeof window !== 'undefined') window.CountryHighlightLayer = CountryHighlightLayer;
+
+if (typeof window !== 'undefined') window.CountryHighlightLayer = CountryHighlightLayer;

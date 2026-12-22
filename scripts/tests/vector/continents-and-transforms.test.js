@@ -88,7 +88,7 @@ function runContinentsSuite() {
   assert(afrSync.features.length > 0, 'Must have features');
 
   // 4. Verify vectorHost.jsx and vectorStyleEngine.jsx Effect Controls rigging
-  const vectorHostCode = fs.readFileSync(path.join(root, 'host', 'modules', 'vectorHost.jsx'), 'utf8');
+  const vectorHostCode = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host', 'modules', 'vectorHost.jsx'), 'utf8'));
   assert(vectorHostCode.includes('Position Offset'), 'vectorHost.jsx must include Position Offset control');
   assert(vectorHostCode.includes('Altitude (Z Offset)'), 'vectorHost.jsx must include Altitude (Z Offset) control');
   assert(vectorHostCode.includes('Scale Multiplier %'), 'vectorHost.jsx must include Scale Multiplier % control');

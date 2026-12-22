@@ -12,10 +12,22 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '../../..');
+Object.assign(global, require(path.join(root, 'client/js/core/GeoJSONPayloadBuilder.js')));
+Object.assign(global, require(path.join(root, 'client/js/core/FeatureLivePatchBridge.js')));
+Object.assign(global, require(path.join(root, 'client/js/core/FeatureGeometryConverter.js')));
+Object.assign(global, require(path.join(root, 'client/js/core/FeatureStorageService.js')));
+Object.assign(global, require(path.join(root, 'client/js/core/FinalizeBudgetEvaluator.js')));
+Object.assign(global, require(path.join(root, 'client/js/core/FinalizeArtifactCleanup.js')));
 
 function loadBrowserClass(relPath, className, sandbox = {}) {
+  const _mixinMap = {
+    'client/js/core/VectorMapManager.js': ['client/js/core/GeoJSONPayloadBuilder.js'],
+    'client/js/core/FeatureManager.js': ['client/js/core/FeatureLivePatchBridge.js', 'client/js/core/FeatureGeometryConverter.js', 'client/js/core/FeatureStorageService.js'],
+    'client/js/core/FinalizeController.js': ['client/js/core/FinalizeBudgetEvaluator.js', 'client/js/core/FinalizeArtifactCleanup.js']
+  };
+  const _pre = (_mixinMap[relPath] || []).map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n');
   const fullPath = path.join(root, relPath);
-  const src = fs.readFileSync(fullPath, 'utf8');
+  const src = (_pre ? _pre + '\n' : '') + fs.readFileSync(fullPath, 'utf8');
   const ctx = Object.assign({
     console, Math, Date, Number, String, Array, Object, Boolean, RegExp, JSON,
     Set, Map, WeakMap, Promise, Error, TypeError, URL, isFinite, parseFloat, parseInt,
@@ -60,14 +72,14 @@ async function test(name, fn) {
         assert.strictEqual(/\b(?:l|shp)\.comment\b/.test(src), false, `Found illegal .comment in expression in ${file}`);
       }
     }
-    const pinSrc = fs.readFileSync(path.join(hostDirs[0], 'spatialPinHost.jsx'), 'utf8');
+    const pinSrc = (fs.readFileSync(path.join(path.dirname(path.join(hostDirs[0], 'spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(hostDirs[0], 'spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(hostDirs[0], 'spatialPinHost.jsx'), 'utf8'));
     assert.strictEqual(pinSrc.includes("mapLayer.effect('Zoom')"), false, 'spatialPinHost.jsx must not call expression-only .effect() on ExtendScript AVLayer');
     assert.strictEqual(pinSrc.includes("property('ADBE Effect Parade')"), true, 'spatialPinHost.jsx must read Zoom via ADBE Effect Parade');
   });
 
   // 2. P0-03: Exact pin ID matching in vectorHost.jsx
   await test('P0-03: opengeoVectorCommentMatchesPinId matches exact pin IDs only (never pin-10 or empty)', () => {
-    const src = fs.readFileSync(path.join(root, 'host', 'modules', 'vectorHost.jsx'), 'utf8');
+    const src = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host', 'modules', 'vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host', 'modules', 'vectorHost.jsx'), 'utf8'));
     const ctx = { $: {} };
     vm.createContext(ctx);
     vm.runInContext(src, ctx);
@@ -703,7 +715,7 @@ async function test(name, fn) {
     assert.strictEqual(pmCtx.opengeoGenerateDuplicateName('COVID-19'), 'COVID-19 (Copy)');
     assert.strictEqual(pmCtx.opengeoGenerateDuplicateName('OpenGeo Map \u2022 3016'), 'OpenGeo Map \u2022 3017');
 
-    const vectorSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     assert.strictEqual(vectorSrc.includes('(s && s.effect("Visible"))'), false, 'vectorHost.jsx:852 must wrap s.effect("Visible") in try/catch');
 
     const helpersSrc = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
@@ -749,7 +761,7 @@ async function test(name, fn) {
     assert.ok(linePos && Math.abs(linePos.lon - 5) < 0.5, `LineString label must sit at arc-length midpoint (~5), got lon=${linePos && linePos.lon}`);
 
     // vectorHost.jsx: opengeoVectorCreateLabelLayer uses each label's own point + sourceRectAtTime centering + antimeridian wrap
-    const vectorHostSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const helpersSrc = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
     const createdTexts = [];
     const makeProp = () => ({ value: [0, 0, 0], expression: '', setValue(v) { this.value = v; } });
@@ -827,7 +839,7 @@ async function test(name, fn) {
 
   // 24. Patch v1.0.5 Batch 1 — Core, Sync & Security
   await test('Patch v1.0.5 Batch 1 (Core/Sync/Security): FinalizeController reconciliation, SyncManager quiet modal, CompositionController failed load, NetworkPolicy IPv6, OperationLogger cap', () => {
-    const finSrc = fs.readFileSync(path.join(root, 'client/js/core/FinalizeController.js'), 'utf8');
+    const finSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'client/js/core/FinalizeController.js'), 'utf8'));
     const reconIdx = finSrc.indexOf("commitResult.commitState === 'reconciliation-required'");
     const assertIdx = finSrc.indexOf('this._assertTypedImportResult(commitResult');
     assert.ok(reconIdx > 0 && assertIdx > 0 && reconIdx < assertIdx,
@@ -862,7 +874,7 @@ async function test(name, fn) {
     assert.strictEqual(txSrc.includes('!opengeoIsAssetSharedOutsideComp(asset, mapComp)'), true,
       'P1-03: opengeoCommitPreviewRevision must check opengeoIsAssetSharedOutsideComp before asset.remove()');
 
-    const vhSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vhSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     assert.strictEqual(vhSrc.includes('cam && cam.hasVideo'), false, 'P1-05: vectorHost must use cam.active instead of cam.hasVideo');
     assert.strictEqual(vhSrc.includes('OpenGeo Camera Orbit') && vhSrc.includes("opengeoTransformProp(textLayer, 'ADBE Rotate X', 'X Rotation').expression"), true,
       'P1-05: vectorHost label must follow full 3D Bearing (Orientation Z) + Pitch (X Rotation)');
@@ -870,7 +882,7 @@ async function test(name, fn) {
     assert.strictEqual(vhSrc.includes('overwriteExisting'), true, 'P1-06: opengeoVectorEnsureShapeControl must not clobber existing controls');
     assert.strictEqual(vhSrc.includes('pinChildCounts'), true, 'P2: opengeoFeatureList must accumulate pinChildCounts');
 
-    const pinSrc = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+    const pinSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
     assert.strictEqual(pinSrc.includes('cam && cam.hasVideo'), false, 'P1-05: spatialPinHost must use cam.active');
     assert.strictEqual(pinSrc.includes('OpenGeo Camera Orbit') && pinSrc.includes("opengeoTransformProp(pin, 'ADBE Rotate X', 'X Rotation').expression"), true,
       'P1-05: spatialPinHost must follow full 3D Bearing (Orientation Z) + Pitch (X Rotation)');
@@ -969,7 +981,7 @@ async function test(name, fn) {
     const mkSrc = fs.readFileSync(path.join(root, 'client/js/overlays/MarkerLayer.js'), 'utf8');
     assert.strictEqual(vpSrc.includes('needsCounterRotate') && chlSrc.includes('needsCounterRotate') && mkSrc.includes('needsCounterRotate'), true,
       'VectorPreviewLayer, CountryHighlightLayer, and MarkerLayer must counter-rotate labels with 3D Bearing');
-    const pinHostSrc = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+    const pinHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
     const pmHostSrc = fs.readFileSync(path.join(root, 'host/modules/projectMapsHost.jsx'), 'utf8');
     assert.strictEqual(pinHostSrc.includes('sourceRectAtTime'), true, 'Spatial Pin text label must center Anchor Point via sourceRectAtTime');
     assert.strictEqual(pmHostSrc.includes("'X Rotation'") && pmHostSrc.includes("'ADBE Rotate X'"), true,
@@ -978,7 +990,7 @@ async function test(name, fn) {
     // Execute the exact AE expression generated by opengeoVectorCreateLabelLayer in Node vm
     // and mathematically verify: (1) bottom text vertex NEVER sinks into map (Z < -4), (2) 0.000px ray parallax!
     const vhFullSrc = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8') + '\n' +
-      fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+      (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const exprProps = {};
     const makeExprProp = (k) => { const p = { value: [0, 0, 0], expression: '', setValue(v) { this.value = v; } }; exprProps[k] = p; return p; };
     const fakeComp3D = {
@@ -1255,9 +1267,9 @@ async function test(name, fn) {
   // 29. v1.0.0 Release-Readiness Hardening (AE JS Engine, Logic, UI, Licensing, Parity)
   // =========================================================================
   await test('v1.0.0 Release Hardening: AE JS expressions, 3D hitTest, 2D comp pitch reset, SearchPanel app, CSInterface MIT & version parity', async () => {
-    const vectorHostCode = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorHostCode = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const styleEngineCode = fs.readFileSync(path.join(root, 'host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
-    const pinHostCode = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+    const pinHostCode = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
     const helpersCode = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
     const appCode = fs.readFileSync(path.join(root, 'client/js/app.js'), 'utf8');
     const bridgeCode = fs.readFileSync(path.join(root, 'client/js/core/AEBridge.js'), 'utf8');
@@ -1477,8 +1489,8 @@ async function test(name, fn) {
 
     // 1. Phase 3: Centralized O(1) derived camera sliders in compositionRig, vectorHost, spatialPinHost
     const rigCode = fs.readFileSync(path.join(root, 'host/modules/compositionRig.jsx'), 'utf8');
-    const vectorHostCode = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
-    const pinHostCode = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+    const vectorHostCode = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
+    const pinHostCode = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
     assert.strictEqual(rigCode.includes("resPitchCtrl.name = 'Resolved Pitch'"), true, 'compositionRig must attach Resolved Pitch slider');
     assert.strictEqual(rigCode.includes("resBearingCtrl.name = 'Resolved Bearing'"), true, 'compositionRig must attach Resolved Bearing slider');
     assert.strictEqual(rigCode.includes("resScaleCtrl.name = 'Resolved World Scale'"), true, 'compositionRig must attach Resolved World Scale slider');
@@ -1779,6 +1791,9 @@ async function test(name, fn) {
     // 4. Host JSX Route Rig & HTML/CSS integration
     const vhSrc = [
       'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vector/vectorExpressions.jsx',
+      'host/modules/vector/vectorPayloadValidator.jsx',
+      'host/modules/vector/vectorFeatureLifecycle.jsx',
       'host/modules/vectorHost.jsx',
       'host/modules/route/routeEndpointsHost.jsx',
       'host/modules/route/routeRigHost.jsx'
@@ -1920,6 +1935,9 @@ async function test(name, fn) {
 
     const vhSrc = [
       'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vector/vectorExpressions.jsx',
+      'host/modules/vector/vectorPayloadValidator.jsx',
+      'host/modules/vector/vectorFeatureLifecycle.jsx',
       'host/modules/vectorHost.jsx',
       'host/modules/route/routeEndpointsHost.jsx',
       'host/modules/route/routeRigHost.jsx'
@@ -2170,6 +2188,9 @@ async function test(name, fn) {
     // 5. AE Host JSX & Dispatcher verification (Head, 3D Tangent Orientation, Distance Counter, Callout Plate, Hygiene, Fly-Camera)
     const vectorHostSrc = [
       'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vector/vectorExpressions.jsx',
+      'host/modules/vector/vectorPayloadValidator.jsx',
+      'host/modules/vector/vectorFeatureLifecycle.jsx',
       'host/modules/vectorHost.jsx',
       'host/modules/route/routeEndpointsHost.jsx',
       'host/modules/route/routeRigHost.jsx'
@@ -2532,7 +2553,7 @@ async function test(name, fn) {
     assert.strictEqual(chaseKeys[chaseKeys.length - 1].time, 6);
 
     // 3. host/modules/pathHost.jsx ES3 validation + live VM execution of Look-Ahead Vehicle Tracker & Side-Flip
-    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const pathHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathRoadStylingHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathVehicleRigHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8'));
     const hostIndexSrc = fs.readFileSync(path.join(root, 'host/index.jsx'), 'utf8');
     const bridgeDispSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
     assert.strictEqual(hostIndexSrc.includes('#include "modules/pathHost.jsx"'), true, 'host/index.jsx must include pathHost.jsx');
@@ -2552,7 +2573,7 @@ async function test(name, fn) {
     assert.strictEqual(afterParent.includes("'Position').setValue([0, 0, -0.5])"), true, 'Vehicle parenting must reset Position to [0,0,-0.5]');
 
     // Execute pathHost.jsx in ES3 VM & verify Look-Ahead Orientation (top-down) + Side-Flip Scale expressions!
-    const vectorHostSrcForPath = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorHostSrcForPath = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const pathHostVm = {
       $: {}, Math, isFinite, Number, String, Array, JSON,
       opengeoTransformProp(layer, matchName, fallbackName) {
@@ -2877,6 +2898,9 @@ async function test(name, fn) {
     // 3. Host OPENGEO_VECTOR_RIG_HANDLERS & OPENGEO_FEATURE_LIST_EXTRACTORS dynamic registration in VM
     const hostBundle = [
       'host/modules/vector/vectorRigTimeline.jsx',
+      'host/modules/vector/vectorExpressions.jsx',
+      'host/modules/vector/vectorPayloadValidator.jsx',
+      'host/modules/vector/vectorFeatureLifecycle.jsx',
       'host/modules/vectorHost.jsx',
       'host/modules/route/routeEndpointsHost.jsx',
       'host/modules/route/routeRigHost.jsx',
@@ -2906,7 +2930,7 @@ async function test(name, fn) {
       assert.ok(lineCount <= 900, `${removed} has ${lineCount} lines (expected <= 900)`);
     }
     const vhLines = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8').split('\n').length;
-    assert.ok(vhLines <= 1420, `vectorHost.jsx must stay <= 1420 lines (got ${vhLines})`);
+    assert.ok(vhLines <= 900, `vectorHost.jsx must stay <= 900 lines (got ${vhLines})`);
 
     // 5. Verify CEP dual-export works for all new Phase 3 & 4 IIFE modules
     const newDualFiles = [
@@ -3327,7 +3351,7 @@ async function test(name, fn) {
     };
     vm.createContext(hostCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/vector/vectorRigTimeline.jsx'), 'utf8'), hostCtx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'), hostCtx);
+    vm.runInContext((fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8')), hostCtx);
 
     // 1. Spatial Pin creation with IN/OUT markers, Auto-Shy, and attached selected user layer
     const pinRes = hostCtx.opengeoAddSpatialPin(42, 36.7538, 3.0588, 'Algiers', {
@@ -3662,7 +3686,7 @@ async function test(name, fn) {
       layers: { addNull: () => { const l = mkLayer('null', layers.length + 1); layers.push(l); return l; }, addShape: () => { const l = mkLayer('shape', layers.length + 1); layers.push(l); return l; }, addText: (t) => { const l = mkLayer('text', layers.length + 1, t); layers.push(l); return l; } } };
     const pinCtx = { $: {}, MAX_ZOOM: 23, ParagraphJustification: { CENTER_JUSTIFY: 1 }, Shape: function () {}, MarkerValue: function (c) { this.comment = c; this.duration = 0; this.label = 0; }, ensureComp: () => comp, findLayerByComment: (_c, cmt) => layers.find(l => l.comment === cmt) || null, withUndoGroup: (_n, fn) => fn(), opengeoProp: (l, m, f) => (l && l.property ? (l.property(m) || l.property(f)) : null), opengeoTransformProp: (l, m) => l._transforms[m], opengeoBuildCameraFollowExpression: () => 'var mapSize = 262144; var currentZoom = 6; var worldPos = [0, 0];\n', opengeoVectorEscapeExpressionString: (s) => String(s || ''), hError: (m) => { throw new Error(m); } };
     vm.createContext(pinCtx);
-    vm.runInContext(fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'), pinCtx);
+    vm.runInContext((fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8')), pinCtx);
 
     pinCtx.opengeoAddSpatialPin(9, 36.75, 3.05, 'Algiers', { featureId: 'pin-live-1', color: '#1473e6', pinDuration: 4 });
     const countBeforePatch = layers.length;
@@ -3695,9 +3719,9 @@ async function test(name, fn) {
 
     // 3. Verify bridge, host perLayer/perGroup GeoJSON, Route & Path live-patch wiring
     const dispatcherSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
-    const vectorHostSrc = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const vectorHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const routeEpSrc = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
-    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const pathHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathRoadStylingHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathVehicleRigHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8'));
     const wsSrc = fs.readFileSync(path.join(root, 'client/js/ui/StudioWorkspaceController.js'), 'utf8');
     assert.strictEqual(dispatcherSrc.includes("'pin.patchLive'"), true, 'bridgeDispatcher must expose pin.patchLive');
     assert.strictEqual(vectorHostSrc.includes('s.perLayer') && vectorHostSrc.includes('s.perGroup'), true, 'vectorHost opengeoFeatureUpdateStyle must support perLayer & perGroup live patching');
@@ -3805,12 +3829,12 @@ async function test(name, fn) {
     const styleCss = fs.readFileSync(path.join(root, 'client/css/style.css'), 'utf8');
     const routeEpHost = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
     const routeRigFile = fs.readFileSync(path.join(root, 'host/modules/route/routeRigHost.jsx'), 'utf8');
-    const pathHostFile = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
-    const vectorHostFile = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+    const pathHostFile = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathRoadStylingHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathVehicleRigHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8'));
+    const vectorHostFile = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
     const rigTimelineFile = fs.readFileSync(path.join(root, 'host/modules/vector/vectorRigTimeline.jsx'), 'utf8');
-    const pinHostFile = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
-    const fmFile = fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8');
-    const vmmFile = fs.readFileSync(path.join(root, 'client/js/core/VectorMapManager.js'), 'utf8');
+    const pinHostFile = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
+    const fmFile = (fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureLivePatchBridge.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureGeometryConverter.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureStorageService.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8'));
+    const vmmFile = (fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/VectorMapManager.js')), 'GeoJSONPayloadBuilder.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'client/js/core/VectorMapManager.js'), 'utf8'));
     const routeDomFile = fs.readFileSync(path.join(root, 'client/js/ui/route-studio/RouteDomBinder.js'), 'utf8');
     const pathDomFile = fs.readFileSync(path.join(root, 'client/js/ui/path-studio/PathStudioDomBinder.js'), 'utf8');
     assert.strictEqual(compiledHtml.includes('id="og-color-palette-modal"') && compiledHtml.includes('id="color-palette-btn"'), true, 'Compiled HTML must include Color Palette Manager modal and trigger button');
@@ -3818,12 +3842,12 @@ async function test(name, fn) {
     assert.strictEqual(routeEpHost.includes("role === 'start_label_bg'") && routeEpHost.includes("fx.property('ADBE Ramp')") && routeEpHost.includes("role === 'counter'"), true, 'Route host live patch must update ADBE Ramp, callout plates, and distance counter');
     assert.strictEqual(routeRigFile.includes("opengeoVectorAddColor(hFx, 'Head Color'"), true, 'Route head layer must expose palette-driven Head Color control');
     assert.strictEqual(pathHostFile.includes("fx.property('ADBE Ramp')") && pathHostFile.includes('effect("Vehicle Color")(1).value') && pathHostFile.includes("role === 'counter'"), true, 'Path host must bind Vehicle Color expression and live-patch ADBE Ramp and distance counter');
-    assert.strictEqual(rigTimelineFile.includes('payload.plateText instanceof Array') && rigTimelineFile.includes('payload.plateBg instanceof Array'), true, 'Distance counter creation must inherit active palette plateText and plateBg');
+    assert.strictEqual(rigTimelineFile.includes('payload.plateText') && rigTimelineFile.includes('payload.plateBg'), true, 'Distance counter creation must inherit active palette plateText and plateBg');
     assert.strictEqual(pinHostFile.includes('options.strokeColor') && pinHostFile.includes('p.strokeColor !== undefined'), true, 'Spatial pin host must support palette strokeColor on creation and live patch');
     assert.strictEqual(fmFile.includes('Array.isArray(payload.pathStops)'), true, 'FeatureManager.patchPathLive must forward payload.pathStops to path.patchLive');
     assert.strictEqual(vmmFile.includes('strokeColor: palC.stroke.slice()') && vmmFile.includes('color: palC.label.slice()'), true, 'VectorMapManager GeoJSON payloads and labels must inherit active palette stroke and label colors');
     assert.strictEqual(routeDomFile.includes('palSvc.onChange') && pathDomFile.includes('palSvc.onChange'), true, 'Route and Path Studios must live-sync open drafts on palette change and preserve palette colors across presets');
-    assert.strictEqual(vectorHostFile.includes('s.labelColor instanceof Array'), true, 'vectorHost opengeoFeatureUpdateStyle must live-patch text labelColor');
+    assert.strictEqual(vectorHostFile.includes("Object.prototype.toString.call(s.labelColor) === '[object Array]'"), true, 'vectorHost opengeoFeatureUpdateStyle must live-patch text labelColor');
   });
 
   await test('46. Pro Color & Theme Engine v2: ColorHarmonyEngine, Schema v2, AE Theme Controller VM, Map Grade, and Per-Layer Color Lock', async () => {
@@ -3981,10 +4005,10 @@ async function test(name, fn) {
 
     const palCss = fs.readFileSync(path.join(root, 'client/css/modules/18-color-palette.css'), 'utf8');
     const palSvcSrc = fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteService.js'), 'utf8');
-    const pathHostSrc = fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const pathHostSrc = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathRoadStylingHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/pathHost.jsx')), 'path/pathVehicleRigHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8'));
     const routeEpSrc = fs.readFileSync(path.join(root, 'host/modules/route/routeEndpointsHost.jsx'), 'utf8');
     const themeHostSrc = fs.readFileSync(path.join(root, 'host/modules/themeControllerHost.jsx'), 'utf8');
-    assert.strictEqual(palCss.includes('z-index: 2150;'), true, 'Theme Studio overlay must sit above Feature Studios (z-index >= 2150)');
+    assert.strictEqual(palCss.includes('z-index: var(--z-modal-utility, 2150);') || palCss.includes('z-index: 2150;'), true, 'Theme Studio overlay must sit above Feature Studios (z-index >= 2150)');
     assert.strictEqual(palSvcSrc.includes('fm.updateFeatureStyle') && palSvcSrc.includes("getElementById('tile-source')"), true, 'ColorPaletteService must invoke updateFeatureStyle and target #tile-source');
     assert.strictEqual(pathHostSrc.includes('maxStopIdx'), true, 'pathHost live patch must resolve last stop destinationColor via maxStopIdx');
     assert.strictEqual(routeEpSrc.includes("opengeoVectorAddColor(fx, 'Head Color'"), true, 'routeEndpointsHost must upgrade legacy head layers lacking Head Color effect');
@@ -4190,6 +4214,265 @@ async function test(name, fn) {
       const src = fs.readFileSync(path.join(root, rel), 'utf8');
       assert.strictEqual(src.includes('opengeoLabelAttachToTextLayer'), true, `${rel} must integrate with opengeoLabelAttachToTextLayer`);
     }
+  });
+
+  await test('48. Q-1/Q-4 Client Core P0/P1 Stabilization: Finalize, Sync, Metadata, Composition & Palette', async () => {
+    const finSrc = fs.readFileSync(path.join(root, 'client/js/core/FinalizeController.js'), 'utf8');
+    const finCleanSrc = fs.readFileSync(path.join(root, 'client/js/core/FinalizeArtifactCleanup.js'), 'utf8');
+    const syncSrc = fs.readFileSync(path.join(root, 'client/js/ae/AESyncEngine.js'), 'utf8');
+    const metaSrc = fs.readFileSync(path.join(root, 'client/js/ae/MetadataManager.js'), 'utf8');
+    const compSrc = fs.readFileSync(path.join(root, 'client/js/core/CompositionController.js'), 'utf8');
+    const palSrc = fs.readFileSync(path.join(root, 'client/js/core/ColorPaletteService.js'), 'utf8');
+    const patchBridgeSrc = fs.readFileSync(path.join(root, 'client/js/core/FeatureLivePatchBridge.js'), 'utf8');
+
+    assert.strictEqual(finSrc.includes('_prepareCommentStateWithSidecar') && finCleanSrc.includes('imageCache.clear'), true, 'FinalizeController must prepare sidecar comment state and FinalizeArtifactCleanup must clear imageCache');
+    assert.strictEqual(syncSrc.includes('this._lastAeCamState = null') && syncSrc.includes('this._lastAcknowledgedRevision = 0'), true, 'AESyncEngine must clear lastAeCamState on Undo and reset ack revision on new document');
+    assert.strictEqual(metaSrc.includes('colorPalette') && metaSrc.includes('labelProfiles'), true, 'MetadataManager.saveToComp must persist live colorPalette and labelProfiles');
+    assert.strictEqual(compSrc.includes('ws.closeAll(') && compSrc.includes('setFinalized(false)'), true, 'CompositionController must close all studios on comp switch and reset finalized state on non-OpenGeo comp');
+    assert.strictEqual(palSrc.includes('GeoPathMath'), false, 'ColorPaletteService (Ring 0) must not reference GeoPathMath (Ring 2) directly');
+    assert.strictEqual(patchBridgeSrc.includes('rebuildPathPayload('), true, 'FeatureLivePatchBridge must expose rebuildPathPayload helper');
+    assert.strictEqual(palSrc.includes('fm.rebuildPathPayload('), true, 'ColorPaletteService must delegate path payload rebuild to FeatureLivePatchBridge');
+  });
+
+  await test('49. Q-1/Q-4 Feature Studios: GeoJSON bloc Live Sync, Choropleth reset & 100% dispose() coverage', async () => {
+    const gjModalSrc = fs.readFileSync(path.join(root, 'client/js/ui/GeoJSONImportModal.js'), 'utf8');
+    const choroSrc = fs.readFileSync(path.join(root, 'client/js/ui/geojson-studio/GeoJSONSidebarChoropleth.js'), 'utf8');
+    const provSrc = fs.readFileSync(path.join(root, 'client/js/ui/ProviderSettingsModal.js'), 'utf8');
+    const tbSrc = fs.readFileSync(path.join(root, 'client/js/ui/ToolbarController.js'), 'utf8');
+    const stopListSrc = fs.readFileSync(path.join(root, 'client/js/ui/path-studio/PathStopListView.js'), 'utf8');
+    const pathMgrSrc = fs.readFileSync(path.join(root, 'client/js/ui/path-studio/PathManagerView.js'), 'utf8');
+    const pathModalSrc = fs.readFileSync(path.join(root, 'client/js/ui/path-studio/PathStudioModal.js'), 'utf8');
+    const routeMgrSrc = fs.readFileSync(path.join(root, 'client/js/ui/route-studio/RouteManagerView.js'), 'utf8');
+    const routeModalSrc = fs.readFileSync(path.join(root, 'client/js/ui/RouteArcModal.js'), 'utf8');
+
+    const setModeIdx = gjModalSrc.indexOf('this.setMode(');
+    const sigIdx = gjModalSrc.indexOf('this._loadedStructuralSig =', setModeIdx);
+    assert.strictEqual(setModeIdx > 0 && sigIdx > setModeIdx, true, 'GeoJSONImportModal must compute _loadedStructuralSig after setMode() for bloc Live Sync');
+    assert.strictEqual(choroSrc.includes('_scheduleGeoJSONLivePatch') && choroSrc.includes('saveGeoJSONStudioSource'), true, 'GeoJSONSidebarChoropleth must trigger live patch and persist studio source');
+    assert.strictEqual(provSrc.includes('dispose()') && provSrc.includes('this._bound'), true, 'ProviderSettingsModal must guard bind() and expose dispose()');
+    assert.strictEqual(tbSrc.includes('this._providerSettingsModal.dispose()'), true, 'ToolbarController.dispose must dispose ProviderSettingsModal');
+    assert.strictEqual(stopListSrc.includes('dispose()'), true, 'PathStopListView must implement dispose()');
+    assert.strictEqual(pathMgrSrc.includes('_disposeManagerView()') && pathModalSrc.includes('this._disposeManagerView()') && pathModalSrc.includes('this.stopListView.dispose()'), true, 'PathStudioModal.dispose must clean up manager & stop list views');
+    assert.strictEqual(routeMgrSrc.includes('_disposeManagerView()') && routeModalSrc.includes('this._disposeManagerView()'), true, 'RouteArcModal.dispose must clean up manager view');
+    assert.strictEqual(routeModalSrc.includes('clearTimeout(this._searchDebounceTimer)') && pathModalSrc.includes('clearTimeout(this._searchDebounceTimer)'), true, 'RouteArcModal and PathStudioModal must clear _searchDebounceTimer');
+  });
+
+  await test('50. Q-2 AE Host ExtendScript P0/P1 Hardening: Zero instanceof Array, Outer Comp & ASCII Guard', async () => {
+    const walkJsx = (dir) => {
+      const out = [];
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) out.push(...walkJsx(p));
+        else if (e.name.endsWith('.jsx')) out.push(p);
+      }
+      return out;
+    };
+    const jsxFiles = walkJsx(path.join(root, 'host/modules'));
+    assert.strictEqual(jsxFiles.length, 30, 'Expected 30 ExtendScript modules under host/modules');
+    for (const f of jsxFiles) {
+      const src = fs.readFileSync(f, 'utf8');
+      const rel = path.relative(root, f).replace(/\\/g, '/');
+      assert.strictEqual(/instanceof\s+Array/.test(src), false, `${rel} must not use instanceof Array (cross-realm ES3 bug)`);
+      assert.strictEqual(/[^\x00-\x7F]/.test(src), false, `${rel} must remain pure ASCII`);
+      assert.strictEqual(/\b(?:l|shp)\.comment\b/.test(src), false, `${rel} must not use forbidden l.comment/shp.comment (P0-02)`);
+    }
+    const helpersSrc = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
+    const pmSrc = fs.readFileSync(path.join(root, 'host/modules/projectMapsHost.jsx'), 'utf8');
+    const pathSrc = fs.readFileSync(path.join(root, 'host/modules/path/pathVehicleRigHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/pathHost.jsx'), 'utf8');
+    const bdSrc = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
+    assert.strictEqual(helpersSrc.includes('function opengeoIsArray(') && helpersSrc.includes('function opengeoResolveOuterComp(') && helpersSrc.includes('function opengeoSafeSetPropValue('), true, 'helpers.jsx must expose opengeoIsArray, opengeoResolveOuterComp, and opengeoSafeSetPropValue');
+    assert.strictEqual(pmSrc.includes('opengeo:pin_child:') && pmSrc.includes('rebindPropTree'), true, 'projectMapsHost must preserve pin_child tags and recursively rebind property trees on duplicate');
+    assert.strictEqual(pathSrc.includes('hasParent ? parent.effect('), true, 'path vehicle rig must guard parent.effect with hasParent');
+    assert.strictEqual(/metadata\.set[\s\S]{0,160}withUndoGroup/.test(bdSrc), true, 'bridgeDispatcher must wrap metadata.set in an undo group');
+  });
+
+  await test('51. Q-4/Q-5 Architectural Isolation (B-02=0, B-06 global) & Strict 0px Design System', async () => {
+    const reg = JSON.parse(fs.readFileSync(path.join(root, 'config/systems.registry.json'), 'utf8'));
+    assert.strictEqual((reg.legacyPrivateAppAllowlist || []).length, 0, 'legacyPrivateAppAllowlist must be empty (B-02 zero exceptions)');
+    const ceilings = (reg.fileSizePolicy && reg.fileSizePolicy.legacyCeilings) || {};
+    for (const removed of [
+      'client/css/modules/14-geojson-modal.css',
+      'host/modules/vectorHost.jsx',
+      'client/js/core/VectorMapManager.js',
+      'client/js/core/FeatureManager.js',
+      'client/js/core/FinalizeController.js'
+    ]) {
+      assert.strictEqual(Object.prototype.hasOwnProperty.call(ceilings, removed), false, `${removed} must be removed from legacyCeilings`);
+    }
+    const gjCss = fs.readFileSync(path.join(root, 'client/css/modules/14-geojson-modal.css'), 'utf8');
+    assert.strictEqual(gjCss.split('\n').length < 900, true, `14-geojson-modal.css must be < 900 lines (got ${gjCss.split('\n').length})`);
+    const vstyleHtml = fs.readFileSync(path.join(root, 'client/partials/05-modal-vector-style.html'), 'utf8');
+    assert.strictEqual(vstyleHtml.includes('og-studio-footer') && vstyleHtml.includes('og-studio-btn-primary'), true, 'Vector Style Inspector must use Ring-0 .og-studio-footer/.og-studio-btn*');
+    const respCss = fs.readFileSync(path.join(root, 'client/css/modules/13-responsive.css'), 'utf8');
+    assert.strictEqual(respCss.includes('> span:not(.og-pal-mini-chips)'), true, '13-responsive.css must protect .og-pal-mini-chips');
+    const tokCss = fs.readFileSync(path.join(root, 'client/css/modules/01-tokens.css'), 'utf8');
+    assert.strictEqual(tokCss.includes('--z-modal-utility: 2150;') && tokCss.includes('--z-studio-popover: 2180;'), true, '01-tokens.css must define --z-modal-utility and --z-studio-popover < 2200');
+    const ctrlCss = fs.readFileSync(path.join(root, 'client/css/modules/13c-studio-controls.css'), 'utf8');
+    assert.strictEqual(ctrlCss.includes('10050'), false, '.og-studio-scene-popover must not exceed --z-splash via hardcoded 10050');
+    const palCss = fs.readFileSync(path.join(root, 'client/css/modules/18-color-palette.css'), 'utf8');
+    assert.strictEqual(palCss.includes('padding: 0 22px 0 6px !important;'), true, '.og-pal-harmony-select must preserve right chevron padding');
+    const ovHtml = fs.readFileSync(path.join(root, 'client/partials/02-overlays-and-settings.html'), 'utf8');
+    assert.strictEqual(/#00e5ff/i.test(ovHtml), false, '02-overlays-and-settings.html must not contain off-palette #00e5ff');
+    assert.strictEqual(ovHtml.includes('pin-check-row'), false, '02-overlays-and-settings.html must not hijack .pin-check-row');
+    const abSrc = fs.readFileSync(path.join(root, 'scripts/audit-boundaries.js'), 'utf8');
+    assert.strictEqual(abSrc.includes('iifeRe.test(raw) &&'), false, 'B-06 dual-export check must apply globally to all client JS files');
+  });
+
+  await test('52. Fill-Only Buttons (Zero Stroke), Custom NumericStepperEnhancer & Full Emerald Palette Unification', async () => {
+    // 1. Behavioral VM test of NumericStepperEnhancer
+    const stepperPath = path.join(root, 'client/js/ui/NumericStepperEnhancer.js');
+    const stepperSrc = fs.readFileSync(stepperPath, 'utf8');
+    assert.strictEqual(stepperSrc.includes('innerHTML'), false, 'NumericStepperEnhancer must not use innerHTML');
+
+    function mkEl(tag) {
+      const attrs = {};
+      const listeners = {};
+      const el = {
+        tagName: String(tag).toUpperCase(),
+        type: '',
+        value: '',
+        step: '',
+        min: '',
+        max: '',
+        readOnly: false,
+        disabled: false,
+        dataset: {},
+        style: {},
+        children: [],
+        parentNode: null,
+        className: '',
+        classList: {
+          _set: new Set(),
+          add(c) { this._set.add(c); el.className = Array.from(new Set((el.className + ' ' + c).trim().split(/\s+/).filter(Boolean))).join(' '); },
+          contains(c) { return this._set.has(c) || el.className.split(/\s+/).includes(c); }
+        },
+        setAttribute(k, v) { attrs[k] = String(v); },
+        getAttribute(k) { return attrs[k]; },
+        appendChild(ch) {
+          if (ch.parentNode && ch.parentNode.children) {
+            const idx = ch.parentNode.children.indexOf(ch);
+            if (idx >= 0) ch.parentNode.children.splice(idx, 1);
+          }
+          ch.parentNode = el;
+          el.children.push(ch);
+          return ch;
+        },
+        insertBefore(nw, ref) {
+          const idx = el.children.indexOf(ref);
+          nw.parentNode = el;
+          if (idx >= 0) el.children.splice(idx, 0, nw);
+          else el.children.push(nw);
+          return nw;
+        },
+        addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+        removeEventListener(ev, fn) { listeners[ev] = (listeners[ev] || []).filter((f) => f !== fn); },
+        dispatchEvent(ev) {
+          const list = listeners[ev.type] || [];
+          for (const fn of list) fn(ev);
+          return true;
+        }
+      };
+      return el;
+    }
+
+    const parent = mkEl('div');
+    const numInput = mkEl('input');
+    numInput.type = 'number';
+    numInput.step = '0.5';
+    numInput.min = '0';
+    numInput.max = '10';
+    numInput.value = '2';
+    parent.appendChild(numInput);
+
+    const roInput = mkEl('input');
+    roInput.type = 'number';
+    roInput.readOnly = true;
+    roInput.value = '1920';
+    parent.appendChild(roInput);
+
+    const dispatched = [];
+    numInput.addEventListener('input', () => dispatched.push('input'));
+    numInput.addEventListener('change', () => dispatched.push('change'));
+
+    const sb = {
+      module: { exports: {} },
+      exports: {},
+      window: {},
+      Event: function (t) { this.type = t; },
+      setTimeout, clearTimeout, setInterval, clearInterval,
+      document: {
+        activeElement: null,
+        createElement: (t) => mkEl(t),
+        createElementNS: (_ns, t) => mkEl(t),
+        querySelectorAll: () => [numInput, roInput]
+      }
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(stepperSrc, sb);
+
+    const enhancer = new sb.NumericStepperEnhancer();
+    assert.strictEqual(enhancer.enhanceInput(roInput), null, 'readOnly number inputs must not be wrapped');
+    const wrap = enhancer.enhanceInput(numInput);
+    assert.ok(wrap && wrap.classList.contains('og-num-wrap'), 'Editable number input must be wrapped in .og-num-wrap');
+    const spin = wrap.children[1];
+    assert.strictEqual(spin.children.length, 2, 'Must create exactly 2 stepper buttons');
+    assert.ok(spin.children[0].title && spin.children[1].title, 'Stepper buttons must have non-empty title attributes');
+
+    enhancer.stepInput(numInput, 1, 1);
+    assert.strictEqual(numInput.value, '2.5', 'Single step up with step=0.5 must produce 2.5');
+    assert.deepStrictEqual(dispatched, ['input', 'change'], 'Must dispatch both input and change events');
+    enhancer.stepInput(numInput, 1, 10);
+    assert.strictEqual(numInput.value, '7.5', 'Shift x10 step must produce 7.5');
+    enhancer.stepInput(numInput, 1, 10);
+    assert.strictEqual(numInput.value, '10', 'Step must clamp to max=10');
+    enhancer.stepInput(numInput, -1, 100);
+    assert.strictEqual(numInput.value, '0', 'Step must clamp to min=0');
+    enhancer.dispose();
+
+    // 2. Zero-stroke fill-only button & Emerald harmony CSS checks
+    const baseCss = fs.readFileSync(path.join(root, 'client/css/modules/02-base.css'), 'utf8');
+    assert.strictEqual(baseCss.includes('::-webkit-inner-spin-button') && baseCss.includes('-webkit-appearance: none;'), true, '02-base.css must suppress native Chromium spin buttons');
+    assert.strictEqual(baseCss.includes('accent-color: var(--accent-default'), true, '02-base.css must unify checkbox/radio accent-color to emerald');
+
+    for (const cssRel of ['client/css/modules/18-color-palette.css', 'client/css/modules/19-label-studio.css']) {
+      const css = fs.readFileSync(path.join(root, cssRel), 'utf8');
+      assert.strictEqual(/#(?:1473e6|2563eb|7cc0ff|7cc4fa|93c5fd|c9e1ff|d6ebff)/i.test(css), false, `${cssRel} must not contain off-brand blue accents`);
+    }
+
+    const checks = [
+      ['client/css/modules/13b-studio-shell.css', /\.og-studio-topbar-btn\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/13c-studio-controls.css', /\.og-studio-preset-btn\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/13c-studio-controls.css', /\.og-studio-tab-btn\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/13c-studio-controls.css', /\.og-studio-pill-toggle span\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/13c-studio-controls.css', /\.og-studio-btn\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/06-bottom-bar.css', /\.sovereign-finalize-btn\s*\{[^}]*border:\s*none\s*!important;/],
+      ['client/css/modules/09-settings.css', /\.comp-btn-primary\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/09-settings.css', /\.comp-btn-secondary\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/10-dialogs.css', /\.opengeo-dialog-btn\s*\{[^}]*border:\s*none;/],
+      ['client/css/modules/11-download-hud.css', /\.bottom-btn\.cancel-btn\s*\{[^}]*border:\s*none;/]
+    ];
+    for (const [cssRel, re] of checks) {
+      const css = fs.readFileSync(path.join(root, cssRel), 'utf8');
+      assert.strictEqual(re.test(css), true, `${cssRel} must enforce border: none fill-only styling matching ${re}`);
+    }
+
+    // 3. Smart 2-zone Bottom Dock isolation & inline GeoJSON count badge
+    const shellHtml = fs.readFileSync(path.join(root, 'client/partials/01-app-shell.html'), 'utf8');
+    const featZoneIdx = shellHtml.indexOf('bottom-dock-features');
+    const utilZoneIdx = shellHtml.indexOf('bottom-dock-utilities');
+    assert.ok(featZoneIdx > 0 && utilZoneIdx > featZoneIdx, '01-app-shell.html must separate .bottom-dock-features (left) and .bottom-dock-utilities (right)');
+    const featZone = shellHtml.slice(featZoneIdx, utilZoneIdx);
+    const utilZone = shellHtml.slice(utilZoneIdx, shellHtml.indexOf('id="feature-layers-panel"'));
+    for (const id of ['load-geojson-btn', 'route-arc-btn', 'path-studio-btn', 'pin-btn', 'group-styling']) {
+      assert.ok(featZone.includes(`id="${id}"`), `Core feature zone must contain #${id}`);
+    }
+    for (const id of ['group-motion', 'clear-markers-btn', 'group-project']) {
+      assert.ok(utilZone.includes(`id="${id}"`), `Complementary utilities zone must contain #${id}`);
+    }
+    const gjCss = fs.readFileSync(path.join(root, 'client/css/modules/14-geojson-modal.css'), 'utf8');
+    assert.strictEqual(/#load-geojson-btn\.has-geojson-maps::after\s*\{[^}]*position:\s*static;/.test(gjCss), true, 'GeoJSON count badge must render inline (position: static) without overlapping text');
+    assert.strictEqual(/#load-geojson-btn\.has-geojson-maps\s*\{[^}]*border:\s*none;/.test(gjCss), true, '#load-geojson-btn.has-geojson-maps must use fill-only border: none');
   });
 
   console.log('====================================');

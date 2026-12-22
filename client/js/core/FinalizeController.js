@@ -233,8 +233,8 @@ class FinalizeController {
       this.handleFinalizeError(error);
       return false;
     } finally {
-      if (this.fsm) this.fsm.reset();
       const ownsCancellationCleanup = runId === this._cancelledRunId;
+      if (this.fsm && (runId === this._runId || ownsCancellationCleanup)) this.fsm.reset();
       if (runId === this._runId || ownsCancellationCleanup) this.isFinalizing = false;
       if (runId === this._runId) this._operationGeneration = null;
       if (runId === this._runId) this._downloadSession = null;
@@ -336,43 +336,11 @@ class FinalizeController {
   }
 
   async scanTimeline(activeCompId, snapshot) {
-    if (this.timelineScanner) {
-      return this.timelineScanner.scanTimeline(activeCompId, snapshot);
+    if (!this.timelineScanner) {
+      if (typeof FinalizeTimelineScanner !== 'undefined') this.timelineScanner = new FinalizeTimelineScanner(this.app, this.tilePlanner);
+      else throw new Error('FinalizeTimelineScanner is unavailable.');
     }
-    globalEventBus.emit('ui:status', { message: 'Finalize: Scanning timeline...', isError: false });
-    
-    // Constant for Timeline Sample Step
-    // MUST BE 1 to prevent missing tiles during fast camera pans! 
-    const TIMELINE_SAMPLE_STEP = 1;
-    const trajectory = await this.app.aeBridge.invoke('trajectory.scan', { compId: activeCompId, sampleStep: TIMELINE_SAMPLE_STEP }, { timeoutMs: 30000 });
-    const frames = trajectory && trajectory.frames ? trajectory.frames : [];
-    
-    if (frames.length === 0) {
-      throw new Error('No animation data found in Work Area');
-    }
-
-    // Determine dimensions (Single Source of Truth)
-    const fetchWidth = snapshot.composition.width;
-    const fetchHeight = snapshot.composition.height;
-    const qualityOffset = { normal: 0, high: 1, ultra: 2 }[snapshot.quality] || 0;
-
-    const options = {
-      qualityOffset,
-      sourceTileSize: snapshot.sourceTileSize,
-      maxSourceZoom: snapshot.maxSourceZoom,
-      sourceKey: snapshot.sourceKey,
-      providerSignature: snapshot.providerSignature,
-      fetchWidth,
-      fetchHeight,
-      gutterTiles: 1,
-      includeBaseCoverage: true,
-      blendDuration: (typeof TilePlanner !== 'undefined' && TilePlanner.DEFAULT_BLEND_DURATION) || 0.25
-    };
-
-    if (!this.tilePlanner) this.tilePlanner = new TilePlanner(this.app);
-    const plan = this.tilePlanner.createPlan(frames, options);
-
-    return { trajectory: frames, plan };
+    return this.timelineScanner.scanTimeline(activeCompId, snapshot);
   }
 
   async downloadTiles(plan, snapshot) {
@@ -502,7 +470,10 @@ class FinalizeController {
         remainingTiles: failedTiles.length,
         resolution: resolutionStr
       });
-      const retryResult = await downloadSession.downloadTiles(failedTiles, () => {});
+      const retryResult = await downloadSession.downloadTiles(failedTiles, (p) => {
+        const done = (p && p.done) || 0, total = (p && p.total) || failedTiles.length, pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        globalEventBus.emit('ui:download_modal', { show: true, cancelable: true, phase: 'downloading', title: 'Retrying Tiles', subtitle: 'High-Resolution Map Finalize', phaseBadge: 'Stage 1 of 2: Retries', info: `Retrying ${total - done} failed tiles...`, pct, done, total, remainingTiles: Math.max(0, total - done), resolution: resolutionStr });
+      });
       syncResult = syncResult.concat(retryResult);
     }
 
@@ -660,26 +631,10 @@ class FinalizeController {
 
   async prepareComposition(megaTiles, activeCompId, snapshot, revisionId, zoomTransitions) {
     globalEventBus.emit('ui:status', { message: `Finalize: Preparing ${megaTiles.length} hidden AE layers...`, isError: false });
-    if (this.transactionManager) {
-      return this.transactionManager.prepare(megaTiles, activeCompId, snapshot, revisionId, zoomTransitions);
+    if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
+      this.transactionManager = new FinalizeTransactionManager(this.app);
     }
-    const payloadObject = {
-      operationId: revisionId,
-      tiles: megaTiles,
-      source: snapshot.sourceKey,
-      documentId: snapshot.documentId,
-      compId: activeCompId,
-      zoomTransitions: zoomTransitions || [],
-      compSettings: {
-        width: snapshot.composition.width,
-        height: snapshot.composition.height
-      }
-    };
-
-    const prepareTimeoutMs = Math.max(90000, megaTiles.length * 3000);
-    return this.app.aeBridge.invokeWithPayloadFile(
-      'composition.prepare', payloadObject, this.app.jobManager, { timeoutMs: prepareTimeoutMs }
-    );
+    return this.transactionManager.prepare(megaTiles, activeCompId, snapshot, revisionId, zoomTransitions);
   }
 
   async commitComposition(expected, activeCompId, snapshot, revisionId) {
@@ -692,133 +647,20 @@ class FinalizeController {
       done: expected,
       total: expected
     });
-    const serializedMetadata = this.app && this.app.metadataManager
-      ? this.app.metadataManager.serializeState(
-          this.app.metadataManager.createSnapshotState(snapshot, true, revisionId)
-        )
-      : null;
-    if (this.transactionManager) {
-      return this.transactionManager.commit(expected, activeCompId, snapshot, revisionId, serializedMetadata);
+    let serializedMetadata = null;
+    if (this.app && this.app.metadataManager) {
+      const snapState = this.app.metadataManager.createSnapshotState(snapshot, true, revisionId);
+      const commentState = typeof this.app.metadataManager._prepareCommentStateWithSidecar === 'function'
+        ? await this.app.metadataManager._prepareCommentStateWithSidecar(snapState)
+        : snapState;
+      serializedMetadata = this.app.metadataManager.serializeState(commentState);
     }
-    const commitTimeoutMs = Math.max(90000, expected * 2000);
-    return this.app.aeBridge.invoke('composition.commit', {
-      operationId: revisionId,
-      documentId: snapshot.documentId,
-      compId: activeCompId,
-      expected,
-      source: snapshot.sourceKey,
-      metadata: serializedMetadata
-    }, { timeoutMs: commitTimeoutMs });
+    if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
+      this.transactionManager = new FinalizeTransactionManager(this.app);
+    }
+    return this.transactionManager.commit(expected, activeCompId, snapshot, revisionId, serializedMetadata);
   }
 
-  async evaluateFinalizeBudget(plan, snapshot, options = {}) {
-    let budgetConfig = null;
-    try {
-      const appCfg = this.app && this.app.config;
-      if (appCfg && (appCfg.preflight || appCfg.fourK)) {
-        budgetConfig = appCfg;
-      } else if (typeof require !== 'undefined') {
-        const path = require('path');
-        const fs = require('fs');
-        const candidates = [];
-        try {
-          if (typeof CSInterface !== 'undefined') {
-            const cs = new CSInterface();
-            let extPath = cs.getSystemPath(SystemPath.EXTENSION);
-            if (extPath) {
-              extPath = decodeURIComponent(String(extPath).replace(/^file:\/\//i, ''));
-              if (/^\/[A-Za-z]:/.test(extPath)) extPath = extPath.slice(1);
-              candidates.push(path.join(extPath, 'config', 'performance-budgets.json'));
-            }
-          }
-        } catch (_csErr) {}
-        if (typeof __dirname === 'string' && __dirname) {
-          candidates.push(
-            path.resolve(__dirname, '../../../config/performance-budgets.json'),
-            path.resolve(__dirname, '../../config/performance-budgets.json'),
-            path.resolve(__dirname, '../config/performance-budgets.json')
-          );
-        }
-        if (typeof process !== 'undefined' && typeof process.cwd === 'function') {
-          candidates.push(
-            path.resolve(process.cwd(), 'config/performance-budgets.json'),
-            path.resolve(process.cwd(), '../config/performance-budgets.json')
-          );
-        }
-        for (const c of candidates) {
-          if (fs.existsSync(c)) {
-            budgetConfig = JSON.parse(fs.readFileSync(c, 'utf8'));
-            break;
-          }
-        }
-      }
-    } catch (_e) {
-      /* budget config read fallback */
-    }
-
-    const preflight = (budgetConfig && budgetConfig.preflight) || {};
-    const fourKConfig = (budgetConfig && budgetConfig.fourK) || {};
-    const is4K = snapshot && snapshot.composition && (snapshot.composition.width >= 3840 || snapshot.composition.height >= 2160);
-    const quality = (snapshot && snapshot.quality) || 'normal';
-
-    let softLimit = (preflight.uniqueDownloadCacheMisses && preflight.uniqueDownloadCacheMisses.soft) || 2500;
-    let hardLimit = (preflight.uniqueDownloadCacheMisses && preflight.uniqueDownloadCacheMisses.hard) || 20000;
-
-    if (is4K && fourKConfig.tileBudgetByQuality && fourKConfig.tileBudgetByQuality[quality]) {
-      softLimit = fourKConfig.tileBudgetByQuality[quality];
-      hardLimit = Math.max(hardLimit, fourKConfig.tileBudgetByQuality.ultra || 25000);
-    }
-
-    const estimatedDownloads = (plan && plan.length) || 0;
-    let userConfirmed = (options && options.userConfirmed === true) || (snapshot && snapshot.userConfirmed === true);
-
-    if (estimatedDownloads > hardLimit) {
-      const error = new Error(`Finalize requires ${estimatedDownloads} tiles, exceeding the hard budget limit of ${hardLimit}.`);
-      error.code = 'FINALIZE_HARD_BUDGET_EXCEEDED';
-      throw error;
-    }
-
-    if (estimatedDownloads > softLimit && !userConfirmed) {
-      if (this.app && this.app.dialog && typeof this.app.dialog.confirm === 'function') {
-        const estMB = (estimatedDownloads * 0.15).toFixed(1);
-        const confirmed = await this.app.dialog.confirm({
-          title: 'Finalize Download Budget',
-          message: `This finalize plan requires downloading ${estimatedDownloads.toLocaleString()} tiles (exceeds the soft limit of ${softLimit.toLocaleString()} tiles).\n\nEstimated download size: ~${estMB} MB.\n\nDo you want to proceed with downloading these tiles?`,
-          confirmLabel: 'Proceed with Download',
-          cancelLabel: 'Cancel'
-        });
-        if (confirmed) {
-          userConfirmed = true;
-          if (options && typeof options === 'object' && !Object.isFrozen(options)) {
-            options.userConfirmed = true;
-          }
-          if (snapshot && typeof snapshot === 'object' && !Object.isFrozen(snapshot)) {
-            snapshot.userConfirmed = true;
-          }
-        } else {
-          const cancelError = new Error('Finalize cancelled by user.');
-          cancelError.code = 'FINALIZE_USER_CANCELLED';
-          throw cancelError;
-        }
-      }
-    }
-
-    if (estimatedDownloads > softLimit && !userConfirmed) {
-      if (typeof globalEventBus !== 'undefined') {
-        globalEventBus.emit('ui:status', {
-          message: `Finalize: plan (${estimatedDownloads} tiles) exceeds softLimit of ${softLimit}; user confirmation required.`,
-          isError: true
-        });
-      }
-      const confirmError = new Error(`Finalize plan of ${estimatedDownloads} tiles exceeds softLimit of ${softLimit} and requires user confirmation or approval.`);
-      confirmError.code = 'FINALIZE_SOFT_BUDGET_UNCONFIRMED';
-      confirmError.softLimit = softLimit;
-      confirmError.estimatedDownloads = estimatedDownloads;
-      throw confirmError;
-    }
-
-    return { estimatedDownloads, softLimit, hardLimit, userConfirmed };
-  }
 
   _assertTypedImportResult(result, expected, revisionId, phase, expectedAssetIds) {
     const failed = result && Array.isArray(result.failed) ? result.failed : [];
@@ -894,7 +736,6 @@ class FinalizeController {
     this.closeProgressUI();
     const captureAssets = Array.isArray(assets) ? assets.slice() : null;
     const trajectory = transaction.trajectory;
-    this._lastFinalizeAssets = null;
     this._autoCaptureThumbnail(activeCompId, snapshot, trajectory, captureAssets).catch(err => {
       console.warn('[FinalizeController] Auto-thumbnail capture skipped:', err && err.message);
     });
@@ -911,111 +752,20 @@ class FinalizeController {
       if (transaction.revisionDir) this._removeRevisionDirectory(transaction.revisionDir);
       transaction.revisionDir = null;
     };
-    if (this.transactionManager) {
-      transaction.rollbackPromise = this.transactionManager.rollback(transaction, removeLocalRevision);
-      return transaction.rollbackPromise;
+    if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
+      this.transactionManager = new FinalizeTransactionManager(this.app);
     }
-    if (!transaction.hostPrepareStarted) {
-      removeLocalRevision();
-      transaction.rollbackPromise = Promise.resolve(true);
-      return transaction.rollbackPromise;
-    }
-    transaction.rollbackPromise = this.app.aeBridge.invoke('composition.rollback', {
-      operationId: transaction.revisionId,
-      documentId: transaction.snapshot.documentId,
-      compId: transaction.compId
-    }, { timeoutMs: 60000 }).catch(error => {
-      console.warn('[FinalizeController] Host rollback warning:', error);
-      return false;
-    }).then(result => {
-      removeLocalRevision();
-      return result;
-    });
+    transaction.rollbackPromise = this.transactionManager.rollback(transaction, removeLocalRevision);
     return transaction.rollbackPromise;
   }
 
   async _reconcileCommit(transaction) {
-    if (this.transactionManager) {
-      return this.transactionManager.reconcile(transaction);
+    if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
+      this.transactionManager = new FinalizeTransactionManager(this.app);
     }
-    try {
-      return await this.app.aeBridge.invoke('composition.getRevision', {
-        operationId: transaction.revisionId,
-        documentId: transaction.snapshot.documentId,
-        compId: transaction.compId,
-        expected: Number(transaction.expectedCount) || 0
-      }, { timeoutMs: 30000 });
-    } catch (error) {
-      console.warn('[FinalizeController] Commit reconciliation failed:', error);
-      return null;
-    }
+    return this.transactionManager.reconcile(transaction);
   }
 
-  _cleanupPreviousRevision(projectPath, documentId, previousRevision, currentRevision) {
-    if (this._commitState !== 'committed') return;
-    if (!projectPath || !documentId) return;
-    const path = require('path');
-    const fs = require('fs');
-    const root = path.resolve(projectPath, 'OpenGeo_Assets', 'MegaTiles');
-    if (previousRevision && previousRevision !== 'legacy' && previousRevision !== currentRevision) {
-      const previousDir = path.resolve(root, this._safeIdentity(documentId), this._safeIdentity(previousRevision));
-      this._removeRevisionDirectory(previousDir, root);
-    }
-    const safeCurrent = currentRevision ? this._safeIdentity(currentRevision) : '';
-    const documentDir = path.resolve(root, this._safeIdentity(documentId));
-    try {
-      if (documentDir.indexOf(root + path.sep) === 0 && fs.existsSync(documentDir)) {
-        for (const entry of fs.readdirSync(documentDir)) {
-          if (entry === safeCurrent) continue;
-          const siblingDir = path.join(documentDir, entry);
-          try {
-            if (fs.statSync(siblingDir).isDirectory()) {
-              this._removeRevisionDirectory(siblingDir, root);
-            }
-          } catch (_statErr) {}
-        }
-      }
-    } catch (_scanErr) {}
-  }
-
-  _removeRevisionDirectory(directory, knownRoot) {
-    if (!directory) return false;
-    try {
-      const fs = require('fs');
-      const path = require('path');
-      const resolvedDirectory = path.resolve(directory);
-      const root = knownRoot
-        ? path.resolve(knownRoot)
-        : path.resolve(resolvedDirectory, '..', '..');
-      if (resolvedDirectory === root || resolvedDirectory.indexOf(root + path.sep) !== 0 || !fs.existsSync(resolvedDirectory)) return false;
-      if (typeof fs.rmSync === 'function') {
-        fs.rmSync(resolvedDirectory, { recursive: true, force: true });
-      } else {
-        for (const entryName of fs.readdirSync(resolvedDirectory)) {
-          const entryPath = path.join(resolvedDirectory, entryName);
-          const stat = fs.statSync(entryPath);
-          if (stat.isDirectory()) {
-            this._removeRevisionDirectory(entryPath, root);
-          } else {
-            fs.unlinkSync(entryPath);
-          }
-        }
-        if (fs.existsSync(resolvedDirectory)) fs.rmdirSync(resolvedDirectory);
-      }
-      const documentDir = path.dirname(resolvedDirectory);
-      if (fs.existsSync(documentDir) && fs.readdirSync(documentDir).length === 0) {
-        if (typeof fs.rmSync === 'function') {
-          fs.rmSync(documentDir, { recursive: true, force: true });
-        } else {
-          fs.rmdirSync(documentDir);
-        }
-      }
-      return true;
-    } catch (error) {
-      console.warn('[FinalizeController] Revision directory cleanup warning:', error);
-      return false;
-    }
-  }
 
   handleFinalizeError(error) {
     if (error && error.code === 'FINALIZE_USER_CANCELLED') {
@@ -1044,111 +794,6 @@ class FinalizeController {
     globalEventBus.emit('ui:download_modal', { show: false });
   }
 
-  async _autoCaptureThumbnail(activeCompId, snapshot, trajectory, passedAssets = null) {
-    try {
-      const assets = passedAssets || null;
-      if (!this.app || !this.app.aeBridge) return;
-      const documentId = snapshot && snapshot.documentId;
-      if (!documentId) return;
-
-      const prep = await this.app.aeBridge.invoke('project.prepareOpenGeoMapThumbnail', {
-        compId: activeCompId,
-        documentId: documentId
-      }, { timeoutMs: 15000 });
-
-      if (!prep || !prep.thumbnailTargetPath) return;
-
-      const processor = (this.app.projectMapsPanel && this.app.projectMapsPanel.thumbnailProcessor) ||
-        (typeof ThumbnailProcessor !== 'undefined' ? new ThumbnailProcessor() : null);
-      if (!processor) return;
-
-      const sourceCanvas = this.app.mapRenderer && this.app.mapRenderer.canvas;
-      if (!sourceCanvas) return;
-
-      const captureOptions = {
-        viewportWidth: this.app.viewport && this.app.viewport.width,
-        viewportHeight: this.app.viewport && this.app.viewport.height,
-        bufferX: this.app.mapRenderer && this.app.mapRenderer.bufferX,
-        bufferY: this.app.mapRenderer && this.app.mapRenderer.bufferY,
-        frameWidth: this.app.mapState && this.app.mapState.frameWidth,
-        frameHeight: this.app.mapState && this.app.mapState.frameHeight
-      };
-
-      // 1. Capture primary static cover thumbnail
-      const optimized = await processor.captureCanvas(sourceCanvas, prep.thumbnailTargetPath, captureOptions);
-
-      // 2. If animated trajectory exists (> 1 frame), generate real PNG sequence & filmstrip
-      if (Array.isArray(trajectory) && trajectory.length > 1) {
-        try {
-          const sampleIndices = processor.sampleTrajectoryIndices(trajectory, 12);
-          if (sampleIndices.length >= 2) {
-            const frameCanvases = [];
-            const aspect = (captureOptions.frameWidth && captureOptions.frameHeight)
-              ? (Number(captureOptions.frameWidth) / Number(captureOptions.frameHeight))
-              : (16 / 9);
-            const frameW = 480;
-            const frameH = Math.max(45, Math.round(frameW / (aspect > 0 ? aspect : (16 / 9))));
-            const tileSize = (snapshot && snapshot.sourceTileSize) || 256;
-            const imageCache = new Map();
-
-            const compW = (snapshot && snapshot.composition && snapshot.composition.width) || captureOptions.frameWidth || 1920;
-            try {
-              for (let i = 0; i < sampleIndices.length; i++) {
-                const cam = trajectory[sampleIndices[i]];
-                let frameCanvas = null;
-                if (assets && assets.length > 0 && typeof processor.renderFrameFromTiles === 'function') {
-                  frameCanvas = await processor.renderFrameFromTiles(cam, assets, frameW, frameH, {
-                    tileSize,
-                    compWidth: compW,
-                    sourceCanvas,
-                    imageCache
-                  });
-                } else {
-                  frameCanvas = document.createElement('canvas');
-                  frameCanvas.width = frameW;
-                  frameCanvas.height = frameH;
-                  const fCtx = frameCanvas.getContext('2d');
-                  if (fCtx) fCtx.drawImage(sourceCanvas, 0, 0, frameW, frameH);
-                }
-                frameCanvases.push(frameCanvas);
-              }
-
-              // Save the high-quality PNG sequence (thumb_[docId]_0.png, thumb_[docId]_1.png, ...)
-              const seqPattern = prep.thumbnailTargetPath.replace(/\.png$/i, '_%d.png');
-              if (typeof processor.savePngSequence === 'function') {
-                await processor.savePngSequence(frameCanvases, seqPattern);
-              }
-
-              // Also assemble filmstrip sprite sheet for backwards compatibility
-              if (prep.thumbnailStripTargetPath && typeof processor.createFilmstrip === 'function') {
-                await processor.createFilmstrip(frameCanvases, prep.thumbnailStripTargetPath, {
-                  frameWidth: frameW,
-                  frameHeight: frameH
-                });
-              }
-            } finally {
-              for (const fc of frameCanvases) {
-                if (fc) { fc.width = 0; fc.height = 0; }
-              }
-            }
-          }
-        } catch (seqErr) {
-          console.warn('[FinalizeController] Motion sequence auto-generation skipped:', seqErr.message);
-        }
-      }
-
-      // Notify ProjectMapsPanel of the fresh thumbnail revision
-      if (typeof globalEventBus !== 'undefined') {
-        globalEventBus.emit('project-maps:thumbnail-updated', {
-          compId: activeCompId,
-          documentId: documentId,
-          revision: optimized && optimized.revision
-        });
-      }
-    } catch (err) {
-      console.warn('[FinalizeController] Auto-thumbnail capture skipped:', err && err.message);
-    }
-  }
 
   dispose() {
     if (this.isFinalizing) this.cancel();
@@ -1162,8 +807,8 @@ class FinalizeController {
 
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = FinalizeController;
-} else if (typeof window !== 'undefined') {
-  window.FinalizeController = FinalizeController;
-}
+if (typeof FinalizeBudgetEvaluator !== 'undefined') Object.assign(FinalizeController.prototype, FinalizeBudgetEvaluator);
+if (typeof FinalizeArtifactCleanup !== 'undefined') Object.assign(FinalizeController.prototype, FinalizeArtifactCleanup);
+
+if (typeof module !== 'undefined' && module.exports) module.exports = FinalizeController;
+if (typeof window !== 'undefined') window.FinalizeController = FinalizeController;

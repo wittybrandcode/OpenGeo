@@ -254,7 +254,8 @@ runTest('EventContracts validates search:countryJump event specifications', () =
 });
 
 runTest('Vector map default styling enforces identity green fill (#10b981), 75% opacity, white stroke and white labels', () => {
-  const VectorMapManager = require(path.join(root, 'client', 'js', 'core', 'VectorMapManager.js'));
+  Object.assign(global, require(path.join(root, 'client', 'js', 'core', 'GeoJSONPayloadBuilder.js')));
+const VectorMapManager = require(path.join(root, 'client', 'js', 'core', 'VectorMapManager.js'));
   const mockApp = { geoDataRepository: repo };
   const vmm = new VectorMapManager(mockApp);
 

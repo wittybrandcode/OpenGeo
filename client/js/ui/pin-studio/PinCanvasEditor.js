@@ -209,7 +209,7 @@
     }
 
     resize() {
-      if (!this.canvas || !this.pane) return;
+      if (!this.canvas || !this.pane || (this.modal && !this.modal.isOpen)) return;
       const r = this.pane.getBoundingClientRect();
       const w = Math.max(240, Math.round(r.width || this.viewport.width));
       const h = Math.max(220, Math.round(r.height || this.viewport.height));

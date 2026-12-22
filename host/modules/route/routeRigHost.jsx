@@ -75,9 +75,9 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
       try {
         var ramp = fx.addProperty('ADBE Ramp');
         if (ramp) {
-          var sColRgb = (payload.routeNodes && payload.routeNodes.start && payload.routeNodes.start.discColor instanceof Array)
+          var sColRgb = (payload.routeNodes && payload.routeNodes.start && (Object.prototype.toString.call(payload.routeNodes.start.discColor) === '[object Array]'))
             ? payload.routeNodes.start.discColor : [0.06, 0.72, 0.5, 1];
-          var eColRgb = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColor instanceof Array)
+          var eColRgb = (payload.routeNodes && payload.routeNodes.end && (Object.prototype.toString.call(payload.routeNodes.end.discColor) === '[object Array]'))
             ? payload.routeNodes.end.discColor : [0.96, 0.62, 0.04, 1];
           if (ramp.property(2)) ramp.property(2).setValue([sColRgb[0], sColRgb[1], sColRgb[2], 1]);
           if (ramp.property(4)) ramp.property(4).setValue([eColRgb[0], eColRgb[1], eColRgb[2], 1]);
@@ -208,10 +208,10 @@ function opengeoRouteApplyRevealKeyframes(primaryShape, payload, outerComp) {
 function opengeoRouteCreateGroundShadow(outerComp, mapLayerName, primaryShape, payload, featurePrefix) {
   if (!outerComp || !primaryShape || payload.groundShadow !== true) return 0;
   try {
-    var defs = payload.layers instanceof Array ? payload.layers : [];
+    var defs = (Object.prototype.toString.call(payload.layers) === '[object Array]') ? payload.layers : [];
     var def = defs.length > 0 ? defs[0] : null;
-    if (!def || !(def.features instanceof Array) || !def.features.length) return 0;
-    var ring = (def.features[0].rings instanceof Array && def.features[0].rings.length) ? def.features[0].rings[0] : null;
+    if (!def || !((Object.prototype.toString.call(def.features) === '[object Array]')) || !def.features.length) return 0;
+    var ring = ((Object.prototype.toString.call(def.features[0].rings) === '[object Array]') && def.features[0].rings.length) ? def.features[0].rings[0] : null;
     if (!ring || ring.length < 2) return 0;
 
     var shadow = outerComp.layers.addShape();
@@ -287,7 +287,7 @@ function opengeoRouteGetPathValueProp(shapeLayer) {
   var grp = contents.property(1);
   var grpContents = grp ? (grp.property('ADBE Vectors Group') || grp.property('Contents') || grp.property(2)) : null;
   var pathProp = grpContents
-    ? (grpContents.property('Path 1') || grpContents.property('ADBE Vector Shape - Group') || grpContents.property(1))
+    ? (grpContents.property('ADBE Vector Shape - Group') || grpContents.property('Path 1') || grpContents.property(1))
     : null;
   return pathProp ? (pathProp.property('ADBE Vector Shape') || pathProp.property('Path') || pathProp.property(2)) : null;
 }
@@ -297,11 +297,11 @@ function opengeoRouteInstallPlanarCurvature(primaryShape, shadowLayer, payload) 
   var chord = payload.chord;
   if (!chord || !isFinite(Number(chord.length)) || Number(chord.length) <= 0.001) return false;
   if (!isFinite(Number(chord.nx)) || !isFinite(Number(chord.ny))) return false;
-  var baseRing = (chord.baseRing instanceof Array && chord.baseRing.length >= 2) ? chord.baseRing : null;
+  var baseRing = ((Object.prototype.toString.call(chord.baseRing) === '[object Array]') && chord.baseRing.length >= 2) ? chord.baseRing : null;
   if (!baseRing) {
-    var defs = payload.layers instanceof Array ? payload.layers : [];
+    var defs = (Object.prototype.toString.call(payload.layers) === '[object Array]') ? payload.layers : [];
     var def = defs.length > 0 ? defs[0] : null;
-    if (def && def.features instanceof Array && def.features.length && def.features[0].rings instanceof Array) {
+    if (def && (Object.prototype.toString.call(def.features) === '[object Array]') && def.features.length && (Object.prototype.toString.call(def.features[0].rings) === '[object Array]')) {
       baseRing = def.features[0].rings[0];
     }
   }
@@ -367,7 +367,7 @@ function opengeoRouteConvertTo3DArch(primaryShape, mapLayerName, payload) {
   var archHeight = Number(payload.zArchElevation) || 0;
   var chord = payload.chord;
   if (archHeight <= 0 || !chord || !isFinite(Number(chord.length)) || Number(chord.length) <= 0.001) return false;
-  if (!(chord.midpoint instanceof Array) || chord.midpoint.length < 2) return false;
+  if (!((Object.prototype.toString.call(chord.midpoint) === '[object Array]')) || chord.midpoint.length < 2) return false;
 
   try {
     // Ground Shadow and all map-bound shape layers operate in 8192-space (262144 / 32)
@@ -509,10 +509,10 @@ function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, 
     var sz = Math.max(8, Math.min(64, Number(payload.headSize) || 22));
     var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
     var hFx = head.property('ADBE Effect Parade');
-    var headColInit = (payload.actorColor instanceof Array && payload.actorColor.length >= 3)
+    var headColInit = ((Object.prototype.toString.call(payload.actorColor) === '[object Array]') && payload.actorColor.length >= 3)
       ? [payload.actorColor[0], payload.actorColor[1], payload.actorColor[2], 1]
-      : ((payload.strokeColor instanceof Array && payload.strokeColor.length >= 3) ? [payload.strokeColor[0], payload.strokeColor[1], payload.strokeColor[2], 1] : [1, 1, 1, 1]);
-    var headRimInit = (payload.rimStrokeColor instanceof Array && payload.rimStrokeColor.length >= 3)
+      : (((Object.prototype.toString.call(payload.strokeColor) === '[object Array]') && payload.strokeColor.length >= 3) ? [payload.strokeColor[0], payload.strokeColor[1], payload.strokeColor[2], 1] : [1, 1, 1, 1]);
+    var headRimInit = ((Object.prototype.toString.call(payload.rimStrokeColor) === '[object Array]') && payload.rimStrokeColor.length >= 3)
       ? [payload.rimStrokeColor[0], payload.rimStrokeColor[1], payload.rimStrokeColor[2], 1]
       : [1, 1, 1, 1];
     if (hFx) {

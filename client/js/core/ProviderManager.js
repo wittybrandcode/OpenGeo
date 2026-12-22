@@ -261,4 +261,5 @@ class ProviderManager {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ProviderManager;
-else if (typeof window !== 'undefined') window.ProviderManager = ProviderManager;
+
+if (typeof window !== 'undefined') window.ProviderManager = ProviderManager;

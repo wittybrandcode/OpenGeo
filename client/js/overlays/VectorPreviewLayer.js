@@ -499,6 +499,7 @@ class VectorPreviewLayer {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = VectorPreviewLayer;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.VectorPreviewLayer = VectorPreviewLayer;
 }

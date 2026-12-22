@@ -153,6 +153,11 @@
               app.previewController.scheduleRender(tiles);
             }
           },
+          triggerTileUpdate() {
+            if (app.previewController && typeof app.previewController.triggerTileUpdate === 'function') {
+              app.previewController.triggerTileUpdate();
+            }
+          },
           setPreviewMode(mode, opts) {
             if (app.previewController && typeof app.previewController.setMode === 'function') {
               return app.previewController.setMode(mode, opts);
@@ -298,6 +303,11 @@
           switchTab(tabId) {
             return self._workspace && typeof self._workspace.switchTab === 'function'
               ? self._workspace.switchTab(tabId) : false;
+          },
+          closeAll(opts) {
+            if (self._workspace && typeof self._workspace.closeAll === 'function') {
+              self._workspace.closeAll(opts);
+            }
           },
           getActiveTabId() {
             return self._workspace && typeof self._workspace.getActiveTabId === 'function'

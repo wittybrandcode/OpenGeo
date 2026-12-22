@@ -104,4 +104,5 @@ class StateHydrator {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StateHydrator;
-else if (typeof window !== 'undefined') window.StateHydrator = StateHydrator;
+
+if (typeof window !== 'undefined') window.StateHydrator = StateHydrator;

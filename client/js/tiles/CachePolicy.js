@@ -23,4 +23,5 @@ class CachePolicy {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CachePolicy;
-else if (typeof window !== 'undefined') window.CachePolicy = CachePolicy;
+
+if (typeof window !== 'undefined') window.CachePolicy = CachePolicy;

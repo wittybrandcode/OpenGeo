@@ -171,29 +171,27 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  transition: all 0.15s;
-  border: 1px solid transparent;
+  transition: background 0.15s, color 0.15s;
+  border: none;
 }
 
 .detected-btn.jump-btn {
-  background: var(--accent-default);
-  color: #121212;
+  background: var(--btn-fill-primary, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
 }
 
 .detected-btn.jump-btn:hover {
-  background: var(--accent-hover);
+  background: var(--btn-fill-primary-hover, #24ca90);
 }
 
 .detected-btn.pin-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #cbd5e1;
+  background: var(--btn-fill-bg, #272727);
+  color: var(--btn-fill-text, #ededed);
 }
 
 .detected-btn.pin-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--btn-fill-hover, #333333);
   color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.35);
 }
 
 .detected-btn svg {
@@ -228,6 +226,25 @@
   position: sticky;
   top: 0;
   z-index: 2;
+}
+
+.search-results-title {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.search-results-close-btn {
+  position: static;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-results-close-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .search-result-item {

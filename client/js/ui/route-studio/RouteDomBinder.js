@@ -302,7 +302,7 @@
       if (el.activeSelect) {
         this._listen(el.activeSelect, 'change', (e) => {
           const id = e && e.target ? String(e.target.value || '') : '';
-          if (!id) return;
+          if (!id) { startNewRoute(); return; }
           const item = this._findRouteFeature(id);
           if (item) this._loadRouteFeatureForEdit(item);
         });
@@ -705,6 +705,7 @@
       }
       this._syncDomFromState();
       this._scheduleMapRender();
+      if (typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ immediate: true });
       return true;
     }
 

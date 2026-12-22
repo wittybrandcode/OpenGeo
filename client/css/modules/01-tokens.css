@@ -30,6 +30,35 @@
   --accent-subtle: rgba(16, 185, 129, 0.08);
   --accent-border: rgba(16, 185, 129, 0.35);
   --text-accent: #10b981;
+
+  /* Fill-Only Button Surface Tokens (Zero Stroke / Border across all buttons) */
+  --btn-fill-bg: #272727;
+  --btn-fill-hover: #333333;
+  --btn-fill-active: #3d3d3d;
+  --btn-fill-subtle: #202020;
+  --btn-fill-subtle-hover: #2c2c2c;
+  --btn-fill-muted-text: #a1a8b3;
+  --btn-fill-text: #ededed;
+  --btn-fill-selected: #143d2f;
+  --btn-fill-selected-hover: #194f3d;
+  --btn-fill-selected-text: #6ee7b7;
+  --btn-fill-primary: #10b981;
+  --btn-fill-primary-hover: #24ca90;
+  --btn-fill-primary-active: #059669;
+  --btn-fill-primary-text: #081510;
+  --btn-fill-danger: #3f1d20;
+  --btn-fill-danger-hover: #5c272b;
+  --btn-fill-danger-text: #fca5a5;
+  --btn-fill-danger-solid: #c63f48;
+  --btn-fill-danger-solid-hover: #dc525b;
+
+  /* Recessed Input & Custom Stepper Tokens */
+  --input-fill-bg: #131313;
+  --input-fill-hover: #181818;
+  --input-fill-focus: #151f1b;
+  --input-stepper-bg: #242424;
+  --input-stepper-hover: #333333;
+  --input-stepper-active: #10b981;
   
   /* Semantic Status Tokens (Matte, non-neon) */
   --status-success: #10b981;
@@ -65,6 +94,8 @@
   --z-modal-panel: 2001;
   --z-modal-download: 2050;
   --z-modal-projects: 2100;
+  --z-modal-utility: 2150;
+  --z-studio-popover: 2180;
   --z-dialog: 2200;
   --z-tooltip: 2250;
   --z-toast: 2300;

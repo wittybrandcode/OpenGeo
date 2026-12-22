@@ -540,7 +540,6 @@
       if (this._elements.optLabels) this._elements.optLabels.checked = (studioState && typeof studioState.createLabels === 'boolean') ? studioState.createLabels : (resetFormDefaults ? true : this._elements.optLabels.checked);
       if (this._elements.optUpright) this._elements.optUpright.checked = (studioState && typeof studioState.standUpright === 'boolean') ? studioState.standUpright : (resetFormDefaults ? false : this._elements.optUpright.checked);
       if (this._elements.optSimplify) this._elements.optSimplify.checked = (studioState && typeof studioState.autoSimplify === 'boolean') ? studioState.autoSimplify : (resetFormDefaults ? false : this._elements.optSimplify.checked);
-      this._loadedStructuralSig = this._editingFeatureId ? this._computeGeoJSONStructuralSig() : null;
       this._setTypeFilter('all', { skipApply: true });
 
       if (this._modalLayer) {
@@ -553,6 +552,7 @@
 
       this._syncMapSwitcherUI();
       this.setMode(studioState && studioState.mode === 'bloc' ? 'bloc' : 'separate');
+      this._loadedStructuralSig = this._editingFeatureId ? this._computeGeoJSONStructuralSig() : null;
       this._syncOptionChipStates();
       this._populateChoroplethControls(rawFeatures);
       this._applyFilters();
@@ -594,17 +594,19 @@
       const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
       if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
       this._resizeModalCanvas();
-      if (this.features.length > 0) this._fitModalView();
+      const keepCam = Boolean(options && options.preserveCamera && options.camera && Number.isFinite(Number(options.camera.centerLat)));
+      if (keepCam && typeof this.applyCamera === 'function') this.applyCamera(options.camera);
+      else if (this.features.length > 0) this._fitModalView();
       else this._scheduleTileRequests();
-
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => {
           if (!this.isOpen) return;
           this._syncSceneRefsBadge();
-      const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
-      if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
-      this._resizeModalCanvas();
-          if (this.features.length > 0) this._fitModalView();
+          const wsI = this.app && this.app.systemContext && this.app.systemContext.workspace;
+          if (wsI && typeof wsI.refreshTabStrips === 'function') wsI.refreshTabStrips();
+          this._resizeModalCanvas();
+          if (keepCam && typeof this.applyCamera === 'function') this.applyCamera(options.camera);
+          else if (this.features.length > 0) this._fitModalView();
           this._renderModalMap();
         });
       }
@@ -643,9 +645,17 @@
 
     close(options = {}) {
       this._onApply = null;
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this._editingFeatureId) lp.cancel(`geojson:${this._editingFeatureId}`);
       const scene = this.app && this.app.systemContext && this.app.systemContext.scene;
       if (scene && typeof scene.closePopover === 'function') scene.closePopover();
       const cancelling = !options || options.cancelling !== false;
+      if (cancelling && this._rejectConfirm) {
+        const rej = this._rejectConfirm;
+        this._resolveConfirm = null;
+        this._rejectConfirm = null;
+        try { rej(new Error('GEOJSON_IMPORT_CANCELLED')); } catch (_rErr) {}
+      }
       if (cancelling && this.app && this.app.toolbarController && typeof this.app.toolbarController.cancelPendingGeoJSONRead === 'function') {
         this.app.toolbarController.cancelPendingGeoJSONRead();
       }
@@ -853,6 +863,8 @@
           const ws = this.app && this.app.systemContext && this.app.systemContext.workspace;
           if (ws && typeof ws.refreshTabStrips === 'function') ws.refreshTabStrips();
           this._scheduleMapRender();
+        }).catch((err) => {
+          if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `GeoJSON apply failed: ${err && err.message || err}`, type: 'error' });
         }).finally(() => { this._applying = false; if (btn) btn.disabled = false; if (lbl) lbl.textContent = prevText || 'Apply GeoJSON'; });
         return;
       }
@@ -876,6 +888,7 @@
 
   if (typeof GeoJSONCanvasView !== 'undefined') Object.assign(GeoJSONImportModal.prototype, GeoJSONCanvasView);
   if (typeof GeoJSONTableView !== 'undefined') Object.assign(GeoJSONImportModal.prototype, GeoJSONTableView);
+  if (typeof GeoJSONSidebarChoropleth !== 'undefined') Object.assign(GeoJSONImportModal.prototype, GeoJSONSidebarChoropleth);
 
   return GeoJSONImportModal;
 });

@@ -2,9 +2,16 @@
    Responsive Rules for CEP Docking (280px - 760px)
    ========================================================================== */
 
+@media (max-width: 1060px) {
+  /* Collapse complementary utility labels first so Core Map Feature labels stay prominent */
+  .bottom-dock-utilities .bottom-btn > span {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   /* Collapse bottom bar button text to icons only so all actions fit cleanly */
-  .bottom-btn:not(.finalize-btn) span {
+  .bottom-btn:not(.finalize-btn) > span:not(.og-pal-mini-chips) {
     display: none;
   }
 }
@@ -59,16 +66,20 @@
 @media (max-width: 420px) {
   .bottom-bar {
     height: auto;
-    min-height: 32px;
+    min-height: 36px;
     flex-wrap: wrap;
-    gap: 3px;
-    padding: 3px 4px;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px;
+  }
+  .status-text {
+    display: none;
   }
   .bottom-group {
-    padding: 1px 1px;
+    padding: 2px;
   }
   .bottom-btn {
-    padding: 2px 4px;
+    padding: 0 5px;
   }
   .bottom-bar #keyframe-easing-preset {
     max-width: 74px;

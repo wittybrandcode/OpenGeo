@@ -192,7 +192,7 @@ class TilePlanner {
         const allVisibleTiles = baseTiles.concat(transitionTiles).concat(tiles);
 
         for (const t of allVisibleTiles) {
-          if (!t.url) t.url = this.app._buildTileUrl(sourceKey, t.wrappedX, t.y, t.z);
+          if (!t.url) t.url = (this.app.providerManager && typeof this.app.providerManager.buildTileUrl === 'function') ? this.app.providerManager.buildTileUrl(sourceKey, t.wrappedX, t.y, t.z) : this.app.buildTileUrl(sourceKey, t.wrappedX, t.y, t.z);
           t.source = sourceKey;
         }
 
@@ -230,6 +230,7 @@ TilePlanner.DEFAULT_BLEND_DURATION = 0.25;
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = TilePlanner;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.TilePlanner = TilePlanner;
 }

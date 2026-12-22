@@ -20,13 +20,13 @@ class CompositionController {
     this.app.syncEngine.beginNewDocument();
     if (this.app.toolbarController) this.app.toolbarController.syncKeyframeRecordingState(null);
     this.app.session.setComposition({ width: settings.width, height: settings.height, displayName: settings.displayName || 'OpenGeo Map' });
-    this.app._updateUIInfo();
+    if (this.app.coordinator && typeof this.app.coordinator.updateUIInfo === 'function') this.app.coordinator.updateUIInfo();
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('resize'));
     return this.app.syncManager.exportToAE(true, false, false, settings);
   }
 
   hydrate(state, compId) {
-    this.app._suppressViewportEffects = true;
+    if (this.app.coordinator && typeof this.app.coordinator.setViewportSuppressed === 'function') this.app.coordinator.setViewportSuppressed(true);
     this.app.syncEngine.isApplyingAeState = true;
     try {
       const result = this.app.stateHydrator.hydrate(state, compId);
@@ -64,7 +64,7 @@ class CompositionController {
       return result;
     } finally {
       this.app.syncEngine.isApplyingAeState = false;
-      this.app._suppressViewportEffects = false;
+      if (this.app.coordinator && typeof this.app.coordinator.setViewportSuppressed === 'function') this.app.coordinator.setViewportSuppressed(false);
     }
   }
 
@@ -79,10 +79,16 @@ class CompositionController {
       : [];
     const previousCompId = this.app.activeCompId;
     this.app.activeCompId = compId;
-    if (String(previousCompId || '') !== String(compId || '') &&
-        this.app.geoJSONImportModal && this.app.geoJSONImportModal.isOpen &&
-        typeof this.app.geoJSONImportModal.close === 'function') {
-      this.app.geoJSONImportModal.close();
+    if (String(previousCompId || '') !== String(compId || '')) {
+      const ws = this.app.studioWorkspace || (this.app.systemContext && this.app.systemContext.workspace);
+      if (ws && typeof ws.closeAll === 'function') {
+        ws.closeAll({ cancelling: true });
+      } else {
+        ['geoJSONImportModal', 'routeArcModal', 'pathStudioModal', 'spatialPinModal'].forEach((k) => {
+          const m = this.app[k];
+          if (m && m.isOpen && typeof m.close === 'function') m.close({ cancelling: true });
+        });
+      }
     }
     this.cancelPendingSave();
     if (this.app.syncManager) {
@@ -101,13 +107,18 @@ class CompositionController {
           await this.app.featureManager.hydrate(previewDrafts, { preservedPayloads: preservedDraftPayloads });
         }
         if (revision !== this.loadRevision || this.app.activeCompId) return false;
-        this.app._schedulePreviewRender();
+        if (this.app.previewController && typeof this.app.previewController.scheduleRender === 'function') this.app.previewController.scheduleRender();
         globalEventBus.emit('ui:status', { message: 'No active OpenGeo composition.', isError: false });
         return false;
       }
       const state = await this.app.metadataManager.loadFromComp(compId);
       if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
       if (!state) {
+        if (this.app.session) {
+          if (typeof this.app.session.setFinalized === 'function') this.app.session.setFinalized(false);
+          if (typeof this.app.session.setDocumentId === 'function') this.app.session.setDocumentId(null);
+          else this.app.session.documentId = null;
+        }
         if (this.app.featureManager) await this.app.featureManager.hydrate([]);
         if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
         this._isLoading = false;
@@ -151,8 +162,8 @@ class CompositionController {
         await this.app.featureManager.hydrate(features, { preservedPayloads });
       }
       if (revision !== this.loadRevision || this.app.activeCompId !== compId) return false;
-      this.app._triggerTileUpdate();
-      this.app._updateUIInfo();
+      if (this.app.previewController && typeof this.app.previewController.triggerTileUpdate === 'function') this.app.previewController.triggerTileUpdate();
+      if (this.app.coordinator && typeof this.app.coordinator.updateUIInfo === 'function') this.app.coordinator.updateUIInfo();
       globalEventBus.emit('ui:status', { message: 'Loaded comp state', isError: false });
       loadSucceeded = true;
       return true;
@@ -212,7 +223,8 @@ class CompositionController {
     const loadRevision = this.loadRevision;
     this.saveTimer = setTimeout(async () => {
       this.saveTimer = null;
-      if (!compId || this.app._suppressViewportEffects || this.app.activeCompId !== compId ||
+      const suppressed = this.app.coordinator && typeof this.app.coordinator.isViewportSuppressed === 'function' ? this.app.coordinator.isViewportSuppressed() : false;
+      if (!compId || suppressed || this.app.activeCompId !== compId ||
           this.loadRevision !== loadRevision || !this.app.session || this.app.session.documentId !== documentId) return;
       try {
         if (this.app.session && this.app.colorPaletteService && typeof this.app.colorPaletteService.getActive === 'function') {
@@ -241,4 +253,5 @@ class CompositionController {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CompositionController;
-else if (typeof window !== 'undefined') window.CompositionController = CompositionController;
+
+if (typeof window !== 'undefined') window.CompositionController = CompositionController;

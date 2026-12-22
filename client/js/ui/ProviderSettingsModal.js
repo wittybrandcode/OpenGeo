@@ -8,13 +8,19 @@
   class ProviderSettingsModal {
     constructor(app, listenFn) {
       this.app = app || {};
-      this._listen = typeof listenFn === 'function'
-        ? listenFn
-        : (target, eventName, cb, opts) => {
-            if (target && typeof target.addEventListener === 'function') {
-              target.addEventListener(eventName, cb, opts);
-            }
-          };
+      this._bound = false;
+      this._cleanups = [];
+      this._externalListen = typeof listenFn === 'function' ? listenFn : null;
+      this._listen = (target, eventName, cb, opts) => {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        if (this._externalListen) {
+          const unsub = this._externalListen(target, eventName, cb, opts);
+          if (typeof unsub === 'function') this._cleanups.push(unsub);
+          return;
+        }
+        target.addEventListener(eventName, cb, opts);
+        this._cleanups.push(() => target.removeEventListener(eventName, cb, opts));
+      };
     }
 
     renderKeyFields(container) {
@@ -62,6 +68,7 @@
     }
 
     bind() {
+      if (this._bound) return;
       const app = this.app;
       const manager = app.providerManager;
       const modal = document.getElementById('provider-settings-modal');
@@ -74,6 +81,7 @@
       const clearCacheBtn = document.getElementById('clear-tile-cache-btn');
       this.renderKeyFields(fields);
       if (!modal || !manager) return;
+      this._bound = true;
 
       const refreshCacheUsage = () => {
         if (!cacheUsageEl) return;
@@ -174,7 +182,9 @@
           customUrl: customUrl ? customUrl.value : ''
         });
         if (!result.ok) {
-          globalEventBus.emit('toast:show', { message: result.message, type: 'error' });
+          if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
+            globalEventBus.emit('toast:show', { message: result.message, type: 'error' });
+          }
           return;
         }
         if (cacheLimitInput) {
@@ -216,6 +226,13 @@
         }
         close();
       });
+    }
+
+    dispose() {
+      while (this._cleanups.length) {
+        try { this._cleanups.pop()(); } catch (_e) {}
+      }
+      this._bound = false;
     }
   }
 

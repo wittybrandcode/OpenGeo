@@ -82,7 +82,8 @@ const OpenGeoVersionMigrations = {
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = OpenGeoVersionMigrations;
-else if (typeof window !== 'undefined') {
+
+if (typeof window !== 'undefined') {
   window.OpenGeoVersions = OpenGeoVersions;
   window.OpenGeoVersionMigrations = OpenGeoVersionMigrations;
 }

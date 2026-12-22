@@ -12,7 +12,7 @@ class PreviewController {
       this.scheduleRender();
       return;
     }
-    this.app.tileManager.update(this.app.viewport, this.app._getTileUrls.bind(this.app));
+    this.app.tileManager.update(this.app.viewport, this.app.getTileUrls.bind(this.app));
   }
 
   render(tiles) {
@@ -92,4 +92,5 @@ class PreviewController {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = PreviewController;
-else if (typeof window !== 'undefined') window.PreviewController = PreviewController;
+
+if (typeof window !== 'undefined') window.PreviewController = PreviewController;

@@ -327,6 +327,16 @@
         container.appendChild(note);
       }
     }
+
+    dispose() {
+      if (this.container) {
+        while (this.container.firstChild) {
+          this.container.removeChild(this.container.firstChild);
+        }
+        this.container = null;
+      }
+      this.callbacks = {};
+    }
   }
 
   if (typeof module !== 'undefined' && module.exports) {

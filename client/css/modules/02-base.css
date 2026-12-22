@@ -23,6 +23,118 @@ html, body {
   outline-offset: -1px;
 }
 
+/* Suppress ugly native Chromium white spin arrows on all number inputs */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Consistent Technical Emerald checkboxes & radios across all studios */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent-default, #10b981);
+  color-scheme: dark;
+}
+
+/* Custom Fill-Only Numeric Stepper Wrapper (Zero Stroke, Dark SVG Arrows) */
+.og-num-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  width: 100%;
+  background: var(--input-fill-bg, #131313);
+  border: none;
+  border-radius: 0px;
+  overflow: hidden;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.og-num-wrap:hover {
+  background: var(--input-fill-hover, #181818);
+}
+
+.og-num-wrap:focus-within {
+  background: var(--input-fill-focus, #151f1b);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
+}
+
+.og-num-wrap > input[type="number"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  padding-right: 4px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.og-num-spin {
+  flex: 0 0 18px;
+  width: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--bg-panel, #181818);
+  padding-left: 1px;
+}
+
+.og-num-step {
+  flex: 1 1 50%;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0px;
+  background: var(--input-stepper-bg, #242424);
+  color: var(--text-secondary, #9ca3af);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+  user-select: none;
+}
+
+.og-num-step:hover {
+  background: var(--input-stepper-hover, #333333);
+  color: #ffffff;
+}
+
+.og-num-step:active {
+  background: var(--input-stepper-active, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
+}
+
+.og-num-step svg {
+  width: 7px;
+  height: 5px;
+  display: block;
+  pointer-events: none;
+  fill: currentColor;
+}
+
+.og-num-wrap-compact .og-num-spin {
+  flex: 0 0 15px;
+  width: 15px;
+}
+
+.og-num-wrap-inline {
+  width: auto;
+}
+
+.og-num-wrap-flex {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

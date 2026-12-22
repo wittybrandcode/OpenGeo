@@ -126,6 +126,7 @@ class JobManager {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = JobManager;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.JobManager = JobManager;
 }

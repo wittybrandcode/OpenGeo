@@ -242,7 +242,8 @@
 
       // Never overwrite a built-in palette ID; fork into custom-* namespace if colliding
       if (this._builtIns.some((p) => p.id === norm.id)) {
-        norm.id = this._catalog.sanitizeId(`custom-${norm.id}-${Date.now().toString(36)}`);
+        this._idSeq = (this._idSeq || 0) + 1;
+        norm.id = this._catalog.sanitizeId(`custom-${norm.id}-${Date.now().toString(36)}-${this._idSeq}`);
       }
       const existingIdx = this._customs.findIndex((p) => p.id === norm.id);
       if (existingIdx >= 0) {
@@ -269,7 +270,8 @@
       copy.builtIn = false;
       copy.category = 'custom';
       copy.name = String(newName || `${src.name} Copy`).slice(0, 48);
-      copy.id = this._catalog.sanitizeId(`custom-${copy.name}-${Date.now().toString(36)}`);
+      this._idSeq = (this._idSeq || 0) + 1;
+      copy.id = this._catalog.sanitizeId(`custom-${copy.name}-${Date.now().toString(36)}-${this._idSeq}`);
       return this.saveCustom(copy, { activate: true });
     }
 
@@ -278,6 +280,9 @@
       if (idx < 0) return false;
       const removed = this._customs.splice(idx, 1)[0];
       this._persistCustomPalettes();
+      if (this._favorites && this._favorites.delete(removed.id)) {
+        this._persistFavorites();
+      }
       if (this._activeId === removed.id) {
         this._activeId = (this._catalog && this._catalog.DEFAULT_PALETTE_ID) || 'broadcast-news';
         this._persistActiveId();
@@ -324,7 +329,8 @@
       const norm = this._catalog.normalizePalette(parsed, { builtIn: false });
       if (!norm) throw new Error('Could not normalize imported palette.');
       if (this._builtIns.some((p) => p.id === norm.id) || this._customs.some((p) => p.id === norm.id)) {
-        norm.id = this._catalog.sanitizeId(`${norm.id}-${Date.now().toString(36)}`);
+        this._idSeq = (this._idSeq || 0) + 1;
+        norm.id = this._catalog.sanitizeId(`${norm.id}-${Date.now().toString(36)}-${this._idSeq}`);
       }
       return this.saveCustom(norm, { activate: opts.activate !== false });
     }
@@ -515,6 +521,7 @@
                 nextRoute.casingEnabled = Boolean(dna.casingEnabled);
               }
               if (await fm.patchRouteLive(item.id, nextRoute)) updated++;
+              else skipped++;
             } else if (item.hostPresent && app.activeCompId && app.aeBridge) {
               const rPatch = {
                 strokeColor: secondaryRgba,
@@ -536,7 +543,7 @@
               skipped++;
             }
           } else if (item.type === 'path' && scope.paths !== false) {
-            if (item.previewPayload && item.previewPayload.pathState && typeof GeoPathMath !== 'undefined' && typeof fm.patchPathLive === 'function') {
+            if (item.previewPayload && item.previewPayload.pathState && typeof fm.rebuildPathPayload === 'function' && typeof fm.patchPathLive === 'function') {
               const nextState = JSON.parse(JSON.stringify(item.previewPayload.pathState));
               nextState.color = t.secondary;
               nextState.vehicleColor = t.actor;
@@ -556,10 +563,15 @@
                   nextState.nodes[ni].color = ni === 0 ? t.origin : (ni === nextState.nodes.length - 1 ? t.destination : t.waypoint);
                 }
               }
-              const nextPayload = GeoPathMath.buildPathPayload(Object.assign({}, nextState, { featureId: item.id }));
-              nextPayload.plateBg = plateBgRgba;
-              nextPayload.plateText = plateTextRgba;
-              if (await fm.patchPathLive(item.id, nextPayload)) updated++;
+              const nextPayload = fm.rebuildPathPayload(item.id, nextState);
+              if (nextPayload) {
+                nextPayload.plateBg = plateBgRgba;
+                nextPayload.plateText = plateTextRgba;
+                if (await fm.patchPathLive(item.id, nextPayload)) updated++;
+                else skipped++;
+              } else {
+                skipped++;
+              }
             } else if (item.hostPresent && app.activeCompId && app.aeBridge) {
               const pPatch = {
                 strokeColor: secondaryRgba,
@@ -585,8 +597,12 @@
             const nextPinHex = pinIdx === 0 ? t.primary : swatches[pinIdx % swatches.length];
             pinIdx++;
             const patch = { color: nextPinHex, strokeColor: t.stroke, plateBg: t.plateBg, plateText: t.plateText };
+            let pinUpdated = false;
             if (item.hostPresent && app.activeCompId && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
               await app.spatialPin.patchPinLive(app.activeCompId, item.id, patch);
+              pinUpdated = true;
+            } else if (!item.hostPresent) {
+              pinUpdated = true;
             }
             if (typeof fm.registerPin === 'function') {
               fm.registerPin({
@@ -599,7 +615,8 @@
                 hostPresent: item.hostPresent !== false
               });
             }
-            updated++;
+            if (pinUpdated) updated++;
+            else skipped++;
           } else {
             skipped++;
           }

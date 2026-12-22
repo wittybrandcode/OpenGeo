@@ -127,7 +127,7 @@ console.log('\n[Stage 3/6] Deploying Spatial Pins with Multilingual & Arabic Typ
   assert(invokedPayload.lat === 36.7538 && invokedPayload.lng === 3.0588, 'GPS coordinates passed accurately to pin');
 
   // Verify Expression safety contract against orphan nulls
-  const pinScriptSource = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinScriptSource = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
   assert(pinScriptSource.includes('withUndoGroup(\'OpenGeo: Add Spatial Pin\''), 'Pin creation is wrapped in single atomic UndoGroup');
   assert(pinScriptSource.includes('if (!ctrl) { value; }') || pinScriptSource.includes('if (!ctrl)'), 'Pin expression includes safe fallback when controller null is deleted');
 }
@@ -202,7 +202,7 @@ console.log('\n[Stage 5/6] 4K Tile Pipeline Stitching & Fault-Injection Rollback
   const stitcherSource = fs.readFileSync(path.join(projectRoot, 'client/js/engine/MegaTileStitcher.js'), 'utf8');
   assert(stitcherSource.includes('canvas.width = 0') && stitcherSource.includes('canvas.height = 0'), 'MegaTileStitcher explicitly deallocates GPU canvas memory');
 
-  const finalizeSource = fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeController.js'), 'utf8');
+  const finalizeSource = (fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeTransactionManager.js'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'client/js/core/FinalizeController.js'), 'utf8'));
   assert(finalizeSource.includes('_rollbackTransaction') && finalizeSource.includes('composition.rollback'), 'Tile pipeline includes atomic rollback cleanup on failure');
 }
 

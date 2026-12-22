@@ -13,7 +13,7 @@ function opengeoBuildComposition(jsonData) {
     var tiles = data.tiles;
     var camera = data.camera;
 
-    if (!data || !(tiles instanceof Array) || tiles.length === 0) {
+    if (!data || !((Object.prototype.toString.call(tiles) === '[object Array]')) || tiles.length === 0) {
       return JSON.stringify({ error: "No tiles provided" });
     }
     if (tiles.length > 10000) return JSON.stringify({ error: "Too many tiles provided" });

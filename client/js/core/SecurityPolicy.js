@@ -25,4 +25,5 @@ class SecurityPolicy {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SecurityPolicy;
-else if (typeof window !== 'undefined') window.SecurityPolicy = SecurityPolicy;
+
+if (typeof window !== 'undefined') window.SecurityPolicy = SecurityPolicy;

@@ -4,7 +4,7 @@
 // ============================================================================
 
 function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payload, stop, stopIdx, featurePrefix) {
-  if (!outerComp || !primaryShape || !stop || !(stop.point instanceof Array) || stop.point.length < 2) return 0;
+  if (!outerComp || !primaryShape || !stop || !((Object.prototype.toString.call(stop.point) === '[object Array]')) || stop.point.length < 2) return 0;
   var added = 0;
   var safeMapLayerName = opengeoVectorEscapeExpressionString(mapLayerName);
   var safePrimaryName = opengeoVectorEscapeExpressionString(primaryShape.name);
@@ -14,7 +14,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
   var ptY = Number(stop.point[1]) || 0;
   var stopName = String(stop.name || ('Stop ' + (stopIdx + 1)));
   var roleTag = String(stop.role || 'stop').toUpperCase();
-  var discColor = (stop.discColor instanceof Array && stop.discColor.length >= 3)
+  var discColor = ((Object.prototype.toString.call(stop.discColor) === '[object Array]') && stop.discColor.length >= 3)
     ? [stop.discColor[0], stop.discColor[1], stop.discColor[2], 1]
     : [0.22, 0.74, 0.97, 1];
   var discSize = Math.max(6, Math.min(64, Number(stop.discSize) || 16));
@@ -109,7 +109,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
               (cFill.property('ADBE Vector Fill Color') || cFill.property(4)).expression = 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
             }
           }
-          var stopRimCol = (payload.rimStrokeColor instanceof Array && payload.rimStrokeColor.length >= 3)
+          var stopRimCol = ((Object.prototype.toString.call(payload.rimStrokeColor) === '[object Array]') && payload.rimStrokeColor.length >= 3)
             ? [payload.rimStrokeColor[0], payload.rimStrokeColor[1], payload.rimStrokeColor[2], 1]
             : [1, 1, 1, 1];
           var cStr = cC.addProperty('ADBE Vector Graphic - Stroke');
@@ -213,10 +213,10 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           if (srcText) {
             var doc = srcText.value;
             doc.fontSize = 24;
-            var stTxtCol = (payload.plateText instanceof Array && payload.plateText.length >= 3) ? payload.plateText : [1, 1, 1];
+            var stTxtCol = ((Object.prototype.toString.call(payload.plateText) === '[object Array]') && payload.plateText.length >= 3) ? payload.plateText : [1, 1, 1];
             doc.applyFill = true;
             doc.fillColor = [stTxtCol[0], stTxtCol[1], stTxtCol[2]];
-            var stBgCol = (payload.plateBg instanceof Array && payload.plateBg.length >= 3) ? payload.plateBg : [0.05, 0.08, 0.14, 1];
+            var stBgCol = ((Object.prototype.toString.call(payload.plateBg) === '[object Array]') && payload.plateBg.length >= 3) ? payload.plateBg : [0.05, 0.08, 0.14, 1];
             var stLight = (0.299 * stBgCol[0] + 0.587 * stBgCol[1] + 0.114 * stBgCol[2]) > 0.65;
             doc.applyStroke = !stLight;
             doc.strokeColor = [0.06, 0.09, 0.14];
@@ -227,7 +227,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           }
         } catch (txtErr) {}
 
-        var off = (stop.labelOffset instanceof Array && stop.labelOffset.length >= 2) ? stop.labelOffset : [0, -28];
+        var off = ((Object.prototype.toString.call(stop.labelOffset) === '[object Array]') && stop.labelOffset.length >= 2) ? stop.labelOffset : [0, -28];
         var offX = Number(off[0]) || 0;
         var offY = Number(off[1]) || 0;
 
@@ -370,7 +370,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
                 }
                 var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');
                 if (bgFill) {
-                  var pPlateFill = (payload.plateBg instanceof Array && payload.plateBg.length >= 3)
+                  var pPlateFill = ((Object.prototype.toString.call(payload.plateBg) === '[object Array]') && payload.plateBg.length >= 3)
                     ? [payload.plateBg[0], payload.plateBg[1], payload.plateBg[2], 1]
                     : [0.05, 0.08, 0.14, 1];
                   if (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)) (bgFill.property('ADBE Vector Fill Color') || bgFill.property(4)).setValue(pPlateFill);

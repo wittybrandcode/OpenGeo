@@ -29,7 +29,7 @@
       if (this._paletteService && typeof this._paletteService.onChange === 'function') {
         this._paletteUnsub = this._paletteService.onChange((ev) => {
           if (!this._syncWithTheme || !ev || !ev.paletteId) return;
-          if (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore') return;
+          if (ev.reason !== 'select') return;
           this.applyThemePairing(ev.paletteId, { reason: 'theme-pair' });
         });
       }
@@ -185,6 +185,9 @@
 
     async applyCategoryToComposition(app, categoryId, opts = {}) {
       if (!app || !app.activeCompId || !app.aeBridge) return { updated: 0, skipped: 0, categoryId };
+      if (this._catalog && !this._catalog.CATEGORY_IDS.includes(categoryId)) {
+        return { updated: 0, skipped: 0, categoryId };
+      }
       const profile = this.getProfile(categoryId);
       const colors = this._resolvePaletteColors(app);
       const lockedIds = [];

@@ -49,7 +49,7 @@ flowchart LR
 
   subgraph Host["After Effects ExtendScript Host (ES3)"]
     DISP["bridgeDispatcher.jsx\nopengeoDispatch() — 38 Commands"]
-    MODS["22 Domain Host Modules\ncompBuilder | cameraSync | vectorHost | route/* | path/*\nspatialPinHost | themeControllerHost | labelEngineHost"]
+    MODS["30 Domain Host Modules\ncompBuilder | cameraSync | vector/* | route/* | path/*\npin/* | themeControllerHost | labelEngineHost"]
     COMP["AE Composition Rig\nOpenGeo Camera | OpenGeo Controller | MapPivot\nOpenGeo Theme Controller | Map Layer | 3D Feature & Label Layers"]
     DISP --> MODS --> COMP
   end
@@ -65,12 +65,12 @@ flowchart LR
 | Metric | Value | Source of Verification |
 | :--- | :---: | :--- |
 | Vertical Systems (`systems/*`) | **13** (`1` Ring-0 · `6` Ring-1 · `6` Ring-2 isolated) | `scripts/audit-boundaries.js` |
-| Client JS / CSS / HTML Partials | **124** scripts · **21** CSS modules · **10** partials | `scripts/assemble-systems.js` |
-| Host ExtendScript Modules | **23** `.jsx` files under `host/modules/**` | `host/index.jsx` |
+| Client JS / CSS / HTML Partials | **132** scripts · **21** CSS modules · **10** partials | `scripts/assemble-systems.js` |
+| Host ExtendScript Modules | **30** `.jsx` files under `host/modules/**` | `host/index.jsx` |
 | Bridge Protocol v2 Commands | **38** uniquely owned commands | `host/modules/bridgeDispatcher.jsx` |
 | Typed EventBus Contracts | **42** validated events | `client/js/events/EventContracts.js` |
-| Automated QA Suites / Regression Tests | **24** suites · **47** deep regression specs | `scripts/run-all-tests.js` |
-| SHA-256 Baseline Tracked Files | **623** files | `config/BASELINE_MANIFEST.json` |
+| Automated QA Suites / Regression Tests | **24** suites · **52** deep regression specs | `scripts/run-all-tests.js` |
+| SHA-256 Baseline Tracked Files | **638** files | `config/BASELINE_MANIFEST.json` |
 
 ---
 
@@ -92,10 +92,10 @@ OpenGeo/
 │   ├── partials/                    # [SOURCE] 10 modular HTML partials (01..10)
 │   ├── css/style.css                # [SOURCE] Master @import aggregator for modules/01..19
 │   ├── css/modules/                 # [SOURCE] 21 strict-0px modular stylesheets
-│   ├── js/                          # [SOURCE] 122 first-party JS files + 2 vendored libs in client/lib/
+│   ├── js/                          # [SOURCE] 130 first-party JS files + 2 vendored libs in client/lib/
 │   └── assets/data/                 # [SOURCE] Natural Earth compressed vector data + RUNTIME_DATA_MANIFEST.json
 ├── host/
-│   ├── index.jsx                    # [SOURCE] Ordered #include entrypoint for all 23 ExtendScript modules
+│   ├── index.jsx                    # [SOURCE] Ordered #include entrypoint for all 30 ExtendScript modules
 │   └── modules/                     # [SOURCE] Strict ES3 / pure ASCII host modules
 ├── scripts/                         # [SOURCE] Assembler, boundary/security/perf/event/compat auditors, 24 QA suites, build/ZXP
 ├── ARCHITECTURE.md                  # [SOURCE] THIS FILE — Master technical specification
@@ -216,11 +216,11 @@ States: `DETACHED` ↔ `ATTACHED_IDLE` ↔ `{ SCRUBBING_CTI, QUEUEING_EXPORT, EX
 | 4 | `modules/labelEngineHost.jsx` | `$._opengeo.labels` | 7 dynamic `sourceRectAtTime` plates, 6 IN/OUT motions, RTL, live category apply |
 | 5 | `modules/metadataSync.jsx` | `$._opengeo.metadata` | Composition + sidecar JSON metadata persistence |
 | 6–11 | `compositionAssets`, `compositionTiles`, `compositionRig`, `compositionResult`, `compositionTransaction`, `compBuilder` | `$._opengeo.{assets,tiles,rig,result,transaction,builder}` | Asset import, tile grid placement, 3D camera/pivot rig, 2-phase commit/rollback |
-| 12 | `modules/spatialPinHost.jsx` | `$._opengeo.spatialPin` | 3D Spatial Pin vector marker, shadow, IN/OUT markers, live patch |
+| 12 | `pin/spatialPinGeometryHost`, `pin/spatialPinPatchHost`, `modules/spatialPinHost.jsx` | `$._opengeo.spatialPin` | 3D Spatial Pin vector marker, shadow, IN/OUT markers, live patch |
 | 13 | `modules/trajectoryScanner.jsx` | `$._opengeo.trajectory` | Timeline keyframe camera sampling & easing synchronization |
-| 14–17 | `vector/vectorPathBuilder`, `vector/vectorStyleEngine`, `vector/vectorRigTimeline`, `vectorHost` | `$._opengeo.vector` | Countries, continents, GeoJSON polygons, extrusion, bloc merge, KM HUD, feature CRUD |
+| 14–17 | `vector/vectorExpressions`, `vector/vectorPayloadValidator`, `vector/vectorFeatureLifecycle`, `vector/vectorPathBuilder`, `vector/vectorStyleEngine`, `vector/vectorRigTimeline`, `vectorHost` | `$._opengeo.vector` | Countries, continents, GeoJSON polygons, extrusion, bloc merge, KM HUD, feature CRUD |
 | 18–19 | `route/routeEndpointsHost`, `route/routeRigHost` | — (consumed by `vectorHost`) | 3D Geodesic Arch rig, ground shadow, animated head tracker, Start/End discs & plates |
-| 20–21 | `path/pathStopsHost`, `pathHost` | `$._opengeo.path` | Ground Path Bézier spline, vehicle rig, stops/checkpoints, live patch |
+| 20–21 | `path/pathRoadStylingHost`, `path/pathVehicleRigHost`, `path/pathStopsHost`, `pathHost` | `$._opengeo.path` | Ground Path Bézier spline, vehicle rig, stops/checkpoints, live patch |
 | 22 | `modules/projectMapsHost.jsx` | `$._opengeo.projectMaps` | Project map discovery, thumbnail capture, collision-free duplication |
 | 23 | `modules/bridgeDispatcher.jsx` | `$._opengeo.dispatcher` | Bridge Protocol v2 router (`38` handlers) |
 
@@ -323,23 +323,20 @@ OpenGeo identifies and recovers every composition, feature, and companion layer 
 
 ### 11.1 Boundary Auditor (`scripts/audit-boundaries.js` — `B-01` .. `B-08`)
 - **`B-01` Zero Ring-2 Peer Coupling:** No Ring-2 script may reference any global symbol owned by another Ring-2 system.
-- **`B-02` No New `app._*` Reach-Through:** Only the 9 legacy files in `legacyPrivateAppAllowlist` may access `app._*`; all new/edited Ring-2 files must use `SystemContext`.
+- **`B-02` No New `app._*` Reach-Through:** **`legacyPrivateAppAllowlist` = `0` files** (zero exceptions — all private `app._*` reach-throughs eliminated in favor of public `ApplicationCoordinator` / `SystemContext` APIs).
 - **`B-03` Strict 4-Way Studio CSS Namespace Isolation:** `.pin-*`, `.geojson-*`, `.route-*`, and `.ps-*` must never leak into sibling studios; shared studio controls use `.og-studio-*`.
 - **`B-04` Unique Bridge Command Ownership:** Every command in `bridgeDispatcher.jsx` must appear in `host.commands` of **exactly one** system manifest.
 - **`B-05` Strict File-Size Ceilings:** New files MUST stay **`<= 900` lines**. Current legacy file ceilings & exact headroom:
 
 | Legacy File | Current Lines | Max Ceiling | Headroom |
 | :--- | :---: | :---: | :---: |
-| `client/js/core/VectorMapManager.js` | `1249` | `1250` | **1 line** ⚠️ |
-| `client/css/modules/14-geojson-modal.css` | `1216` | `1220` | **4 lines** ⚠️ |
-| `host/modules/vectorHost.jsx` | `1410` | `1420` | **10 lines** ⚠️ |
 | `client/js/core/GeoJSONEngine.js` | `1002` | `1020` | `18 lines` |
-| `client/js/core/FeatureManager.js` | `1379` | `1400` | `21 lines` |
-| `client/js/core/geometry/GeoRouteMath.js` | `1025` | `1050` | `25 lines` |
-| `client/js/core/FinalizeController.js` | `1170` | `1200` | `30 lines` |
+| `client/js/core/geometry/GeoRouteMath.js` | `1026` | `1050` | `24 lines` |
 | `client/js/core/geometry/GeoPathMath.js` | `1264` | `1300` | `36 lines` |
 
-- **`B-06` CEP `--enable-nodejs` Dual-Export Guard:** Never chain `else if (typeof window !== 'undefined')` after `if (typeof module !== 'undefined' && module.exports)`. Use two separate `if` blocks so both Node tests and CEP browser globals receive the export.
+> **Eliminated Legacy Ceilings (`Q-3` & `Q-5`):** `host/modules/vectorHost.jsx` (`1411 → 599`), `client/js/core/VectorMapManager.js` (`1246 → 542`), `client/js/core/FeatureManager.js` (`1387 → 682`), `client/js/core/FinalizeController.js` (`1175 → 815`), and `client/css/modules/14-geojson-modal.css` (`1216 → 703`) all sit cleanly below the `900`-line default ceiling (alongside `spatialPinHost.jsx` `896 → 581`, `pathHost.jsx` `887 → 301`, and `GeoJSONTableView.js` `899 → 657`).
+
+- **`B-06` CEP `--enable-nodejs` Dual-Export Guard:** Enforced globally across **all** `client/js/**/*.js` files (not just IIFEs). Never chain `else if (typeof window !== 'undefined')` after `if (typeof module !== 'undefined' && module.exports)`. Use two separate `if` blocks so both Node tests and CEP browser globals receive the export.
 - **`B-07` Deterministic Assembly Parity** & **`B-08` Vertical Manifest, README & Isolation Test Parity**.
 
 ### 11.2 Security & Capability Audit (`scripts/security-audit.js`)
@@ -362,16 +359,16 @@ Do **NOT** casually change these runtime constants without updating `config/perf
 
 ### 11.4 UI, Z-Index & Accessibility Invariants
 - **Every `<button>` in HTML partials MUST have `title="..."`** (`scripts/tests/ui/tooltip-manager.test.js`).
-- **Z-Index Stack:** Feature Studios = `2000` · Theme Studio & Label Studio = **`2150`** · Confirmation Dialogs = `2200` · Toasts = `2300`.
+- **Z-Index Stack:** Feature Studios = `2000` · Project Maps = `2100` · Theme Studio & Label Studio (`--z-modal-utility`) = **`2150`** · Studio Scene Popover (`--z-studio-popover`) = **`2180`** · Confirmation Dialogs (`--z-dialog`) = `2200` · Tooltips (`--z-tooltip`) = `2250` · Toasts (`--z-toast`) = `2300` · Splash (`--z-splash`) = `9999`.
 - **Layered `Escape` Key:** Overlays at `z-index >= 2150` MUST listen on `document` in capture phase (`true`) and call `e.stopImmediatePropagation()` when closing so underlying Feature Studios remain open.
-- **Design System:** Strict `0px` corners, `#1b1d22` / `#16181d` Adobe surfaces, `#1473e6` accent, `.og-studio-slider` for sliders.
+- **Design System:** Strict `0px` corners, **100% fill-only zero-stroke buttons** (`--btn-fill-*` tokens, zero `border` strokes on buttons/pills/tabs), recessed matte inputs (`--input-fill-bg`), custom dark SVG numeric steppers (`NumericStepperEnhancer.js`), unified neutral charcoal + Technical Emerald (`#10b981`) accent across **all** studios (including Theme Studio, Label Studio & Download HUD), and `.og-studio-slider` for sliders.
 
 ### 11.5 ExtendScript (`.jsx`) Strict Rules
 1. **Strict ES3 Only:** `var`, `function`, `for (var i = 0; ...)`. No `let`/`const`/arrows/templates/`Object.keys`/trailing commas.
 2. **Pure ASCII Only (`<= 0x7F`):** Use `\uXXXX` escapes for non-ASCII character ranges.
 3. **`P0-02` Static Regex Guard:** **NEVER** write `l.comment` or `shp.comment` anywhere in `host/modules/**/*.jsx` (use `layer.comment`, `cand.comment`, etc.).
 4. **Localized AE Property Access:** Always use `opengeoProp(layer, 'ADBE MatchName', 'Fallback')` and `opengeoTransformProp(...)`.
-5. **Cross-Realm Array Check:** Use `arr && typeof arr.length === 'number'` (never `arr instanceof Array`).
+5. **Cross-Realm Array Check:** Use `opengeoIsArray(arr)` (defined in `helpers.jsx`) or `Object.prototype.toString.call(arr) === '[object Array]'` (never `arr instanceof Array`).
 6. **Keyframe-Safe Writes:** Check `prop.numKeys > 0 ? prop.setValueAtTime(comp.time, v) : prop.setValue(v)`.
 7. **Atomic Undo:** Wrap every host mutation entry point in `withUndoGroup('OpenGeo: ...', fn)`.
 

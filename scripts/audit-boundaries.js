@@ -170,15 +170,14 @@ function auditBoundaries(options = {}) {
   }
 
   // B-06: CEP `--enable-nodejs` Dual-Export Guard
-  // Inside IIFE-wrapped scripts (`(function () { ... })()`), class declarations are scoped inside the IIFE;
-  // using `else if (typeof window !== 'undefined')` after `module.exports` breaks in Adobe CEP because BOTH exist!
-  const iifeRe = /^\s*(?:\/\*[\s\S]*?\*\/\s*)*\(?\s*function\s*\(\s*\)\s*\{/;
+  // Using `else if (typeof window !== 'undefined')` after `module.exports` breaks in Adobe CEP
+  // because BOTH `module.exports` and `window` exist when `--enable-nodejs` is enabled!
   const badDualExportRe = /module\.exports\s*=[^;\n]+;?\s*\}?\s*else\s+if\s*\(\s*typeof\s+window\s*!==\s*['"]undefined['"]\s*\)/;
   for (const file of clientJsFiles) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     const raw = fs.readFileSync(file, 'utf8');
-    if (iifeRe.test(raw) && badDualExportRe.test(raw)) {
-      failures.push(`[B-06] CEP --enable-nodejs dual-export bug in IIFE "${rel}": replace \`else if (typeof window !== 'undefined')\` with an independent \`if (typeof window !== 'undefined')\` statement.`);
+    if (badDualExportRe.test(raw)) {
+      failures.push(`[B-06] CEP --enable-nodejs dual-export bug in "${rel}": replace \`else if (typeof window !== 'undefined')\` with an independent \`if (typeof window !== 'undefined')\` statement.`);
     }
   }
 

@@ -4,6 +4,12 @@ const crypto = require('crypto');
 const vm = require('vm');
 const os = require('os');
 const { readAggregatedCss } = require('./read-css');
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/GeoJSONPayloadBuilder.js')));
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/FeatureLivePatchBridge.js')));
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/FeatureGeometryConverter.js')));
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/FeatureStorageService.js')));
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/FinalizeBudgetEvaluator.js')));
+Object.assign(global, require(path.resolve(__dirname, '../client/js/core/FinalizeArtifactCleanup.js')));
 
 console.log('====================================');
 console.log('[OpenGeo] Running Security & Smoke Tests...');
@@ -72,7 +78,20 @@ function loadBrowserClass(filePath, className, sandbox) {
       vm.runInNewContext(mercatorMathSource, sandbox, { filename: 'MercatorMath.js' });
     } catch (_ignoreMath) {}
   }
-  const source = fs.readFileSync(filePath, 'utf8') + `\nthis.__exportedClass = ${className};`;
+  let _pre = '';
+  const dir = path.dirname(filePath);
+  const norm = filePath.replace(/\\/g, '/');
+  if (sandbox && !sandbox.window) sandbox.window = sandbox;
+  if (norm.endsWith('FinalizeController.js')) {
+    _pre = fs.readFileSync(path.join(dir, 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(dir, 'FinalizeArtifactCleanup.js'), 'utf8') + '\n';
+  } else if (norm.endsWith('FeatureManager.js')) {
+    _pre = fs.readFileSync(path.join(dir, 'FeatureLivePatchBridge.js'), 'utf8') + '\n' + fs.readFileSync(path.join(dir, 'FeatureGeometryConverter.js'), 'utf8') + '\n' + fs.readFileSync(path.join(dir, 'FeatureStorageService.js'), 'utf8') + '\n';
+  } else if (norm.endsWith('VectorMapManager.js')) {
+    _pre = fs.readFileSync(path.join(dir, 'GeoJSONPayloadBuilder.js'), 'utf8') + '\n';
+  } else if (norm.endsWith('GeoJSONImportModal.js')) {
+    _pre = fs.readFileSync(path.join(dir, 'geojson-studio/GeoJSONSidebarChoropleth.js'), 'utf8') + '\n';
+  }
+  const source = _pre + fs.readFileSync(filePath, 'utf8') + `\nthis.__exportedClass = ${className};`;
   vm.runInNewContext(source, sandbox, { filename: filePath });
   return sandbox.__exportedClass;
 }
@@ -212,7 +231,7 @@ assertDoesNotThrow(() => {
   loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/TileAddress.js'), 'TileAddress', sandbox);
   loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/PlacementExpander.js'), 'PlacementExpander', sandbox);
   const TilePlanner = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/TilePlanner.js'), 'TilePlanner', sandbox);
-  const planner = new TilePlanner({ _buildTileUrl: () => 'tile://0' });
+  const planner = new TilePlanner({ buildTileUrl: () => 'tile://0' });
   const plan = planner.createPlan([{ lat: 0, lon: 0, zoom: 2 }], {
     qualityOffset: 0,
     sourceTileSize: 256,
@@ -341,8 +360,8 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const bridge = fs.readFileSync(path.resolve(__dirname, '../client/js/core/AEBridge.js'), 'utf8');
   const sync = fs.readFileSync(path.resolve(__dirname, '../client/js/core/SyncManager.js'), 'utf8');
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
-  if (!bridge.includes('invokeWithPayloadFile') || !sync.includes("invokeWithPayloadFile(") || !finalize.includes("invokeWithPayloadFile(")) {
+  const finalize = (fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeTransactionManager.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
+  if (!bridge.includes('invokeWithPayloadFile') || !sync.includes("invokeWithPayloadFile(") || !finalize.includes("invokeWithPayloadFile")) {
     throw new Error('Composition payload-file bridge route is missing');
   }
 }, 'Composition requests use temporary payload files');
@@ -350,7 +369,7 @@ assertDoesNotThrow(() => {
 // 8. Multi-map host composition names are scoped by a client document identity.
 assertDoesNotThrow(() => {
   const sync = fs.readFileSync(path.resolve(__dirname, '../client/js/core/SyncManager.js'), 'utf8');
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeTransactionManager.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/compBuilder.jsx'), 'utf8');
   if (!sync.includes('documentId: snapshot.documentId') || !finalize.includes('documentId: snapshot.documentId') ||
       !host.includes('identitySuffix') || !host.includes('opengeoFindDocumentOuterComp(documentId)')) {
@@ -569,12 +588,12 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const search = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/SearchPanel.js'), 'utf8');
   const resolver = fs.readFileSync(path.resolve(__dirname, '../client/js/core/GeographyIdentityResolver.js'), 'utf8');
-  const manager = fs.readFileSync(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'), 'utf8');
+  const manager = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/VectorMapManager.js')), 'GeoJSONPayloadBuilder.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'), 'utf8'));
   const app = fs.readFileSync(path.resolve(__dirname, '../client/js/app.js'), 'utf8');
   const toolbar = fs.readFileSync(path.resolve(__dirname, '../client/js/ui/ToolbarController.js'), 'utf8');
   const lifecycle = fs.readFileSync(path.resolve(__dirname, '../client/js/core/ApplicationLifecycle.js'), 'utf8');
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
-  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+  const host = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8')) + '\n' +
     fs.readFileSync(path.resolve(__dirname, '../host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   if (!search.includes("search:drawCountryOutline") || !search.includes('identity.drawingIso3') || search.includes('CloudBoundaryService') ||
       search.includes('western\\s+sahara') || !resolver.includes('sourceAttribution') || !resolver.includes('ruleId') ||
@@ -728,7 +747,7 @@ assertDoesNotThrow(() => {
   loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/TileAddress.js'), 'TileAddress', sandbox);
   loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/PlacementExpander.js'), 'PlacementExpander', sandbox);
   const TilePlanner = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/TilePlanner.js'), 'TilePlanner', sandbox);
-  const app = { _buildTileUrl: () => 'tile://planned' };
+  const app = { buildTileUrl: () => 'tile://planned' };
   const options = {
     qualityOffset: 0, sourceTileSize: 256, maxSourceZoom: 19,
     sourceKey: 'test', fetchWidth: 1920, fetchHeight: 1080,
@@ -776,7 +795,7 @@ assertDoesNotThrow(() => {
   loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/CoveragePlanner.js'), 'CoveragePlanner', sandbox);
   const PlacementExpander = loadBrowserClass(path.resolve(__dirname, '../client/js/tiles/PlacementExpander.js'), 'PlacementExpander', sandbox);
   const TilePlanner = loadBrowserClass(path.resolve(__dirname, '../client/js/engine/TilePlanner.js'), 'TilePlanner', sandbox);
-  const planner = new TilePlanner({ _buildTileUrl: (_source, x, y, z) => `https://fixture.test/${z}/${x}/${y}` });
+  const planner = new TilePlanner({ buildTileUrl: (_source, x, y, z) => `https://fixture.test/${z}/${x}/${y}` });
   const plan = planner.createPlan([{ sampleId: '4k-z2', lat: 0, lon: 0, zoom: 2 }], {
     qualityOffset: 0, sourceTileSize: 256, maxSourceZoom: 19,
     sourceKey: 'fixture', providerSignature: 'fixture-signature',
@@ -810,7 +829,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const stitcher = fs.readFileSync(path.resolve(__dirname, '../client/js/engine/MegaTileStitcher.js'), 'utf8');
   const sync = fs.readFileSync(path.resolve(__dirname, '../client/js/core/SyncManager.js'), 'utf8');
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   const hostPreview = fs.readFileSync(path.resolve(__dirname, '../host/modules/compositionTiles.jsx'), 'utf8');
   const hostFinalize = fs.readFileSync(path.resolve(__dirname, '../host/modules/compositionTransaction.jsx'), 'utf8');
   if (!stitcher.includes('Math.floor(t.x / 8)') || !stitcher.includes('(child.x - startX)') ||
@@ -1093,7 +1112,7 @@ assertDoesNotThrow(() => {
 // 15. Finalize must be a single-flight operation and must not commit an
 // export after the user changed the active map/document.
 assertDoesNotThrow(() => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const source = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   if (!source.includes('if (this.isFinalizing)') || !source.includes('_assertCurrentRun(runId, activeCompId, documentId, snapshot)')) {
     throw new Error('Finalize single-flight or stale-map protection is missing');
   }
@@ -1103,7 +1122,7 @@ assertDoesNotThrow(() => {
 // never embed a legacy global OpenGeo composition name in client expressions.
 assertDoesNotThrow(() => {
   const client = fs.readFileSync(path.resolve(__dirname, '../client/js/ae/SpatialPin.js'), 'utf8');
-  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8');
+  const host = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8'));
   if (client.includes('_generateMercatorExpression') || client.includes('OpenGeo World Mapcomp') || !host.includes("findLayerByComment(comp, 'opengeo:controller')")) {
     throw new Error('Spatial pin still relies on a global map composition name');
   }
@@ -1121,7 +1140,7 @@ assertDoesNotThrow(() => {
 // 19. Finalize cancellation must abort engine downloads and invalidate the
 // active run before any subsequent AE composition commit can occur.
 assertDoesNotThrow(() => {
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   const engine = fs.readFileSync(path.resolve(__dirname, '../client/js/engine/OpenGeoEngine.js'), 'utf8');
   const session = fs.readFileSync(path.resolve(__dirname, '../client/js/engine/DownloadSession.js'), 'utf8');
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
@@ -1487,7 +1506,7 @@ assertDoesNotThrow(() => {
     throw new Error('Static camera synchronization stopped working');
   }
 
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   const prepareStart = finalize.indexOf('async prepareComposition(');
   const mutationSection = finalize.slice(prepareStart, finalize.indexOf('_assertTypedImportResult', prepareStart));
   if (mutationSection.includes('trajectory[trajectory.length - 1]') || mutationSection.includes('camera:')) {
@@ -1509,7 +1528,7 @@ assertDoesNotThrow(() => {
 // large network operation or a payload the host is configured to reject.
 assertDoesNotThrow(() => {
   const trajectory = fs.readFileSync(path.resolve(__dirname, '../host/modules/trajectoryScanner.jsx'), 'utf8');
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   if (!trajectory.includes('var maxSamples = 5000') || !trajectory.includes('expectedSamples > maxSamples') || !finalize.includes('plan.length > 20000')) {
     throw new Error('Finalize work limits are missing');
   }
@@ -2091,7 +2110,7 @@ assertAsync(async () => {
 }, 'Operation snapshots and download cancellation stay isolated across providers');
 
 assertDoesNotThrow(() => {
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeTransactionManager.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   const dispatcher = fs.readFileSync(path.resolve(__dirname, '../host/modules/bridgeDispatcher.jsx'), 'utf8');
   const hostIndex = fs.readFileSync(path.resolve(__dirname, '../host/index.jsx'), 'utf8');
   const transaction = fs.readFileSync(path.resolve(__dirname, '../host/modules/compositionTransaction.jsx'), 'utf8');
@@ -2413,7 +2432,7 @@ assertAsync(async () => {
 }, 'GeoJSON upload invokes one bounded AE vector import and always cleans its job');
 
 assertDoesNotThrow(() => {
-  const host = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+  const host = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8')) + '\n' +
     fs.readFileSync(path.resolve(__dirname, '../host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   const importSection = host.slice(host.indexOf('function opengeoImportVectorMapFromFile'));
   if (!host.includes('fileBytes: 25 * 1024 * 1024') || !host.includes('features: 500') || !host.includes('points: 100000') ||
@@ -2427,8 +2446,8 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const app = fs.readFileSync(path.resolve(__dirname, '../client/js/app.js'), 'utf8');
   const preview = fs.readFileSync(path.resolve(__dirname, '../client/js/core/PreviewController.js'), 'utf8');
-  const vector = fs.readFileSync(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'), 'utf8');
-  const features = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FeatureManager.js'), 'utf8');
+  const vector = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/VectorMapManager.js')), 'GeoJSONPayloadBuilder.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'), 'utf8'));
+  const features = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FeatureManager.js')), 'FeatureLivePatchBridge.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FeatureManager.js')), 'FeatureGeometryConverter.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FeatureManager.js')), 'FeatureStorageService.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FeatureManager.js'), 'utf8'));
   const stitcher = fs.readFileSync(path.resolve(__dirname, '../client/js/engine/MegaTileStitcher.js'), 'utf8');
   if (!preview.includes('scheduleRender(tiles)') || !preview.includes('requestAnimationFrame(flush)') ||
       vector.includes('writeFileSync(tempFile') || !features.includes('this.fs.promises.writeFile(tempFile') ||
@@ -2980,7 +2999,7 @@ assertDoesNotThrow(() => {
 
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
-  const host = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+  const host = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
   const dispatcher = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'client/js/app.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
@@ -2994,10 +3013,10 @@ assertDoesNotThrow(() => {
 
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
-  const host = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+  const host = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
   const styleEngine = fs.readFileSync(path.join(root, 'host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
   const dispatcher = fs.readFileSync(path.join(root, 'host/modules/bridgeDispatcher.jsx'), 'utf8');
-  const manager = fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8');
+  const manager = (fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureLivePatchBridge.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureGeometryConverter.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/FeatureManager.js')), 'FeatureStorageService.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'client/js/core/FeatureManager.js'), 'utf8'));
   const html = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
   const controllerStart = host.indexOf('function opengeoVectorCreateController');
   const shapeStart = host.indexOf('function opengeoVectorCreateShapeLayer');
@@ -3286,7 +3305,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
   const helpers = fs.readFileSync(path.join(root, 'host/modules/helpers.jsx'), 'utf8');
-  const vectorHost = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
+  const vectorHost = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
   const compBuilder = fs.readFileSync(path.join(root, 'host/modules/compBuilder.jsx'), 'utf8');
   const metadataHost = fs.readFileSync(path.join(root, 'host/modules/metadataSync.jsx'), 'utf8');
   if (!helpers.includes('function opengeoIsManagedPayloadFile') ||
@@ -3324,7 +3343,7 @@ assertDoesNotThrow(() => {
   let blocked = false;
   try { manager._assertFeatureMutationAllowed(); }
   catch (error) { blocked = error.code === 'FEATURE_MUTATION_DURING_FINALIZE'; }
-  const finalize = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalize = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   try {
     if (!blocked || finalize.indexOf('await this.app.featureManager.waitForIdle()') < 0 ||
         finalize.indexOf('await this.app.featureManager.waitForIdle()') > finalize.indexOf('OperationSnapshot.capture')) {
@@ -3765,9 +3784,9 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   const root = path.resolve(__dirname, '..');
   const search = fs.readFileSync(path.join(root, 'client/js/ui/SearchPanel.js'), 'utf8');
-  const vectorManager = fs.readFileSync(path.join(root, 'client/js/core/VectorMapManager.js'), 'utf8');
-  const vectorHost = fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8');
-  const pinHost = fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const vectorManager = (fs.readFileSync(path.join(path.dirname(path.join(root, 'client/js/core/VectorMapManager.js')), 'GeoJSONPayloadBuilder.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'client/js/core/VectorMapManager.js'), 'utf8'));
+  const vectorHost = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
+  const pinHost = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/spatialPinHost.jsx'), 'utf8'));
 
   // SearchPanel pen button draws outline without hijacking camera or forcing jumpToLocation
   const penDrawIndex = search.indexOf("createBtn('pen-tool'");
@@ -3789,14 +3808,16 @@ assertDoesNotThrow(() => {
   const ctrlStart = vectorHost.indexOf('function opengeoVectorCreateController');
   const ctrlSlice = vectorHost.slice(ctrlStart, vectorHost.indexOf('function opengeoVectorCreateShapeLayer'));
   const labelStart = vectorHost.indexOf('function opengeoVectorCreateLabelLayer');
-  const labelSlice = vectorHost.slice(labelStart, vectorHost.indexOf('var OPENGEO_VECTOR_LIMITS'));
+  const labelEnd = vectorHost.indexOf('function opengeoImportVectorMapFromFile');
+  const labelSlice = vectorHost.slice(labelStart, labelEnd > labelStart ? labelEnd : vectorHost.length);
   if (ctrlSlice.includes('map.source.layer') || labelSlice.includes('map.source.layer')) {
     throw new Error('Vector controller or label expressions use static map.source instead of dynamic composition evaluation');
   }
 
   // Vector host expressions must avoid circular MapPivot calls and use parented labels with clean naming
   const bindStart = vectorHost.indexOf('function opengeoVectorBindToMap');
-  const bindSlice = vectorHost.slice(bindStart, vectorHost.indexOf('function opengeoVectorAddCheckbox'));
+  const bindEnd = vectorHost.indexOf('function opengeoVectorBuildReadCameraBearingBlock');
+  const bindSlice = vectorHost.slice(bindStart, bindEnd > bindStart ? bindEnd : vectorHost.length);
   if (bindSlice.includes('.layer("MapPivot")') || ctrlSlice.includes('.layer("MapPivot")') ||
       !labelSlice.includes('textLayer.parent = controller') ||
       ctrlSlice.includes('•') || labelSlice.includes('—')) {
@@ -4160,7 +4181,7 @@ assertAsync(async () => {
   dm.dispose();
 
   // Test 3: FinalizeController triggers alert on completion
-  const finalizeCode = fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8');
+  const finalizeCode = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../client/js/core/FinalizeController.js'), 'utf8'));
   if (!finalizeCode.includes('this.app.dialog.alert(') || !finalizeCode.includes("title: 'Finalize Complete'")) {
     throw new Error('FinalizeController does not trigger completion alert dialog');
   }
@@ -4203,7 +4224,7 @@ assertAsync(async () => {
   }
 
   // 3. Host spatialPinHost implements professional effects, dual-mode scale, auto-orient, marker & label offset
-  const pinHostCode = fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinHostCode = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8'));
   if (!pinHostCode.includes('Maintain Screen Size') ||
       !pinHostCode.includes('Auto-Orient to Camera') ||
       !pinHostCode.includes('Label Offset') ||
@@ -4529,7 +4550,7 @@ assertAsync(async () => {
     throw new Error('updateFeatureStyle did not dispatch feature.updateStyle or update live previewPayload');
   }
   const dispatcher = fs.readFileSync(path.resolve(__dirname, '../host/modules/bridgeDispatcher.jsx'), 'utf8');
-  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8');
+  const vectorHost = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8'));
   if (!dispatcher.includes("'feature.updateStyle'") || !vectorHost.includes('function opengeoFeatureUpdateStyle')) {
     throw new Error('Host bridgeDispatcher or vectorHost missing opengeoFeatureUpdateStyle endpoint');
   }
@@ -4559,7 +4580,7 @@ assertDoesNotThrow(() => {
   if (!payload || payload.layers[0].isClosed !== false || payload.zArchElevation !== 200 || payload.trackPathNull !== true) {
     throw new Error('GeoRouteMath.buildRoutePayload produced invalid route payload contract');
   }
-  const vectorHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8') + '\n' +
+  const vectorHost = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/vectorHost.jsx'), 'utf8')) + '\n' +
     fs.readFileSync(path.resolve(__dirname, '../host/modules/route/routeRigHost.jsx'), 'utf8');
   if (!vectorHost.includes('pointOnPath(pct)') || !vectorHost.includes('trackPathNull')) {
     throw new Error('vectorHost missing Trim Reveal or 3D Path Tracker Null support');
@@ -4597,14 +4618,14 @@ assertDoesNotThrow(() => {
   const FeatureRegistry = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureRegistry.js'), 'FeatureRegistry', sandbox);
   const FeatureManager = loadBrowserClass(path.resolve(__dirname, '../client/js/core/FeatureManager.js'), 'FeatureManager', sandbox);
   const registry = new FeatureRegistry();
-  const fm = new FeatureManager({ _scheduleMetadataSave() {} }, registry);
+  const fm = new FeatureManager({ compositionController: { scheduleSave() {} }, previewController: { scheduleRender() {}, triggerTileUpdate() {} } }, registry);
   const pin = fm.registerPin({ featureId: 'pin-paris-1', name: 'Paris HQ', lat: 48.8566, lng: 2.3522, color: '#e74c3c', altitude: 150, pinLayerId: '77' });
   const stored = registry.get('pin-paris-1');
   if (!pin || !stored || stored.type !== 'pin' || stored.name !== 'Paris HQ' || !stored.hostPresent) {
     throw new Error(`Spatial pin was not registered properly in FeatureRegistry: ${JSON.stringify(stored)}`);
   }
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
-  const pinHost = fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinHost = (fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.resolve(__dirname, '../host/modules/spatialPinHost.jsx'), 'utf8'));
   if (!html.includes('id="pin-altitude-input"') || !pinHost.includes('opengeo:pin_child:')) {
     throw new Error('Spatial Pin Altitude Z UI or host pin child tagging is missing');
   }
@@ -4723,6 +4744,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   global.GeoJSONCanvasView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONCanvasView.js')).GeoJSONCanvasView;
   global.GeoJSONTableView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONTableView.js')).GeoJSONTableView;
+  global.GeoJSONSidebarChoropleth = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONSidebarChoropleth.js')).GeoJSONSidebarChoropleth;
   const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
   const html = fs.readFileSync(path.resolve(__dirname, '../client/index.html'), 'utf8');
   if (!html.includes('geojson-split-panel') || !html.includes('id="geojson-modal-map-canvas"') || !html.includes('id="geojson-selected-sidebar"') || !html.includes('id="geojson-selected-list"') || !html.includes('id="geojson-open-file-btn"') || !html.includes('id="geojson-empty-dropzone"') || !html.includes('id="geojson-type-filter"') || !html.includes('id="geojson-opt-show-excluded"')) {
@@ -4801,6 +4823,7 @@ assertDoesNotThrow(() => {
 assertDoesNotThrow(() => {
   global.GeoJSONCanvasView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONCanvasView.js')).GeoJSONCanvasView;
   global.GeoJSONTableView = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONTableView.js')).GeoJSONTableView;
+  global.GeoJSONSidebarChoropleth = require(path.resolve(__dirname, '../client/js/ui/geojson-studio/GeoJSONSidebarChoropleth.js')).GeoJSONSidebarChoropleth;
   const GeoJSONImportModal = require(path.resolve(__dirname, '../client/js/ui/GeoJSONImportModal.js'));
   const GeoJSONEngine = require(path.resolve(__dirname, '../client/js/core/GeoJSONEngine.js'));
   const VectorMapManager = require(path.resolve(__dirname, '../client/js/core/VectorMapManager.js'));
@@ -5113,6 +5136,7 @@ assertDoesNotThrow(() => {
   // 2. Bug #2, #3 & #1 (close cleanup) in GeoJSONImportModal
   global.GeoJSONCanvasView = require('../client/js/ui/geojson-studio/GeoJSONCanvasView.js').GeoJSONCanvasView;
   global.GeoJSONTableView = require('../client/js/ui/geojson-studio/GeoJSONTableView.js').GeoJSONTableView;
+  global.GeoJSONSidebarChoropleth = require('../client/js/ui/geojson-studio/GeoJSONSidebarChoropleth.js').GeoJSONSidebarChoropleth;
   const GeoJSONImportModal = require('../client/js/ui/GeoJSONImportModal.js');
   const GeoJSONLayer = require('../client/js/overlays/GeoJSONLayer.js');
   const GeoJSONEngine = require('../client/js/core/GeoJSONEngine.js');
@@ -5471,7 +5495,7 @@ assertAsync(async () => {
   loadBrowserClass(path.join(root, 'client/js/tiles/CoveragePlanner.js'), 'CoveragePlanner', plannerSandbox);
   loadBrowserClass(path.join(root, 'client/js/tiles/PlacementExpander.js'), 'PlacementExpander', plannerSandbox);
   const TilePlanner = loadBrowserClass(path.join(root, 'client/js/engine/TilePlanner.js'), 'TilePlanner', plannerSandbox);
-  const planner = new TilePlanner({ _buildTileUrl: (_s, x, y, z) => `https://tile.invalid/${z}/${x}/${y}.png` });
+  const planner = new TilePlanner({ buildTileUrl: (_s, x, y, z) => `https://tile.invalid/${z}/${x}/${y}.png` });
   const plan = planner.createPlan(
     [
       { lat: 10, lon: 10, zoom: 10, time: 0 },

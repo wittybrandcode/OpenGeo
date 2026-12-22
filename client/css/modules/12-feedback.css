@@ -71,6 +71,10 @@
   pointer-events: none;
 }
 
+.splash-content {
+  text-align: center;
+}
+
 .splash-logo {
   width: 140px;
   height: auto;

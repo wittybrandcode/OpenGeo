@@ -727,4 +727,5 @@ class OsmBoundaryService {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = OsmBoundaryService;
-else if (typeof window !== 'undefined') window.OsmBoundaryService = OsmBoundaryService;
+
+if (typeof window !== 'undefined') window.OsmBoundaryService = OsmBoundaryService;

@@ -251,44 +251,41 @@
   width: var(--btn-size);
   height: var(--btn-size);
   padding: 0;
-  margin-left: -1px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  margin-left: 1px;
+  border: none;
   border-radius: 0px;
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-secondary);
+  background: var(--btn-fill-bg, #272727);
+  color: var(--btn-fill-muted-text, #a1a8b3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
-  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
+  transition: color 0.14s ease, background 0.14s ease, opacity 0.14s ease, transform 0.1s ease;
 }
 
 .hud-reset-btn:disabled {
-  opacity: 0.68;
+  opacity: 0.52;
   cursor: default;
   pointer-events: none;
 }
 
 .hud-reset-btn:not(:disabled):hover {
-  color: var(--text-primary);
-  border-color: var(--accent-default);
-  background: var(--bg-hover);
+  color: #ffffff;
+  background: var(--btn-fill-hover, #333333);
 }
 
 .hud-reset-btn.is-active {
   opacity: 1;
-  color: #ffffff;
-  border-color: var(--accent-default);
-  background: rgba(16, 185, 129, 0.28);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
   z-index: calc(var(--z-map-hud, 20) + 1);
 }
 
 .hud-reset-btn.is-active:hover {
-  color: #ffffff;
-  background: var(--accent-default);
-  border-color: var(--accent-hover, var(--accent-default));
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary-hover, #24ca90);
 }
 
 .hud-reset-btn.is-active:active,

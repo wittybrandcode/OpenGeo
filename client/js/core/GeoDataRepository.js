@@ -507,6 +507,7 @@ class GeoDataRepository {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = GeoDataRepository;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.GeoDataRepository = GeoDataRepository;
 }

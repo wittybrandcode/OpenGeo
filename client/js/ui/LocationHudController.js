@@ -801,4 +801,5 @@ class LocationHudController {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = LocationHudController;
-else if (typeof window !== 'undefined') window.LocationHudController = LocationHudController;
+
+if (typeof window !== 'undefined') window.LocationHudController = LocationHudController;

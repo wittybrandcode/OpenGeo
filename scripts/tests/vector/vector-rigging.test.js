@@ -48,7 +48,7 @@ console.log('====================================');
 // Read vectorHost.jsx and compositionRig.jsx (plus shared helpers and vector modules)
 const helpersHostCode = fs.readFileSync(path.join(projectRoot, 'host/modules/helpers.jsx'), 'utf8');
 const vectorStyleCode = fs.readFileSync(path.join(projectRoot, 'host/modules/vector/vectorStyleEngine.jsx'), 'utf8');
-const vectorHostCode = fs.readFileSync(path.join(projectRoot, 'host/modules/vectorHost.jsx'), 'utf8');
+const vectorHostCode = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/vectorHost.jsx'), 'utf8'));
 const compositionRigCode = fs.readFileSync(path.join(projectRoot, 'host/modules/compositionRig.jsx'), 'utf8');
 const searchPanelCode = fs.readFileSync(path.join(projectRoot, 'client/js/ui/SearchPanel.js'), 'utf8');
 const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpersHostCode;
@@ -192,7 +192,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
 
 // 13. Effect signature identification in vector and spatial pin expressions
 {
-  const pinCode = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinCode = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
   const vectorUsesEffectSignature = /l\.effect\("Latitude"\)\s*&&\s*l\.effect\("Longitude"\)\s*&&\s*l\.effect\("Zoom"\)/.test(vectorHostCode);
   const pinUsesEffectSignature = /l\.effect\("Latitude"\)\s*&&\s*l\.effect\("Longitude"\)\s*&&\s*l\.effect\("Zoom"\)/.test(pinCode);
   assert(vectorUsesEffectSignature, 'Vector expressions use foolproof effect signature identification [Latitude + Longitude + Zoom]');
@@ -321,14 +321,14 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
     assert(parsed.name === name, `UTF-16 Bridge payload preserves international name: "${name}"`);
   }
 
-  const pinHostScript = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinHostScript = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
   assert(pinHostScript.includes("pin.name = name || 'Spatial Pin'"), 'Spatial Pin assigns name directly to AE Null layer');
   assert(pinHostScript.includes("comp.layers.addText(name || 'Pin Label')"), 'Spatial Pin assigns international name directly to text layer');
 }
 
 // 21. TASK-3.3: Orphan Pin Recovery & Expression Resilience
 {
-  const pinHostScript = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinHostScript = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
   assert(pinHostScript.includes('if (!ctrl) { value; }'), 'Spatial Pin expression safely returns current value when controller layer is deleted');
   assert(pinHostScript.includes('for (var i = 1; i <= thisComp.numLayers; i++)'), 'Spatial Pin dynamically scans remaining layers if primary controller name changed');
   assert(/catch\(e\)\s*\{\s*\[0,\s*-\d+,\s*-?[\d.]+\];\s*\}/.test(pinHostScript), 'Text layer Label Offset expression falls back safely if parent controls are missing');
@@ -424,7 +424,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
   assert(layersPanelCode.includes('app.featureManager.setVisibility'), 'LayersPanel binds visibility toggle to FeatureManager');
   assert(layersPanelCode.includes('app.featureManager.deleteFeature'), 'LayersPanel binds deletion to FeatureManager with confirmation dialog');
 
-  const featureManagerCode = fs.readFileSync(path.join(projectRoot, 'client/js/core/FeatureManager.js'), 'utf8');
+  const featureManagerCode = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'client/js/core/FeatureManager.js')), 'FeatureLivePatchBridge.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'client/js/core/FeatureManager.js')), 'FeatureGeometryConverter.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'client/js/core/FeatureManager.js')), 'FeatureStorageService.js'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'client/js/core/FeatureManager.js'), 'utf8'));
   assert(featureManagerCode.includes("this.app.aeBridge.invoke('feature.list'"), 'FeatureManager queries AE feature list during host reconciliation');
   assert(featureManagerCode.includes("this.registry.setHostState(item.id, null"), 'FeatureManager detaches missing host layers without data corruption');
 }
@@ -436,7 +436,7 @@ const vectorAllHostCode = vectorHostCode + '\n' + vectorStyleCode + '\n' + helpe
   assert(vectorHostCode.includes('opengeoBuildCameraFollowExpression'), 'vectorHost delegates camera-follow expressions to shared helpers builder');
   assert(vectorHostCode.includes('$._opengeo.vector.pathBuilder') && vectorHostCode.includes('$._opengeo.vector.styleEngine'), 'vectorHost wires pathBuilder and styleEngine modules');
 
-  const pinCode = fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8');
+  const pinCode = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
   assert(pinCode.includes('opengeoBuildCameraFollowExpression'), 'spatialPinHost delegates Position interpolation to shared helpers builder');
 
   // Simulation of keyframe trajectory:

@@ -446,7 +446,11 @@
             const props = (f && f.properties) || {};
             const lp = f && f.labelPoint;
             if (lp && Number.isFinite(lp[0]) && Number.isFinite(lp[1])) {
-              const ll = worldToLatLng(lp[0], lp[1]);
+              const ll = typeof MercatorProjection !== 'undefined' && typeof MercatorProjection.worldToLatLng === 'function'
+                ? MercatorProjection.worldToLatLng(lp[0], lp[1])
+                : (typeof MercatorMath !== 'undefined' && typeof MercatorMath.worldToLatLng === 'function'
+                  ? MercatorMath.worldToLatLng(lp[0], lp[1])
+                  : { lng: (lp[0] / 262144) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - (2 * lp[1]) / 262144))) * (180 / Math.PI) });
               matches.push({
                 name: props.name || props.NAME || props.ADMIN || q,
                 subtitle: props.iso_a2 || props.ISO_A2 || 'Country',
@@ -534,6 +538,24 @@
           ? ` • ${this._fanTargets.length} Fan Targets`
           : (this._waypoints.length > 0 ? ` • ${this._waypoints.length + 1} Legs` : '');
         this._elements.footerSummary.textContent = `${modeLabel}${extraLabel} • ${this.state.startName || 'A'} → ${this.state.endName || 'B'}`;
+      }
+    },
+
+    _disposeManagerView() {
+      if (this._searchDebounceTimer) {
+        clearTimeout(this._searchDebounceTimer);
+        this._searchDebounceTimer = null;
+      }
+      const el = this._elements || {};
+      if (el.managerList) {
+        while (el.managerList.firstChild) el.managerList.removeChild(el.managerList.firstChild);
+      }
+      if (el.extraNodesList) {
+        while (el.extraNodesList.firstChild) el.extraNodesList.removeChild(el.extraNodesList.firstChild);
+      }
+      if (el.searchResults) {
+        while (el.searchResults.firstChild) el.searchResults.removeChild(el.searchResults.firstChild);
+        el.searchResults.classList.remove('open');
       }
     }
   };

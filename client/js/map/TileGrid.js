@@ -20,4 +20,5 @@ class TileGrid {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = TileGrid;
-else if (typeof window !== 'undefined') window.TileGrid = TileGrid;
+
+if (typeof window !== 'undefined') window.TileGrid = TileGrid;

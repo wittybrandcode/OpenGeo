@@ -1019,6 +1019,7 @@ class GeoRouteMath {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = GeoRouteMath;
-} else if (typeof window !== 'undefined') {
+}
+if (typeof window !== 'undefined') {
   window.GeoRouteMath = GeoRouteMath;
 }

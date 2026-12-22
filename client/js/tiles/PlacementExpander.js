@@ -132,4 +132,5 @@ class PlacementExpander {
 PlacementExpander._legacyWarningIssued = false;
 
 if (typeof module !== 'undefined' && module.exports) module.exports = PlacementExpander;
-else if (typeof window !== 'undefined') window.PlacementExpander = PlacementExpander;
+
+if (typeof window !== 'undefined') window.PlacementExpander = PlacementExpander;

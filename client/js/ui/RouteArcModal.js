@@ -576,6 +576,12 @@
     }
 
     close() {
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
+      if (lp && this._editingFeatureId) lp.cancel(`route:${this._editingFeatureId}`);
+      if (this._searchDebounceTimer) {
+        clearTimeout(this._searchDebounceTimer);
+        this._searchDebounceTimer = null;
+      }
       this.isOpen = false;
       this._stopPreviewPlayback();
       this._draggingEndpoint = null;
@@ -858,6 +864,7 @@
 
     dispose() {
       this.close();
+      if (typeof this._disposeManagerView === 'function') this._disposeManagerView();
       if (this._searchDebounceTimer) { clearTimeout(this._searchDebounceTimer); this._searchDebounceTimer = null; }
       for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub']) {
         if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }

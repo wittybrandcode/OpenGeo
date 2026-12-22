@@ -28,8 +28,11 @@ function sourcePath(relativePath) {
 }
 
 function loadBrowserClass(relativePath, className, sandbox = {}) {
+  const _pre = relativePath.endsWith('FinalizeController.js')
+    ? (fs.readFileSync(sourcePath('client/js/core/FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(sourcePath('client/js/core/FinalizeArtifactCleanup.js'), 'utf8') + '\n')
+    : '';
   const absolutePath = sourcePath(relativePath);
-  const source = fs.readFileSync(absolutePath, 'utf8') +
+  const source = _pre + fs.readFileSync(absolutePath, 'utf8') +
     `\nthis.__openGeoExport = typeof ${className} !== 'undefined' ? ${className} : undefined;`;
   sandbox.window = sandbox.window || {};
   sandbox.console = sandbox.console || console;
@@ -354,7 +357,7 @@ async function fi05PreservesRepeatedWorldPlacements() {
     width: options.fetchWidth, height: options.fetchHeight, downloadZoom: 2,
     tileSize: 256, gutterTiles: 1, alignMegaTiles: false
   });
-  const planner = new TilePlanner({ _buildTileUrl: (_source, x, y, z) => `${z}/${x}/${y}` });
+  const planner = new TilePlanner({ buildTileUrl: (_source, x, y, z) => `${z}/${x}/${y}` });
   const plan = planner.createPlan([frame], options);
   const repeatedDownload = rawPlacements.some((tile, index) =>
     rawPlacements.findIndex(other => other.key === tile.key) !== index
@@ -417,7 +420,7 @@ async function fi08RejectsEqualCountIdentityMismatch() {
 }
 
 async function fi09PreflightRunsBeforeNetwork() {
-  const source = fs.readFileSync(sourcePath('client/js/core/FinalizeController.js'), 'utf8');
+  const source = (fs.readFileSync(path.join(path.dirname(sourcePath('client/js/core/FinalizeController.js')), 'FinalizeBudgetEvaluator.js'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(sourcePath('client/js/core/FinalizeController.js')), 'FinalizeArtifactCleanup.js'), 'utf8') + '\n' + fs.readFileSync(sourcePath('client/js/core/FinalizeController.js'), 'utf8'));
   const budget = identityFixtures.fourKUltra;
   const hasPreflightBeforeNetwork = /(?:preflight|evaluateFinalizeBudget)[\s\S]*await this\.downloadTiles\(/i.test(source);
   const hasSoftGateConfirmation = /(?:softLimit|softGate)[\s\S]*(?:confirm|approval)/i.test(source);

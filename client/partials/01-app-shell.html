@@ -1,5 +1,5 @@
   <div id="splash-screen" class="splash-screen">
-    <div class="splash-content" style="text-align: center;">
+    <div class="splash-content">
       <img src="assets/logos/opengeo-logo.svg" id="splash-logo" alt="OpenGeo Logo" class="splash-logo" title="Click to skip">
       <div class="splash-text">
         <span class="splash-brand">OpenGeo</span> <span class="splash-tagline">| Open the Map</span>
@@ -228,94 +228,96 @@
 
       <div class="search-results" id="search-results">
         <div class="search-results-header">
-          <span style="font-size: 11px; color: var(--text-secondary);">Search Results</span>
-          <button class="settings-close" id="search-close-btn" title="Close search results" aria-label="Close search results" style="position: static; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center;">
-            <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+          <span class="search-results-title">Search Results</span>
+          <button class="settings-close search-results-close-btn" id="search-close-btn" title="Close search results" aria-label="Close search results">
+            <i data-lucide="x"></i>
           </button>
         </div>
         <div id="search-results-list"></div>
       </div>
     </div>
 
-    <div class="bottom-bar">
-      <!-- Group 1: Project -->
-      <div class="bottom-group" id="group-project">
-        <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
-          <i data-lucide="plus"></i>
-        </button>
-        <button class="bottom-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
-          <i data-lucide="layout-grid"></i>
-          <span>Maps</span>
-        </button>
-      </div>
-
-      <div class="bottom-divider"></div>
-
-      <!-- Group 2: Motion & Animation -->
-      <div class="bottom-group" id="group-motion">
-        <button class="bottom-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
-          <i data-lucide="diamond"></i>
-          <span>Add Key</span>
-        </button>
-        <button class="bottom-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
-          <i data-lucide="circle"></i>
-          <span id="keyframe-record-label">Record</span>
-        </button>
-        <div class="easing-studio-group" id="easing-studio-group" style="display:inline-flex;align-items:center;gap:2px;">
-          <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset" style="height:26px;font-size:10px;padding:0 4px;background:var(--bg-elevated,#1b1f27);color:var(--text-primary,#e2e8f0);border:1px solid var(--border-color,rgba(255,255,255,0.12));border-radius:4px;">
-            <option value="CINEMATIC">Cinematic 75%</option>
-            <option value="EASY_EASE">Easy Ease</option>
-            <option value="EASE_IN">Ease In</option>
-            <option value="EASE_OUT">Ease Out</option>
-            <option value="LINEAR">Linear</option>
-          </select>
-          <button class="bottom-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
-            <i data-lucide="spline"></i>
-            <span>Ease</span>
+    <div class="bottom-bar" role="toolbar" aria-label="OpenGeo features and controls">
+      <!-- Left Zone: Core Map Features & Styling Studios -->
+      <div class="bottom-dock-zone bottom-dock-features">
+        <div class="bottom-group bottom-group-features" id="group-data" aria-label="Map features">
+          <button class="bottom-btn bottom-feature-btn feat-geojson" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
+            <i data-lucide="file-json"></i>
+            <span>GeoJSON</span>
+          </button>
+          <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
+          <button class="bottom-btn bottom-feature-btn feat-arc" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+            <i data-lucide="navigation"></i>
+            <span>Arc</span>
+          </button>
+          <button class="bottom-btn bottom-feature-btn feat-path" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
+            <i data-lucide="route"></i>
+            <span>Path</span>
+          </button>
+          <button class="bottom-btn bottom-feature-btn feat-pin" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
+            <i data-lucide="map-pin"></i>
+            <span>Pin</span>
           </button>
         </div>
-        <button class="bottom-btn" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
-          <i data-lucide="map-pin"></i>
-          <span>Add Pin</span>
-        </button>
-      </div>
 
-      <div class="bottom-divider"></div>
-
-      <!-- Group 3: Data & Layers -->
-      <div class="bottom-group" id="group-data">
-        <button class="bottom-btn" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
-          <i data-lucide="file-json"></i>
-          <span>GeoJSON</span>
-        </button>
-        <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
-        <button class="bottom-btn" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
-          <i data-lucide="navigation"></i>
-          <span>Arc</span>
-        </button>
-        <button class="bottom-btn" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
-          <i data-lucide="route"></i>
-          <span>Path</span>
-        </button>
-        <button class="bottom-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
-          <i data-lucide="list-tree"></i>
-          <span>Layers</span>
-        </button>
-        <button class="bottom-btn" id="color-palette-btn" title="Open Color Palette Manager">
-          <span class="og-pal-mini-chips"><span class="og-pal-mini-chip" style="background:#10b981"></span><span class="og-pal-mini-chip" style="background:#f59e0b"></span><span class="og-pal-mini-chip" style="background:#ef4444"></span></span>
-          <span class="og-pal-btn-name">Colors</span>
-        </button>
-        <button class="bottom-btn" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
-          <i data-lucide="tag"></i>
-          <span>Labels</span>
-        </button>
-        <button class="bottom-btn" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
-          <i data-lucide="trash-2"></i>
-          <span>Clear Keys</span>
-        </button>
+        <div class="bottom-group bottom-group-style" id="group-styling" aria-label="Layers and styling">
+          <button class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
+            <i data-lucide="list-tree"></i>
+            <span>Layers</span>
+          </button>
+          <button class="bottom-btn bottom-style-btn" id="color-palette-btn" title="Open Color Palette Manager">
+            <span class="og-pal-mini-chips"><span class="og-pal-mini-chip" style="background:#10b981"></span><span class="og-pal-mini-chip" style="background:#f59e0b"></span><span class="og-pal-mini-chip" style="background:#ef4444"></span></span>
+            <span class="og-pal-btn-name">Colors</span>
+          </button>
+          <button class="bottom-btn bottom-style-btn feat-labels" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
+            <i data-lucide="tag"></i>
+            <span>Labels</span>
+          </button>
+        </div>
       </div>
 
       <span class="status-text" id="status-text"></span>
+
+      <!-- Right Zone: Complementary Camera Motion & Project Controls -->
+      <div class="bottom-dock-zone bottom-dock-utilities">
+        <div class="bottom-group bottom-group-motion" id="group-motion" aria-label="Camera motion and keyframes">
+          <button class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
+            <i data-lucide="diamond"></i>
+            <span>Add Key</span>
+          </button>
+          <button class="bottom-btn bottom-util-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
+            <i data-lucide="circle"></i>
+            <span id="keyframe-record-label">Record</span>
+          </button>
+          <div class="easing-studio-group" id="easing-studio-group">
+            <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset">
+              <option value="CINEMATIC">Cinematic 75%</option>
+              <option value="EASY_EASE">Easy Ease</option>
+              <option value="EASE_IN">Ease In</option>
+              <option value="EASE_OUT">Ease Out</option>
+              <option value="LINEAR">Linear</option>
+            </select>
+            <button class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+              <i data-lucide="spline"></i>
+              <span>Ease</span>
+            </button>
+          </div>
+          <button class="bottom-btn bottom-util-btn bottom-util-danger" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
+            <i data-lucide="trash-2"></i>
+            <span>Clear Keys</span>
+          </button>
+        </div>
+
+        <div class="bottom-group bottom-group-project" id="group-project" aria-label="Project maps">
+          <button class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
+            <i data-lucide="layout-grid"></i>
+            <span>Maps</span>
+          </button>
+          <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+            <i data-lucide="plus"></i>
+          </button>
+        </div>
+      </div>
     </div>
 
     <aside id="feature-layers-panel" class="feature-layers-panel" aria-hidden="true" aria-label="Composition vector maps">

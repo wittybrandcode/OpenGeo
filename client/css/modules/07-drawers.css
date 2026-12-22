@@ -46,7 +46,7 @@
   color: #0b0f14;
   background: var(--text-accent, #10b981);
   border: none;
-  border-radius: 3px;
+  border-radius: 0px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -75,7 +75,7 @@
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  border-radius: 7px;
+  border-radius: 0px;
   background: var(--text-accent, #10b981);
   color: #0b0f14;
   font-size: 9px;
@@ -179,16 +179,15 @@
   width: 20px;
   height: 20px;
   border-radius: 0px;
-  border: 1px solid rgba(255,255,255,0.25);
+  border: none;
   cursor: pointer;
-  transition: transform 0.15s, border-color 0.15s;
+  transition: transform 0.15s, box-shadow 0.15s;
 }
 .pin-color-pill:hover {
   transform: scale(1.1);
-  border-color: #fff;
+  box-shadow: 0 0 0 2px #fff;
 }
 .pin-color-pill.active {
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 2px var(--accent-default);
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 3px var(--accent-default);
   transform: scale(1.1);
 }

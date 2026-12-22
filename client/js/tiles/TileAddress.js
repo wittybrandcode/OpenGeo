@@ -87,4 +87,5 @@ class TileAddress {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = TileAddress;
-else if (typeof window !== 'undefined') window.TileAddress = TileAddress;
+
+if (typeof window !== 'undefined') window.TileAddress = TileAddress;

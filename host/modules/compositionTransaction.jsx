@@ -232,7 +232,7 @@ function opengeoPrepareCompositionRevision(jsonData) {
     ok: false,
     operationId: operationId,
     documentId: documentId,
-    expected: tiles instanceof Array ? tiles.length : 0,
+    expected: (Object.prototype.toString.call(tiles) === '[object Array]') ? tiles.length : 0,
     imported: 0,
     reused: 0,
     assetIds: [],
@@ -241,7 +241,7 @@ function opengeoPrepareCompositionRevision(jsonData) {
     phase: 'prepare'
   };
 
-  if (!data || !data.compId || !operationId || !documentId || !(tiles instanceof Array) || tiles.length === 0) {
+  if (!data || !data.compId || !operationId || !documentId || !((Object.prototype.toString.call(tiles) === '[object Array]')) || tiles.length === 0) {
     result.failed.push({ key: '', code: 'INVALID_PREPARE_PAYLOAD' });
     return JSON.stringify(result);
   }
@@ -280,7 +280,7 @@ function opengeoPrepareCompositionRevision(jsonData) {
     }
     mapPivot.threeDLayer = true;
 
-    if (tiles instanceof Array && tiles.length > 1) {
+    if ((Object.prototype.toString.call(tiles) === '[object Array]') && tiles.length > 1) {
       tiles.sort(function(a, b) {
         var za = (a && a.sourceZoom !== undefined ? a.sourceZoom : (a ? a.z : 0)) || 0;
         var zb = (b && b.sourceZoom !== undefined ? b.sourceZoom : (b ? b.z : 0)) || 0;
@@ -340,7 +340,7 @@ function opengeoPrepareCompositionRevision(jsonData) {
         // Apply smooth solid-base opacity transitions and trim inactive high-zoom lifespans
         if (data.zoomTransitions && data.zoomTransitions.length > 0) {
           try {
-            var opacityProp = tileLayer.property('Opacity') || (tileLayer.property('ADBE Transform Group') && tileLayer.property('ADBE Transform Group').property('ADBE Opacity'));
+            var opacityProp = typeof opengeoTransformProp === 'function' ? opengeoTransformProp(tileLayer, 'ADBE Opacity', 'Opacity') : ((tileLayer.property('ADBE Transform Group') && tileLayer.property('ADBE Transform Group').property('ADBE Opacity')) || tileLayer.property('Opacity'));
             if (opacityProp && typeof opacityProp.setValueAtTime === 'function') {
               var effectiveZ = (tile.sourceZoom !== undefined ? tile.sourceZoom : tile.z);
               var firstHigherTr = null;

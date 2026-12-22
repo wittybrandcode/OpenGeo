@@ -38,4 +38,5 @@ class CartographyPolicy {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CartographyPolicy;
-else if (typeof window !== 'undefined') window.CartographyPolicy = CartographyPolicy;
+
+if (typeof window !== 'undefined') window.CartographyPolicy = CartographyPolicy;

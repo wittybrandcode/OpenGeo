@@ -5,21 +5,21 @@
    ========================================================================== */
 
 .route-studio-badge {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.16);
+  border: none;
   color: #f59e0b;
 }
 
 .route-studio-metrics {
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.1);
-  border-color: rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.12);
+  border: none;
 }
 
 .route-card-badge {
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.14);
+  border: none;
 }
 
 .route-map-canvas {
@@ -44,26 +44,22 @@
 
 #route-arc-modal .og-studio-tool-btn.active-start {
   color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(16, 185, 129, 0.65);
+  background: #143d2f;
 }
 
 #route-arc-modal .og-studio-tool-btn.active-end {
   color: #fcd34d;
-  background: rgba(245, 158, 11, 0.22);
-  border-color: rgba(245, 158, 11, 0.65);
+  background: #423012;
 }
 
 #route-arc-modal .og-studio-tool-btn.active-stop {
   color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(56, 189, 248, 0.65);
+  background: #113447;
 }
 
 #route-arc-modal .og-studio-tool-btn.active-fan {
   color: #e9d5ff;
-  background: rgba(192, 132, 252, 0.22);
-  border-color: rgba(192, 132, 252, 0.65);
+  background: #33204a;
 }
 
 /* Endpoint Cards (Start A / End B) — Strict 0px Adobe-Native */
@@ -169,24 +165,22 @@
   padding: 0 4px;
   font-size: 10px;
   font-weight: 600;
-  color: var(--text-secondary, #9ca3af);
-  background: var(--bg-input, #242424);
-  border: 1px solid var(--border-color, #363636);
+  color: var(--btn-fill-muted-text, #a1a8b3);
+  background: var(--btn-fill-bg, #272727);
+  border: none;
   border-radius: 0px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .route-mode-pill:hover {
   color: #ffffff;
-  background: var(--bg-hover, #2a2a2a);
-  border-color: var(--border-focus, #505050);
+  background: var(--btn-fill-hover, #333333);
 }
 
 .route-mode-pill.active {
-  color: #d1fae5;
-  background: rgba(16, 185, 129, 0.18);
-  border-color: var(--accent-default, #10b981);
+  color: var(--btn-fill-selected-text, #6ee7b7);
+  background: var(--btn-fill-selected, #143d2f);
 }
 
 /* Multi-Stop Waypoint & Hub Fan Chips */

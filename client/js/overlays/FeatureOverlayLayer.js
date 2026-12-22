@@ -661,4 +661,5 @@ class FeatureOverlayLayer {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = FeatureOverlayLayer;
-else if (typeof window !== 'undefined') window.FeatureOverlayLayer = FeatureOverlayLayer;
+
+if (typeof window !== 'undefined') window.FeatureOverlayLayer = FeatureOverlayLayer;

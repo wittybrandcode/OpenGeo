@@ -11,6 +11,10 @@
 const assert = require('assert');
 const path = require('path');
 const GeoJSONEngine = require(path.resolve(__dirname, '../../../client/js/core/GeoJSONEngine.js'));
+Object.assign(global, require(path.resolve(__dirname, '../../../client/js/core/GeoJSONPayloadBuilder.js')));
+Object.assign(global, require(path.resolve(__dirname, '../../../client/js/core/FeatureLivePatchBridge.js')));
+Object.assign(global, require(path.resolve(__dirname, '../../../client/js/core/FeatureGeometryConverter.js')));
+Object.assign(global, require(path.resolve(__dirname, '../../../client/js/core/FeatureStorageService.js')));
 const VectorMapManager = require(path.resolve(__dirname, '../../../client/js/core/VectorMapManager.js'));
 
 console.log('====================================');

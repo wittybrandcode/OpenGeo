@@ -2,8 +2,8 @@
     <div class="download-panel">
       <div class="download-header">
         <div class="download-header-left">
-          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 22px; height: auto;">
+          <div class="download-logo-badge">
+            <img src="assets/logos/opengeo-logo.svg" alt="OG" class="download-logo-img">
           </div>
           <div>
             <div class="download-title" id="dl-title">Downloading Tiles</div>
@@ -57,7 +57,7 @@
           </div>
         </div>
         <div class="download-info" id="dl-info">Initializing connection...</div>
-        <button class="bottom-btn cancel-btn" id="dl-cancel" type="button" title="Cancel download and assembly" aria-label="Cancel download and assembly" style="display: none; width: 100%; margin-top: 14px;">Cancel Finalize</button>
+        <button class="bottom-btn cancel-btn download-cancel-btn" id="dl-cancel" type="button" title="Cancel download and assembly" aria-label="Cancel download and assembly" style="display: none;">Cancel Finalize</button>
       </div>
     </div>
   </div>
@@ -65,18 +65,39 @@
   <div class="toast-container" id="toast-container"></div>
 
   <div id="project-maps-modal" class="project-maps-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="project-maps-title">
-    <section class="project-maps-panel">
+    <section class="project-maps-panel" id="project-maps-panel" tabindex="-1">
+      <div class="project-maps-accent" aria-hidden="true"></div>
       <header class="project-maps-header">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="height: 18px; width: auto; filter: drop-shadow(0 1px 4px rgba(57, 181, 74, 0.3));">
-          <div><strong id="project-maps-title">Project Maps</strong><span>OpenGeo maps in the current After Effects project</span></div>
+        <div class="project-maps-title-wrap">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" class="project-maps-logo">
+          <div class="project-maps-title-copy">
+            <div class="project-maps-title-row">
+              <strong id="project-maps-title">Project Maps</strong>
+              <span id="project-maps-count" class="project-maps-count-pill">0</span>
+            </div>
+            <span class="project-maps-subtitle">OpenGeo maps in the current After Effects project</span>
+          </div>
         </div>
         <div class="project-maps-header-actions">
-          <button id="project-maps-refresh" class="feature-layer-action" type="button" title="Refresh maps"><i data-lucide="refresh-cw"></i></button>
-          <button id="project-maps-close" class="feature-layer-action" type="button" title="Close"><i data-lucide="x"></i></button>
+          <button id="project-maps-create" class="project-maps-create-btn" type="button" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+            <i data-lucide="plus"></i>
+            <span>New Map</span>
+          </button>
+          <button id="project-maps-refresh" class="feature-layer-action" type="button" title="Refresh maps" aria-label="Refresh maps"><i data-lucide="refresh-cw"></i></button>
+          <button id="project-maps-close" class="feature-layer-action" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
         </div>
       </header>
       <div id="project-maps-list" class="project-maps-list"></div>
+      <footer class="project-maps-footer">
+        <span class="project-maps-footer-hint">Hover card to animate · Drag bar to scrub · Click to open</span>
+        <div class="project-maps-footer-actions">
+          <button id="project-maps-capture-active" class="project-maps-footer-btn" type="button" title="Capture live preview and motion sequence for the active map" aria-label="Capture live preview and motion sequence for the active map" disabled>
+            <i data-lucide="camera"></i>
+            <span>Capture Active</span>
+          </button>
+          <button id="project-maps-footer-close" class="project-maps-footer-btn project-maps-footer-close" type="button" title="Close Project Maps" aria-label="Close Project Maps">Close</button>
+        </div>
+      </footer>
     </section>
   </div>
 
@@ -85,8 +106,8 @@
       <!-- Modal Header -->
       <div class="comp-modal-header">
         <div class="comp-modal-title-group">
-          <div class="comp-modal-icon-badge" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
-            <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+          <div class="comp-modal-icon-badge comp-icon-badge-accent">
+            <img src="assets/logos/opengeo-logo.svg" alt="OG" class="comp-icon-logo">
           </div>
           <div>
             <h3 class="comp-modal-title">New Composition</h3>
@@ -195,70 +216,70 @@
   </div>
 
   <div class="settings-overlay" id="provider-settings-modal" role="dialog" aria-modal="true" style="display: none;">
-    <div class="settings-panel" style="width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1px solid var(--border-color); border-radius: var(--border-radius-sm); box-shadow: 0 4px 20px rgba(0,0,0,0.5);">
-      <div class="settings-header" style="display: flex; align-items: center; justify-content: space-between;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="height: 16px; width: auto;">
+    <div class="settings-panel settings-modal-panel">
+      <div class="settings-header settings-header-row">
+        <div class="settings-header-title">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" class="settings-header-logo">
           <span>OpenGeo Settings</span>
         </div>
-        <button class="settings-close" id="provider-settings-close" title="Close provider settings" aria-label="Close provider settings" style="display: flex; align-items: center; justify-content: center;">
-          <i data-lucide="x" style="width: 14px; height: 14px;"></i>
+        <button class="settings-close settings-modal-close" id="provider-settings-close" title="Close provider settings" aria-label="Close provider settings">
+          <i data-lucide="x"></i>
         </button>
       </div>
       <div class="settings-body">
         
-        <div class="settings-group" style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color);">
-          <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 4px;">
-            <label class="settings-label" style="margin:0;">Esri World Imagery</label>
-            <span style="font-size: 10px; color: #888;">No API key required</span>
+        <div class="settings-group settings-group-divider">
+          <div class="settings-row-between">
+            <label class="settings-label settings-label-tight">Esri World Imagery</label>
+            <span class="settings-hint-muted">No API key required</span>
           </div>
         </div>
 
         <div id="provider-key-fields"></div>
         <p class="provider-key-security-notice">Provider keys are stored in this CEP profile as local preferences, not in an operating-system credential vault. Do not reuse sensitive account passwords.</p>
 
-        <div class="settings-group" style="margin-bottom: 12px;">
-          <label class="settings-label" style="margin-bottom: 4px;">Custom XYZ URL</label>
-          <input type="text" class="search-input" id="provider-custom-url" placeholder="https://server.com/{z}/{x}/{y}.jpg" title="Custom XYZ tile server URL template" style="width: 100%; padding: 4px 8px;">
+        <div class="settings-group settings-group-mb">
+          <label class="settings-label settings-label-mb">Custom XYZ URL</label>
+          <input type="text" class="search-input settings-full-input" id="provider-custom-url" placeholder="https://server.com/{z}/{x}/{y}.jpg" title="Custom XYZ tile server URL template">
         </div>
 
-        <div class="settings-group" style="margin-bottom: 14px; padding-top: 12px; border-top: 1px solid var(--border-color);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-            <label class="settings-label" style="margin: 0; display: flex; align-items: center; gap: 6px;">
-              <i data-lucide="sparkles" style="width: 13px; height: 13px; color: #00e5ff;"></i>
+        <div class="settings-group settings-group-top-divider">
+          <div class="settings-row-between-lg">
+            <label class="settings-label settings-label-icon-row">
+              <i data-lucide="sparkles" class="settings-label-accent-icon"></i>
               <span>Vector Map Quality</span>
             </label>
-            <span style="font-size: 10px; color: #00e5ff; font-weight: 600;">Studio 10m HD</span>
+            <span class="settings-accent-tag">Studio 10m HD</span>
           </div>
-          <label class="pin-check-row" style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
-            <input type="checkbox" id="setting-studio-outlines-toggle" checked style="margin-top: 2px;">
-            <span class="pin-check-text">
-              <strong style="color: var(--text-primary); font-size: 11px;">Enable Studio 10m Outlines</strong>
-              <small style="color: var(--text-dim); font-size: 10px; display: block; line-height: 1.3;">Shows the Studio 10m Ultra-HD action button in search results with full coastline details (up to 85,000 vertices per country, 100% offline).</small>
+          <label class="settings-check-row">
+            <input type="checkbox" id="setting-studio-outlines-toggle" checked>
+            <span class="settings-check-text">
+              <strong>Enable Studio 10m Outlines</strong>
+              <small>Shows the Studio 10m Ultra-HD action button in search results with full coastline details (up to 85,000 vertices per country, 100% offline).</small>
             </span>
           </label>
-          <label class="pin-check-row" style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px; margin-top: 8px;">
-            <input type="checkbox" id="setting-ultra-osm-outlines-toggle" checked style="margin-top: 2px;">
-            <span class="pin-check-text">
-              <strong style="color: var(--text-primary); font-size: 11px;">Enable Ultra OSM Outlines</strong>
-              <small style="color: var(--text-dim); font-size: 10px; display: block; line-height: 1.3;">Shows the Ultra OSM action button in search results for on-demand meter-level precision boundaries with local caching.</small>
+          <label class="settings-check-row settings-check-row-spaced">
+            <input type="checkbox" id="setting-ultra-osm-outlines-toggle" checked>
+            <span class="settings-check-text">
+              <strong>Enable Ultra OSM Outlines</strong>
+              <small>Shows the Ultra OSM action button in search results for on-demand meter-level precision boundaries with local caching.</small>
             </span>
           </label>
         </div>
 
-        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
-          <label class="field-label" style="margin-bottom: 6px; display: block;">Local Disk Cache</label>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span id="disk-cache-usage" style="font-size: 11px; color: var(--text-dim);">Calculating cache size...</span>
-            <button type="button" class="bottom-btn" id="clear-tile-cache-btn" title="Delete cached map tiles and boundary files" aria-label="Clear cached map tiles and boundary files" style="padding: 4px 10px; font-size: 11px;">Clear Tile Cache</button>
+        <div class="settings-cache-section">
+          <label class="settings-label settings-cache-label">Local Disk Cache</label>
+          <div class="settings-cache-row">
+            <span id="disk-cache-usage" class="settings-cache-usage">Calculating cache size...</span>
+            <button type="button" class="bottom-btn settings-cache-btn" id="clear-tile-cache-btn" title="Delete cached map tiles and boundary files" aria-label="Clear cached map tiles and boundary files">Clear Tile Cache</button>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
-            <span style="font-size: 10px; color: var(--text-dim);">Tile cache limit (MB):</span>
-            <input type="number" class="field-input" id="disk-cache-limit-mb" min="64" max="8192" step="64" value="512" style="width: 78px; padding: 3px 6px; font-size: 11px;">
+          <div class="settings-cache-limit-row">
+            <span class="settings-cache-limit-label">Tile cache limit (MB):</span>
+            <input type="number" class="field-input settings-cache-limit-input" id="disk-cache-limit-mb" min="64" max="8192" step="64" value="512">
           </div>
         </div>
         
-        <div style="display: flex; gap: 8px; margin-top: 15px; justify-content: flex-end;">
+        <div class="settings-modal-actions">
           <button class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
           <button class="bottom-btn finalize-btn" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
         </div>

@@ -373,4 +373,5 @@ class MegaTileArtifactStore {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = MegaTileArtifactStore;
-else if (typeof window !== 'undefined') window.MegaTileArtifactStore = MegaTileArtifactStore;
+
+if (typeof window !== 'undefined') window.MegaTileArtifactStore = MegaTileArtifactStore;

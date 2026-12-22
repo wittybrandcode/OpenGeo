@@ -10,10 +10,10 @@ var OPENGEO_THEME_CTRL_COMMENT = 'opengeo:theme_controller';
 var OPENGEO_THEME_CTRL_NAME = 'OpenGeo Theme Controller';
 
 function opengeoThemeParseColor(val, fallback) {
-  var fb = (fallback instanceof Array && fallback.length >= 3)
+  var fb = ((Object.prototype.toString.call(fallback) === '[object Array]') && fallback.length >= 3)
     ? [Number(fallback[0]) || 0, Number(fallback[1]) || 0, Number(fallback[2]) || 0, 1]
     : [0.06, 0.72, 0.50, 1];
-  if (val instanceof Array && val.length >= 3) {
+  if ((Object.prototype.toString.call(val) === '[object Array]') && val.length >= 3) {
     return [
       Math.max(0, Math.min(1, Number(val[0]) || 0)),
       Math.max(0, Math.min(1, Number(val[1]) || 0)),
@@ -40,7 +40,7 @@ function opengeoThemeParseColor(val, fallback) {
 
 function opengeoThemeRgbToHex(rgb, fallbackHex) {
   var fb = fallbackHex || '#10b981';
-  if (!(rgb instanceof Array) || rgb.length < 3) return fb;
+  if (!((Object.prototype.toString.call(rgb) === '[object Array]')) || rgb.length < 3) return fb;
   var ch = function(x) {
     var n = Math.max(0, Math.min(255, Math.round((Number(x) || 0) * 255)));
     var s = n.toString(16);
@@ -107,6 +107,7 @@ function opengeoThemeFindMapLayer(comp) {
 }
 
 function opengeoThemeResolveOuterComp(compId) {
+  if (typeof opengeoResolveOuterComp === 'function') return opengeoResolveOuterComp(compId);
   var comp = ensureComp(compId);
   if (!comp) return null;
   if (typeof resolveOpenGeoMapComp === 'function') {

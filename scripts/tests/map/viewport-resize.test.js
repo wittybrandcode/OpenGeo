@@ -257,8 +257,8 @@ const ViewportClass = loadBrowserClass('client/js/map/Viewport.js', 'Viewport', 
   assert(css.includes('@media (max-width: 420px)'), 'CSS contains 420px responsive breakpoint');
   assert(css.includes('@media (max-width: 340px)'), 'CSS contains 340px ultra-narrow docking breakpoint');
 
-  // Verify text collapsing to icons
-  assert(css.includes('.bottom-btn:not(.finalize-btn) span'), 'Collapses button labels to icons on narrow widths');
+  // Verify text collapsing to icons (while keeping #color-palette-btn mini-chips visible)
+  assert(css.includes('.bottom-btn:not(.finalize-btn) > span:not(.og-pal-mini-chips)'), 'Collapses button labels to icons on narrow widths');
   assert(css.includes('.finalize-split-group .finalize-btn span'), 'Collapses finalize label to icon on 340px width');
 
   // Verify HUD and coords compacting

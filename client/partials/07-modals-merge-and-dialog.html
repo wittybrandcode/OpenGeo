@@ -17,28 +17,28 @@
         </button>
       </div>
 
-      <div class="geojson-modal-body" style="padding: 16px; overflow-y: auto;">
+      <div class="geojson-modal-body merge-modal-body">
         <div class="merge-notice-box">
           <i data-lucide="shield-check"></i>
           <span><strong>Source Preservation:</strong> Original vector maps remain 100% intact in OpenGeo and After Effects. A new unified vector layer is created without deleting sources.</span>
         </div>
 
-        <div class="geojson-field-group" style="margin-bottom: 12px;">
-          <label class="geojson-field-label" for="merge-bloc-name-input" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">New Unified Bloc Name</label>
-          <input type="text" id="merge-bloc-name-input" class="geojson-text-input" placeholder="e.g. Arab Maghreb Bloc" title="Name for the newly merged vector layer" aria-label="Name for the newly merged vector layer" style="width: 100%; box-sizing: border-box; padding: 7px 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--border-color); color: #fff; font-size: 12px; border-radius: 4px;">
+        <div class="merge-field-group">
+          <label class="merge-field-label" for="merge-bloc-name-input">New Unified Bloc Name</label>
+          <input type="text" id="merge-bloc-name-input" class="merge-text-input" placeholder="e.g. Arab Maghreb Bloc" title="Name for the newly merged vector layer" aria-label="Name for the newly merged vector layer">
         </div>
 
-        <div class="geojson-field-group" style="margin-bottom: 12px;">
-          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Selected Source Maps (<span id="merge-selected-count-badge">0</span>)</label>
+        <div class="merge-field-group">
+          <label class="merge-field-label">Selected Source Maps (<span id="merge-selected-count-badge">0</span>)</label>
           <div class="merge-selected-chips" id="merge-selected-chips"></div>
         </div>
 
-        <div class="geojson-field-group" style="margin-bottom: 14px;">
-          <label class="geojson-field-label" style="display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary);">Bloc Fill Color</label>
-          <div class="geojson-palette-swatches" id="merge-color-palette" style="display: flex; gap: 8px;"></div>
+        <div class="merge-field-group merge-field-group-lg">
+          <label class="merge-field-label">Bloc Fill Color</label>
+          <div class="merge-palette-swatches" id="merge-color-palette"></div>
         </div>
 
-        <div class="geojson-advanced-options" style="display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);">
+        <div class="geojson-advanced-options merge-advanced-options">
           <label class="geojson-checkbox-label" title="Unify all selected maps into a single continuous shape (Path 1) without detached micro-islands">
             <input type="checkbox" id="merge-single-shape-check" checked title="Create a single unified shape" aria-label="Create a single unified shape">
             <span>Single Shape: Unified landmass outline (1 path)</span>
@@ -73,8 +73,8 @@
     <div class="opengeo-dialog-panel">
       <div class="opengeo-dialog-accent"></div>
       <div class="opengeo-dialog-header">
-        <div class="opengeo-dialog-symbol" style="background: rgba(57, 181, 74, 0.12); border: 1px solid rgba(57, 181, 74, 0.25);">
-          <img src="assets/logos/opengeo-logo.svg" alt="OG" style="width: 20px; height: auto;">
+        <div class="opengeo-dialog-symbol opengeo-dialog-symbol-accent">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" class="opengeo-dialog-logo">
         </div>
         <div class="opengeo-dialog-heading">
           <strong id="opengeo-dialog-title">Confirm action</strong>

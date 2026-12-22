@@ -168,4 +168,5 @@ class DialogManager {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = DialogManager;
-else if (typeof window !== 'undefined') window.DialogManager = DialogManager;
+
+if (typeof window !== 'undefined') window.DialogManager = DialogManager;

@@ -36,7 +36,7 @@ var opengeoBridgeHandlers = {
   'camera.getActive': { kind: 'json', run: function(args) { return opengeoGetActiveState(); } },
   'camera.update': { kind: 'json', run: function(args) { return opengeoUpdateCamera(args.compId, args.lat, args.lng, args.zoom, args.recordKeyframe === true, args.revision, args.pitch, args.bearing); } },
   'metadata.get': { kind: 'json', run: function(args) { return opengeoGetCompMetadata(args.compId); } },
-  'metadata.set': { kind: 'empty', run: function(args) { return opengeoSetCompMetadata(args.compId, args.data); } },
+  'metadata.set': { kind: 'empty', run: function(args) { return typeof withUndoGroup === 'function' ? withUndoGroup('OpenGeo: Save Metadata', function() { return opengeoSetCompMetadata(args.compId, args.data); }) : opengeoSetCompMetadata(args.compId, args.data); } },
   'composition.build': { kind: 'json', run: function(args) { return opengeoBuildComposition(args.payloadFile ? opengeoReadPayloadFile(args.payloadFile) : args.payload); } },
   'composition.prepare': { kind: 'json', run: function(args) { return opengeoPrepareCompositionRevision(args.payloadFile ? opengeoReadPayloadFile(args.payloadFile) : args.payload); } },
   'composition.commit': { kind: 'json', run: function(args) { return opengeoCommitCompositionRevision(args); } },

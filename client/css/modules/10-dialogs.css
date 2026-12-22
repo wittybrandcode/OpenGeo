@@ -98,51 +98,46 @@
 .opengeo-dialog-btn {
   min-width: 72px;
   height: 28px;
-  padding: 0 12px;
-  color: var(--text-primary);
-  border: 1px solid transparent;
+  padding: 0 13px;
+  color: var(--btn-fill-text, #ededed);
+  border: none;
   border-radius: 0px;
   font-size: 10.5px;
+  font-weight: 600;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .opengeo-dialog-btn.secondary {
-  background: var(--bg-hover, #252525);
-  border-color: var(--border-color, #383838);
-  color: var(--text-primary, #cccccc);
+  background: var(--btn-fill-bg, #272727);
+  color: var(--btn-fill-text, #ededed);
 }
 
 .opengeo-dialog-btn.secondary:hover {
-  background: #303030;
+  background: var(--btn-fill-hover, #333333);
   color: #ffffff;
 }
 
 .opengeo-dialog-btn.primary {
-  color: #0d1117;
-  font-weight: 600;
-  background: var(--accent-default, #10b981);
-  border-color: var(--accent-hover, #34d399);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
 }
 
-.opengeo-dialog-btn.primary:hover { background: var(--accent-hover, #34d399); }
+.opengeo-dialog-btn.primary:hover { background: var(--btn-fill-primary-hover, #24ca90); }
 
 .opengeo-dialog-btn.primary.danger {
   color: #ffffff;
-  background: #c63f48;
-  border-color: #dc525b;
+  background: var(--btn-fill-danger-solid, #c63f48);
 }
 
-.opengeo-dialog-btn.primary.danger:hover { background: #dc525b; }
+.opengeo-dialog-btn.primary.danger:hover { background: var(--btn-fill-danger-solid-hover, #dc525b); }
 
 .opengeo-dialog-btn.primary.success {
-  color: #0d1117;
-  font-weight: 600;
-  background: var(--accent-default, #10b981);
-  border-color: var(--accent-hover, #34d399);
+  color: var(--btn-fill-primary-text, #081510);
+  background: var(--btn-fill-primary, #10b981);
 }
 
-.opengeo-dialog-btn.primary.success:hover { background: var(--accent-hover, #34d399); }
+.opengeo-dialog-btn.primary.success:hover { background: var(--btn-fill-primary-hover, #24ca90); }
 
 .opengeo-dialog-symbol.success {
   color: var(--accent-default, #10b981);
@@ -155,3 +150,56 @@
 
 @keyframes dialogFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dialogPanelIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+.opengeo-dialog-symbol-accent { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.28); }
+.opengeo-dialog-logo { width: 20px; height: auto; }
+
+/* Shared Modal Shell, Vector Style Inspector & Merge Maps Dialog (Strict 0px) */
+.geojson-modal-overlay.visible { display: flex; animation: geojsonFadeIn 0.14s ease-out; }
+@keyframes geojsonFadeIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+.geojson-modal-panel { position: relative; width: min(620px, 94vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary, #ededed); background: var(--bg-panel, #181818); border: 1px solid var(--border-color, #363636); border-radius: 0px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75); }
+.geojson-modal-accent { height: 2px; background: linear-gradient(90deg, #10b981 0%, #059669 55%, transparent); }
+.geojson-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 10px; border-bottom: 1px solid var(--border-color, #2a2a2a); }
+.geojson-modal-title-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.geojson-modal-icon-badge { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--accent-default, #10b981); background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 0px; flex-shrink: 0; }
+.geojson-modal-icon-badge svg { width: 16px; height: 16px; }
+.geojson-modal-heading h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary, #f3f4f6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.geojson-modal-heading span { display: block; margin-top: 2px; color: var(--text-secondary, #9ca3af); font-size: 10px; letter-spacing: 0.02em; }
+.geojson-modal-close-btn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; color: var(--text-secondary, #9ca3af); background: transparent; border: 0; border-radius: 0px; cursor: pointer; transition: all 0.15s ease; }
+.geojson-modal-close-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+.geojson-modal-body { padding: 12px 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+.geojson-modal-overlay:not(#geojson-import-modal) .geojson-modal-panel { max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); display: flex; flex-direction: column; overflow: hidden; }
+.geojson-modal-overlay:not(#geojson-import-modal) .geojson-modal-body { overflow-y: auto; flex: 1; min-height: 0; }
+
+.geojson-advanced-options { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border-color, #2d2d2d); border-radius: 0px; }
+.geojson-checkbox-label { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--text-primary, #e5e7eb); cursor: pointer; }
+.geojson-checkbox-label input[type="checkbox"] { accent-color: #10b981; cursor: pointer; }
+
+/* Vector Style Inspector Dialog */
+.vstyle-modal-panel { width: min(370px, calc(100vw - 16px)); }
+.vstyle-modal-body { padding: 14px 16px; gap: 10px; }
+.vstyle-grid-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vstyle-field-label { display: block; font-size: 11px; margin-bottom: 4px; color: var(--text-secondary); }
+.vstyle-color-input { width: 100%; height: 28px; padding: 2px; background: var(--bg-input, #242424); border: 1px solid var(--border-color, #363636); border-radius: 0px; cursor: pointer; }
+.vstyle-num-input { width: 100%; height: 28px; padding: 0 8px; background: var(--input-fill-bg, #131313); border: none; border-radius: 0px; color: var(--text-primary, #ededed); font-size: 11.5px; outline: none; color-scheme: dark; }
+.vstyle-num-input:focus, .vstyle-duration-input:focus, .merge-text-input:focus { background: var(--input-fill-focus, #151f1b); box-shadow: inset 0 -2px 0 var(--accent-default, #10b981); }
+.vstyle-checks-col { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; padding-bottom: 4px; }
+.vstyle-reveal-row { padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vstyle-duration-wrap { display: flex; align-items: center; gap: 5px; }
+.vstyle-duration-label { font-size: 10px; color: var(--text-dim); }
+.vstyle-duration-input { width: 58px; height: 24px; padding: 0 6px; background: var(--input-fill-bg, #131313); border: none; border-radius: 0px; color: var(--text-primary, #ededed); font-size: 11px; outline: none; color-scheme: dark; }
+
+/* Merge Vector Maps Dialog */
+.merge-vector-panel { max-width: 520px; }
+.merge-modal-body { padding: 16px; overflow-y: auto; gap: 0; }
+.merge-field-group { margin-bottom: 12px; }
+.merge-field-group-lg { margin-bottom: 14px; }
+.merge-field-label { display: block; font-size: 11px; margin-bottom: 5px; color: var(--text-secondary); }
+.merge-text-input { width: 100%; height: 28px; box-sizing: border-box; padding: 0 10px; background: var(--bg-input, #242424); border: 1px solid var(--border-color, #363636); border-radius: 0px; color: var(--text-primary, #ededed); font-size: 12px; outline: none; }
+.merge-palette-swatches { display: flex; gap: 8px; }
+.merge-advanced-options { gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.merge-notice-box { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin-bottom: 14px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 0px; color: #d1fae5; font-size: 11px; line-height: 1.45; }
+.merge-notice-box svg { width: 16px; height: 16px; color: #10b981; flex-shrink: 0; margin-top: 1px; }
+.merge-selected-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 90px; overflow-y: auto; padding: 6px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--border-color, #2a2a2a); border-radius: 0px; }
+.merge-selected-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 0px; font-size: 10.5px; color: var(--text-primary, #ededed); }
+.merge-selected-chip .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }

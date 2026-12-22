@@ -113,7 +113,8 @@ const OpenGeoEventContracts = {
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = OpenGeoEventContracts;
-else if (typeof window !== 'undefined') {
+
+if (typeof window !== 'undefined') {
   window.OpenGeoEvents = OpenGeoEvents;
   window.OpenGeoEventCatalog = OpenGeoEventCatalog;
   window.OpenGeoEventContracts = OpenGeoEventContracts;

@@ -34,19 +34,22 @@ class ToolbarController {
   }
 
   _bindModalDismissShortcuts() {
-    const modalIds = [
+    const simpleModalIds = [
       'comp-settings-modal',
-      'provider-settings-modal',
-      'spatial-pin-modal',
-      'route-arc-modal',
-      'path-studio-modal'
+      'provider-settings-modal'
+    ];
+    const studioModals = [
+      { id: 'spatial-pin-modal', getCtrl: () => this._spatialPinModal },
+      { id: 'route-arc-modal', getCtrl: () => this.app && this.app.routeArcModal },
+      { id: 'path-studio-modal', getCtrl: () => this.app && this.app.pathStudioModal }
     ];
     const hideModal = (modal) => {
       if (!modal) return;
       modal.style.display = 'none';
       modal.classList.remove('visible');
     };
-    modalIds.forEach((id) => {
+    const isVisible = (modal) => Boolean(modal && (modal.classList.contains('visible') || (modal.style && modal.style.display && modal.style.display !== 'none')));
+    simpleModalIds.forEach((id) => {
       const modal = document.getElementById(id);
       if (modal) {
         this._listen(modal, 'click', (e) => {
@@ -54,13 +57,36 @@ class ToolbarController {
         });
       }
     });
+    studioModals.forEach((entry) => {
+      const modal = document.getElementById(entry.id);
+      if (modal) {
+        this._listen(modal, 'click', (e) => {
+          if (e.target !== modal) return;
+          const ctrl = entry.getCtrl();
+          if (ctrl && typeof ctrl.close === 'function') ctrl.close();
+          else hideModal(modal);
+        });
+      }
+    });
     if (typeof document !== 'undefined') {
       this._listen(document, 'keydown', (e) => {
         if (!e || e.key !== 'Escape') return;
-        for (let i = 0; i < modalIds.length; i++) {
-          const modal = document.getElementById(modalIds[i]);
-          if (modal && (modal.classList.contains('visible') || (modal.style && modal.style.display && modal.style.display !== 'none'))) {
+        const dlg = document.getElementById('opengeo-dialog');
+        if (dlg && (dlg.classList.contains('visible') || (dlg.style && dlg.style.display && dlg.style.display !== 'none'))) return;
+        for (let i = 0; i < simpleModalIds.length; i++) {
+          const modal = document.getElementById(simpleModalIds[i]);
+          if (isVisible(modal)) {
             hideModal(modal);
+            e.preventDefault();
+            return;
+          }
+        }
+        for (let i = 0; i < studioModals.length; i++) {
+          const modal = document.getElementById(studioModals[i].id);
+          if (isVisible(modal)) {
+            const ctrl = studioModals[i].getCtrl();
+            if (ctrl && typeof ctrl.close === 'function') ctrl.close();
+            else hideModal(modal);
             e.preventDefault();
             return;
           }
@@ -504,11 +530,12 @@ class ToolbarController {
     return enabled;
   }
 
-  async _addSpatialPin() {
+  async _addSpatialPin(options = {}) {
     if (!this._spatialPinModal && typeof SpatialPinModal !== 'undefined') {
       this._spatialPinModal = new SpatialPinModal(this.app, (t, e, cb, o) => this._listen(t, e, cb, o));
+      if (typeof this._spatialPinModal.bind === 'function') this._spatialPinModal.bind();
     }
-    if (this._spatialPinModal) return this._spatialPinModal.open();
+    if (this._spatialPinModal) return this._spatialPinModal.open(options);
   }
 
   async _addKeyframe(options = {}) {
@@ -832,6 +859,9 @@ class ToolbarController {
 
   dispose() {
     this.cancelPendingGeoJSONRead();
+    if (this._providerSettingsModal && typeof this._providerSettingsModal.dispose === 'function') {
+      try { this._providerSettingsModal.dispose(); } catch (_e) {}
+    }
     if (this._spatialPinModal && typeof this._spatialPinModal.dispose === 'function') {
       try { this._spatialPinModal.dispose(); } catch (_e) {}
     }
@@ -844,4 +874,5 @@ class ToolbarController {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ToolbarController;
-else if (typeof window !== 'undefined') window.ToolbarController = ToolbarController;
+
+if (typeof window !== 'undefined') window.ToolbarController = ToolbarController;

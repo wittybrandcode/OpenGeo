@@ -5,6 +5,21 @@ class ApplicationCoordinator {
     this.lifecycle = app.lifecycle;
     this._prefsSaveTimer = null;
     this._started = false;
+    this._suppressViewportEffects = false;
+  }
+
+  isViewportSuppressed() {
+    return this._suppressViewportEffects === true;
+  }
+
+  setViewportSuppressed(value) {
+    this._suppressViewportEffects = Boolean(value);
+  }
+
+  withViewportSuppressed(fn) {
+    const prev = this._suppressViewportEffects;
+    this._suppressViewportEffects = true;
+    try { return fn(); } finally { this._suppressViewportEffects = prev; }
   }
 
   start() {
@@ -13,21 +28,21 @@ class ApplicationCoordinator {
     const app = this.app;
     app.operationPresenter.start();
     this.lifecycle.subscribe('viewport:changed', () => {
-      if (app._suppressViewportEffects) return;
-      app._triggerTileUpdate();
+      if (this.isViewportSuppressed()) return;
+      if (app.previewController) app.previewController.triggerTileUpdate();
       this.updateUIInfo();
       this.schedulePrefsSave();
-      app._scheduleMetadataSave();
+      if (app.compositionController) app.compositionController.scheduleSave();
       if (app.previewMode === 'raster') {
         app.syncManager.queueAutoExport();
         if (app.isKeyframeRecording) app.syncManager.queueTrajectoryPreview();
       }
     });
     this.lifecycle.subscribe('tiles:renderReady', tiles => {
-      app._schedulePreviewRender(tiles);
+      if (app.previewController) app.previewController.scheduleRender(tiles);
       this.updateUIInfo();
     });
-    this.lifecycle.subscribe('overlay:changed', () => app._schedulePreviewRender());
+    this.lifecycle.subscribe('overlay:changed', () => { if (app.previewController) app.previewController.scheduleRender(); });
     this.lifecycle.subscribe('providers:updated', () => this._onProvidersUpdated());
     this.lifecycle.subscribe('settings:sourceChanged', source => this._onSourceChanged(source));
     this.lifecycle.subscribe('settings:tileSizeChanged', size => this._onTileSizeChanged(size));
@@ -39,7 +54,7 @@ class ApplicationCoordinator {
         app.locationHudController.updateFramingBadge();
         app.locationHudController.update();
       }
-      app._triggerTileUpdate();
+      if (app.previewController) app.previewController.triggerTileUpdate();
     });
     this.lifecycle.subscribe('search:countryHighlight', data => {
       if (app.countryHighlightLayer) {
@@ -48,14 +63,14 @@ class ApplicationCoordinator {
         } else {
           app.countryHighlightLayer.setHighlight(data.countryCode, !!(data && data.autoFit === true));
         }
-        app._schedulePreviewRender();
+        if (app.previewController) app.previewController.scheduleRender();
       }
     });
     this.lifecycle.subscribe('search:countryJump', () => {
       if (app.countryHighlightLayer && typeof app.countryHighlightLayer.zoomToHighlight === 'function') {
         const jumped = app.countryHighlightLayer.zoomToHighlight(48);
-        if (jumped) {
-          app._schedulePreviewRender();
+        if (jumped && app.previewController) {
+          app.previewController.scheduleRender();
         }
       }
     });
@@ -94,12 +109,12 @@ class ApplicationCoordinator {
     app.viewport.setZoom(app.viewport.zoom);
     app.settingsPanel.updateAttribution(source);
     globalEventBus.emit('ui:status', { message: 'Loading ' + provider.name, isError: false });
-    app._triggerTileUpdate();
+    if (app.previewController) app.previewController.triggerTileUpdate();
     if (app.previewMode === 'raster' && app.activeCompId && app.syncManager) {
       app.syncManager.queueAutoExport();
     }
     this.savePrefs();
-    app._scheduleMetadataSave();
+    if (app.compositionController) app.compositionController.scheduleSave();
   }
 
   _onTileSizeChanged(size) {
@@ -113,12 +128,12 @@ class ApplicationCoordinator {
     app.tileManager.clearCache();
     app.tileManager.setSource(app.tileManager.source, app.providerManager.getSignature(app.tileManager.source));
     globalEventBus.emit('ui:status', { message: 'Tile size: ' + size + 'px', isError: false });
-    app._triggerTileUpdate();
+    if (app.previewController) app.previewController.triggerTileUpdate();
     if (app.previewMode === 'raster' && app.activeCompId && app.syncManager) {
       app.syncManager.queueAutoExport();
     }
     this.savePrefs();
-    app._scheduleMetadataSave();
+    if (app.compositionController) app.compositionController.scheduleSave();
   }
 
   _onAeCamera(camera) {
@@ -128,38 +143,38 @@ class ApplicationCoordinator {
       return;
     }
     if (camera) {
-      app._suppressViewportEffects = true;
-      app.syncEngine.isApplyingAeState = true;
-      try {
-        const pitch = Math.max(0, Math.min(45, camera.pitch || 0));
-        const rawBearing = Number(camera.bearing) || 0;
-        const bearing = ((rawBearing % 360) + 360) % 360;
-        app.session.setCamera({
-          lat: camera.lat,
-          lng: camera.lng,
-          compZoom: camera.zoom,
-          pitch: pitch,
-          bearing: bearing
-        }, { origin: 'ae' });
-        if (app.locationHudController) {
-          app.locationHudController.updatePitch(pitch, bearing);
+      this.withViewportSuppressed(() => {
+        app.syncEngine.isApplyingAeState = true;
+        try {
+          const pitch = Math.max(0, Math.min(45, camera.pitch || 0));
+          const rawBearing = Number(camera.bearing) || 0;
+          const bearing = ((rawBearing % 360) + 360) % 360;
+          app.session.setCamera({
+            lat: camera.lat,
+            lng: camera.lng,
+            compZoom: camera.zoom,
+            pitch: pitch,
+            bearing: bearing
+          }, { origin: 'ae' });
+          if (app.locationHudController) {
+            app.locationHudController.updatePitch(pitch, bearing);
+          }
+        } finally {
+          app.syncEngine.isApplyingAeState = false;
         }
-      } finally {
-        app.syncEngine.isApplyingAeState = false;
-        app._suppressViewportEffects = false;
-      }
+      });
     }
-    app._triggerTileUpdate();
+    if (app.previewController) app.previewController.triggerTileUpdate();
     this.updateUIInfo();
     this.schedulePrefsSave();
-    app._scheduleMetadataSave();
+    if (app.compositionController) app.compositionController.scheduleSave();
   }
 
   _onCompositionChanged(data) {
     const app = this.app;
     const compId = data && data.newId ? data.newId : null;
     if (app.toolbarController) app.toolbarController.syncKeyframeRecordingState(compId);
-    return app._loadCompositionState(compId, { liveCamera: data && data.camera ? data.camera : null });
+    return app.compositionController.load(compId, { liveCamera: data && data.camera ? data.camera : null });
   }
 
   updateUIInfo() {
@@ -193,4 +208,5 @@ class ApplicationCoordinator {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ApplicationCoordinator;
-else if (typeof window !== 'undefined') window.ApplicationCoordinator = ApplicationCoordinator;
+
+if (typeof window !== 'undefined') window.ApplicationCoordinator = ApplicationCoordinator;

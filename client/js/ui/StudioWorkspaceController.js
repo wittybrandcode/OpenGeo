@@ -118,7 +118,7 @@
           if (prevCam && Number.isFinite(Number(prevCam.centerLat))) {
             this._sharedCamera = Object.assign({}, prevCam);
           }
-        } else if (!this._sharedCamera) {
+        } else {
           this._sharedCamera = this._seedCameraFromMainViewport();
         }
 
@@ -151,6 +151,16 @@
     switchTab(tabId) {
       if (String(tabId || '') === this.getActiveTabId()) return true;
       return this.openTab(tabId, { preserveCamera: true });
+    }
+
+    closeAll(options = {}) {
+      for (const tab of this._tabs.values()) {
+        if (tab.isOpen && tab.isOpen() && tab.close) {
+          try { tab.close(options); } catch (_e) {}
+        }
+      }
+      this._activeTabId = null;
+      this._sharedCamera = null;
     }
 
     jumpToFeature(featureId) {

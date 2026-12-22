@@ -54,4 +54,5 @@ class ApplicationLifecycle {
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ApplicationLifecycle;
-else if (typeof window !== 'undefined') window.ApplicationLifecycle = ApplicationLifecycle;
+
+if (typeof window !== 'undefined') window.ApplicationLifecycle = ApplicationLifecycle;

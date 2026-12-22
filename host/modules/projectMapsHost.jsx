@@ -97,6 +97,31 @@ function opengeoProjectMapDescriptor(comp, activeCompId) {
   var displayName = String(metadata.displayName || comp.name || 'OpenGeo Map').substring(0, 80);
   var documentId = String(metadata.documentId || ownership.document || '');
   var thumbnail = opengeoProjectThumbnailInfo(documentId);
+  var liveFeatureIds = {};
+  var liveFeatureCount = 0;
+  try {
+    for (var fIdx = 1; fIdx <= comp.numLayers; fIdx++) {
+      var fl = comp.layer(fIdx);
+      if (!fl) continue;
+      var fc = String(fl.comment || '');
+      var fid = null;
+      if (fc.indexOf('opengeo:feature:') === 0) {
+        var fParts = fc.split(':');
+        if (fParts.length >= 3 && fParts[2]) fid = 'f:' + fParts[2];
+      } else if (fc.indexOf('opengeo:pin:') === 0) {
+        var pParts = fc.split(':');
+        if (pParts.length >= 3 && pParts[2]) fid = 'p:' + pParts[2];
+      }
+      if (fid && !liveFeatureIds[fid]) {
+        liveFeatureIds[fid] = true;
+        liveFeatureCount++;
+      }
+    }
+  } catch (fcErr) {
+    /* live layer scan fallback */
+  }
+  var metaFeatureCount = metadata.features && typeof metadata.features.length === 'number' ? metadata.features.length : 0;
+  var resolvedFeatureCount = liveFeatureCount > metaFeatureCount ? liveFeatureCount : metaFeatureCount;
   return {
     compId: comp.id,
     documentId: documentId,
@@ -109,7 +134,7 @@ function opengeoProjectMapDescriptor(comp, activeCompId) {
     providerId: String(metadata.source || ''),
     camera: camera,
     isFinalized: metadata.isFinalized === true,
-    featureCount: metadata.features && typeof metadata.features.length === 'number' ? metadata.features.length : 0,
+    featureCount: resolvedFeatureCount,
     metadataValid: metadataValid,
     needsRepair: !metadataValid || !documentId,
     active: comp.id === activeCompId,
@@ -437,31 +462,53 @@ function opengeoDuplicateProjectMap(compId, documentId) {
         var newUniDouble = escapeUniDouble(targetCtrlName);
         var oldUniSingle = escapeUniSingle(oldMapcompName);
         var newUniSingle = escapeUniSingle(targetCtrlName);
-        var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation', 'X Rotation', 'Z Rotation', 'ADBE Position', 'ADBE Anchor Point', 'ADBE Scale', 'ADBE Orientation', 'ADBE Rotate X', 'ADBE Rotate Z'];
+        var rebindPropTree = function(node) {
+          if (!node) return;
+          try {
+            if (node.expression && typeof node.expression === 'string') {
+              var nextExpr = node.expression
+                .split(oldDouble).join(newDouble)
+                .split(oldSingle).join(newSingle)
+                .split(oldUniDouble).join(newUniDouble)
+                .split(oldUniSingle).join(newUniSingle);
+              if (nextExpr !== node.expression) {
+                node.expression = nextExpr;
+              }
+            }
+          } catch (eRebExpr) {}
+          var count = 0;
+          try { if (typeof node.numProperties === 'number') count = node.numProperties; } catch (eNp) {}
+          for (var ci = 1; ci <= count; ci++) {
+            try { rebindPropTree(node.property(ci)); } catch (eChild) {}
+          }
+        };
+        var rootGroups = ['ADBE Transform Group', 'Transform', 'ADBE Text Properties', 'ADBE Effect Parade', 'ADBE Root Vectors Group', 'Contents'];
+        var exprPropNames = ['Position', 'Anchor Point', 'Scale', 'Orientation', 'X Rotation', 'Y Rotation', 'Z Rotation', 'Opacity', 'ADBE Position', 'ADBE Anchor Point', 'ADBE Scale', 'ADBE Orientation', 'ADBE Rotate X', 'ADBE Rotate Y', 'ADBE Rotate Z', 'ADBE Opacity'];
         for (var dIdx = 1; dIdx <= newOuterComp.numLayers; dIdx++) {
           try {
             var depLayer = newOuterComp.layer(dIdx);
             var depComment = depLayer ? String(depLayer.comment || '') : '';
-            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment === 'opengeo:camera_orbit' || depComment === 'opengeo:camera') {
-              var trGroup = null;
-              try { trGroup = depLayer.property('ADBE Transform Group') || depLayer.property('Transform'); } catch (trErr) {}
-              for (var ep = 0; ep < exprPropNames.length; ep++) {
-                var pObj = null;
+            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment.indexOf('opengeo:pin_child:') === 0 || depComment === 'opengeo:camera_orbit' || depComment === 'opengeo:camera') {
+              var walkedAny = false;
+              for (var rg = 0; rg < rootGroups.length; rg++) {
                 try {
-                  var cand = trGroup ? trGroup.property(exprPropNames[ep]) : null;
-                  pObj = (cand && cand.expression && typeof cand.expression === 'string')
-                    ? cand
-                    : depLayer.property(exprPropNames[ep]);
-                } catch (pFindErr) {}
-                if (pObj && pObj.expression && typeof pObj.expression === 'string') {
-                  var updatedExpr = pObj.expression
-                    .split(oldDouble).join(newDouble)
-                    .split(oldSingle).join(newSingle)
-                    .split(oldUniDouble).join(newUniDouble)
-                    .split(oldUniSingle).join(newUniSingle);
-                  if (updatedExpr !== pObj.expression) {
-                    pObj.expression = updatedExpr;
+                  var grp = depLayer.property(rootGroups[rg]);
+                  if (grp && typeof grp.numProperties === 'number' && grp.numProperties > 0) {
+                    rebindPropTree(grp);
+                    walkedAny = true;
                   }
+                } catch (rgErr) {}
+              }
+              if (!walkedAny) {
+                var trGroup = null;
+                try { trGroup = depLayer.property('ADBE Transform Group') || depLayer.property('Transform'); } catch (trErr) {}
+                for (var ep = 0; ep < exprPropNames.length; ep++) {
+                  var pObj = null;
+                  try {
+                    var cand = trGroup ? trGroup.property(exprPropNames[ep]) : null;
+                    pObj = (cand && cand.expression && typeof cand.expression === 'string') ? cand : depLayer.property(exprPropNames[ep]);
+                  } catch (pFindErr) {}
+                  if (pObj) rebindPropTree(pObj);
                 }
               }
             }

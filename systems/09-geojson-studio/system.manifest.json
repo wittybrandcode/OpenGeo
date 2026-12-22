@@ -16,7 +16,8 @@
     "GeoJSONSceneMatcher",
     "GeoJSONCanvasView",
     "GeoJSONTableView",
-    "GeoJSONImportModal"
+    "GeoJSONImportModal",
+    "GeoJSONSidebarChoropleth"
   ],
   "client": {
     "partials": [
@@ -30,6 +31,7 @@
       "js/overlays/GeoJSONLayer.js",
       "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
       "js/ui/geojson-studio/GeoJSONCanvasView.js",
+      "js/ui/geojson-studio/GeoJSONSidebarChoropleth.js",
       "js/ui/geojson-studio/GeoJSONTableView.js",
       "js/ui/GeoJSONImportModal.js"
     ]

@@ -43,7 +43,7 @@ function opengeoLabelIsRtlText(text) {
 }
 
 function opengeoLabelParseRgba(val, fb) {
-  if (val instanceof Array && val.length >= 3) {
+  if ((Object.prototype.toString.call(val) === '[object Array]') && val.length >= 3) {
     return [
       Math.max(0, Math.min(1, Number(val[0]) || 0)),
       Math.max(0, Math.min(1, Number(val[1]) || 0)),
@@ -52,7 +52,7 @@ function opengeoLabelParseRgba(val, fb) {
     ];
   }
   if (typeof opengeoThemeParseColor === 'function') return opengeoThemeParseColor(val, fb);
-  return (fb instanceof Array && fb.length >= 3) ? [fb[0], fb[1], fb[2], 1] : [1, 1, 1, 1];
+  return ((Object.prototype.toString.call(fb) === '[object Array]') && fb.length >= 3) ? [fb[0], fb[1], fb[2], 1] : [1, 1, 1, 1];
 }
 
 function opengeoLabelEnsureMarkers(textLayer, comp, durSec) {
@@ -386,7 +386,8 @@ function opengeoLabelApplyMotionToText(textLayer, profile, applyOwnMotion) {
     if (opP) {
       if (mStyle === 'none') {
         opP.expression = '';
-        opP.setValue(100);
+        if (typeof opengeoLabelSafeSet === 'function') opengeoLabelSafeSet(opP, null, 100);
+        else opP.setValue(100);
       } else {
         opP.expression = block + 'Math.max(0, Math.min(100, prog * 100));';
       }
@@ -532,6 +533,16 @@ function opengeoLabelApplyCategoryLive(compId, categoryId, profile, colors, lock
     }
 
     var updated = 0;
+    var maxStopIdxByFeat = {};
+    if (targetCat === 'pathStop') {
+      for (var mi = 0; mi < targets.length; mi++) {
+        var mInfo = targets[mi].info;
+        var mFid = mInfo.featureId;
+        if (maxStopIdxByFeat[mFid] === undefined || mInfo.stopIdx > maxStopIdxByFeat[mFid]) {
+          maxStopIdxByFeat[mFid] = mInfo.stopIdx;
+        }
+      }
+    }
     for (var ti = 0; ti < targets.length; ti++) {
       var entry = targets[ti];
       var textLayer = entry.layer;
@@ -547,7 +558,12 @@ function opengeoLabelApplyCategoryLive(compId, categoryId, profile, colors, lock
       }
       var accent = cols.primary || [0.06, 0.72, 0.50, 1];
       if (targetCat === 'routeEndpoint') accent = info.role === 'end_label' ? (cols.destination || cols.secondary) : (cols.origin || cols.primary);
-      else if (targetCat === 'pathStop') accent = info.stopIdx === 0 ? (cols.origin || cols.primary) : (cols.waypoint || cols.secondary);
+      else if (targetCat === 'pathStop') {
+        var maxIdx = maxStopIdxByFeat[info.featureId];
+        if (info.stopIdx === 0) accent = cols.origin || cols.primary;
+        else if (maxIdx > 0 && info.stopIdx === maxIdx) accent = cols.destination || cols.secondary;
+        else accent = cols.waypoint || cols.secondary;
+      }
       else if (targetCat === 'routeHud') accent = cols.secondary || cols.primary;
 
       opengeoLabelAttachToTextLayer(comp, textLayer, {
