@@ -271,6 +271,10 @@
       };
       const prog = easeVal(this._previewProgress);
 
+      this._lastApexScreenPt = null;
+      this._lastChordScreen = null;
+      this._lastLabelBoxes = { start: null, end: null };
+
       // Draw all other composition routes underneath as translucent ghost references + snap targets
       this._renderGhostCompRoutes(ctx, mercToScreen);
 
@@ -304,13 +308,6 @@
           showStart: true, showEnd: true, badgeB: 'B', isSingle: true
         });
       }
-
-      this._lastApexScreenPt = null;
-      this._lastChordScreen = null;
-      this._lastLabelBoxes = { start: null, end: null };
-      this._showOtherRoutes = true;
-      this._ghostNodes = [];
-      this._activeSnapNode = null;
 
       for (let li = 0; li < legs.length; li++) {
         const leg = legs[li];

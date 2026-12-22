@@ -35,6 +35,8 @@ var opengeoBridgeHandlers = {
   'project.duplicateMap': { kind: 'json', run: function(args) { return opengeoDuplicateProjectMap(args.compId, args.documentId); } },
   'camera.getActive': { kind: 'json', run: function(args) { return opengeoGetActiveState(); } },
   'camera.update': { kind: 'json', run: function(args) { return opengeoUpdateCamera(args.compId, args.lat, args.lng, args.zoom, args.recordKeyframe === true, args.revision, args.pitch, args.bearing); } },
+  'camera.applyMotionPreset': { kind: 'json', run: function(args) { return opengeoApplyCameraMotionPreset(args); } },
+  'camera.readKeyframes': { kind: 'json', run: function(args) { return opengeoReadCameraKeyframes(args.compId); } },
   'metadata.get': { kind: 'json', run: function(args) { return opengeoGetCompMetadata(args.compId); } },
   'metadata.set': { kind: 'empty', run: function(args) { return typeof withUndoGroup === 'function' ? withUndoGroup('OpenGeo: Save Metadata', function() { return opengeoSetCompMetadata(args.compId, args.data); }) : opengeoSetCompMetadata(args.compId, args.data); } },
   'composition.build': { kind: 'json', run: function(args) { return opengeoBuildComposition(args.payloadFile ? opengeoReadPayloadFile(args.payloadFile) : args.payload); } },
@@ -51,13 +53,13 @@ var opengeoBridgeHandlers = {
   'feature.updateStyle': { kind: 'json', run: function(args) { return opengeoFeatureUpdateStyle(args.compId, args.featureId, args.style); } },
   'feature.delete': { kind: 'json', run: function(args) { return opengeoFeatureDelete(args.compId, args.featureId); } },
   'route.patchLive': { kind: 'json', run: function(args) { return opengeoRoutePatchLive(args.compId, args.featureId, args.patch); } },
-  'route.select': { kind: 'json', run: function(args) { return opengeoRouteSelectLayers(args.compId, args.featureId); } },
-  'route.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
-  'route.flyCamera': { kind: 'json', run: function(args) { return opengeoRouteFlyCamera(args.compId, args.keyframes); } },
+  'route.select': { kind: 'json', run: function(args) { return opengeoFeatureSelectLayers(args.compId, args.featureId); } },
+  'route.stagger': { kind: 'json', run: function(args) { return opengeoFeatureStagger(args.compId, args.featureIds, args.gapSeconds); } },
+  'route.flyCamera': { kind: 'json', run: function(args) { return opengeoFeatureFlyCamera(args.compId, args.keyframes); } },
   'path.patchLive': { kind: 'json', run: function(args) { return opengeoPathPatchLive(args.compId, args.featureId, args.patch); } },
-  'path.select': { kind: 'json', run: function(args) { return opengeoRouteSelectLayers(args.compId, args.featureId); } },
-  'path.stagger': { kind: 'json', run: function(args) { return opengeoRouteStagger(args.compId, args.featureIds, args.gapSeconds); } },
-  'path.flyCamera': { kind: 'json', run: function(args) { return opengeoRouteFlyCamera(args.compId, args.keyframes); } },
+  'path.select': { kind: 'json', run: function(args) { return opengeoFeatureSelectLayers(args.compId, args.featureId); } },
+  'path.stagger': { kind: 'json', run: function(args) { return opengeoFeatureStagger(args.compId, args.featureIds, args.gapSeconds); } },
+  'path.flyCamera': { kind: 'json', run: function(args) { return opengeoFeatureFlyCamera(args.compId, args.keyframes); } },
   'pin.add': { kind: 'scalar', run: function(args) { return opengeoAddSpatialPin(args.compId, args.lat, args.lng, args.name, args); } },
   'pin.patchLive': { kind: 'json', run: function(args) { return opengeoPatchSpatialPinLive(args.compId, args.featureId, args.patch); } },
   'keyframe.add': { kind: 'empty', run: function(args) { return opengeoAddKeyframe(args.compId, args.lat, args.lng, args.zoom, args.pitch, args.bearing); } },
@@ -87,7 +89,12 @@ function opengeoBridgeNormalizeCommandResult(handler, result, requestId, command
   if (handler.kind === 'scalar') return opengeoBridgeOk(text, requestId, command);
   try {
     var parsed = JSON.parse(text);
-    if (parsed && parsed.error) return opengeoBridgeError('HOST_COMMAND_FAILED', parsed.error, requestId, command);
+    if (parsed && parsed.error) {
+      var errTxt = typeof parsed.error === 'string'
+        ? parsed.error
+        : (parsed.error.message || JSON.stringify(parsed.error));
+      return opengeoBridgeError('HOST_COMMAND_FAILED', errTxt, requestId, command);
+    }
     return opengeoBridgeOk(parsed, requestId, command);
   } catch (parseError) {
     return opengeoBridgeError('HOST_RESPONSE_MALFORMED', 'Command did not return valid JSON.', requestId, command);

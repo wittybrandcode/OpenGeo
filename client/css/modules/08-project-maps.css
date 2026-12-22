@@ -157,7 +157,7 @@
   padding: 12px 14px;
   background: #141414;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(256px, 100%), 1fr));
   align-content: start;
   gap: 10px;
 }
@@ -337,11 +337,11 @@
   position: absolute;
   top: 50%;
   left: 0%;
-  width: 12px;
+  width: 6px;
   height: 12px;
-  background: #ffffff;
-  border: 2px solid var(--accent-default, #10b981);
-  border-radius: 50%;
+  background: var(--accent-default, #10b981);
+  border: none;
+  border-radius: 0px;
   transform: translate(-50%, -50%);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
   pointer-events: none;

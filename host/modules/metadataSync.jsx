@@ -121,7 +121,7 @@ function opengeoSetCompMetadata(compId, dataString) {
     if (parsedMetadata.opengeo.features !== undefined && (!((Object.prototype.toString.call(parsedMetadata.opengeo.features) === '[object Array]')) || parsedMetadata.opengeo.features.length > 500)) {
       return 'error: [METADATA_FEATURE_LIMIT] Composition feature registry is invalid';
     }
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) return 'error: comp not found';
     comp.comment = dataString;
     return 'success';
@@ -132,7 +132,7 @@ function opengeoSetCompMetadata(compId, dataString) {
 
 function opengeoGetCompMetadata(compId) {
   try {
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) return 'error: comp not found';
     var metadata = {};
     try {
@@ -210,7 +210,8 @@ function opengeoGetActiveState() {
           var zRotProp = opengeoTransformProp(orbitLayer, 'ADBE Rotate Z', 'Z Rotation');
           if (zRotProp) {
             var rotVal = zRotProp.value;
-            if (isFinite(rotVal) && (!bearingProp || (bearingProp.property(1) && bearingProp.property(1).numKeys === 0 && Math.abs(rotVal - bearing) > 0.5))) {
+            var bearingStatic = !bearingProp || (bearingProp.property(1) && bearingProp.property(1).numKeys === 0 && !bearingProp.property(1).expressionEnabled);
+            if (isFinite(rotVal) && bearingStatic && Math.abs(rotVal - bearing) > 0.5) {
               bearing = rotVal;
             }
           }
@@ -230,7 +231,8 @@ function opengeoGetActiveState() {
             var dz = -(pPos[2] - pPoi[2]);
             if (dz > 0.001) {
               var derived = Math.round((Math.atan2(horiz, dz) * 180 / Math.PI) * 10) / 10;
-              if (isFinite(derived) && derived >= 0 && (!pitchProp || (pitchProp.property(1) && pitchProp.property(1).numKeys === 0 && Math.abs(derived - pitch) > 0.5))) {
+              var pitchStatic = !pitchProp || (pitchProp.property(1) && pitchProp.property(1).numKeys === 0 && !pitchProp.property(1).expressionEnabled);
+              if (isFinite(derived) && derived >= 0 && pitchStatic && Math.abs(derived - pitch) > 0.5) {
                 pitch = derived;
               }
             }
@@ -281,7 +283,7 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
   zoom = Math.max(0, Math.min((typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23, numZoom));
 
   try {
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) {
       return JSON.stringify({
         applied: false,
@@ -348,6 +350,14 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       !existingOrbitLayer || !existingCameraLayer ||
       (existingOrbitLayer && existingCameraLayer && existingCameraLayer.parent !== existingOrbitLayer);
 
+    var isExprBlocked = function(p) {
+      if (!p) return false;
+      try { return p.expressionEnabled === true && p.expression && String(p.expression).length > 0; } catch (e) { return false; }
+    };
+    var blockedByExpression = isExprBlocked(latitudeProperty) || isExprBlocked(longitudeProperty) ||
+      isExprBlocked(zoomProperty) || isExprBlocked(pitchProperty) || isExprBlocked(bearingProperty);
+    var skipDisposition = blockedByExpression ? 'skipped-expression-driven' : 'skipped-keyframed-outside-cti';
+
     // Avoid opening an AE Undo Group on no-op polls / skipped keyframed updates
     // so continuous camera sync never floods AE's 32-level Undo stack.
     if (!canApplyCamera && !needsStructuralMutation) {
@@ -362,7 +372,7 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       return JSON.stringify({
         applied: false,
         appliedRevision: skippedRevision,
-        disposition: 'skipped-keyframed-outside-cti',
+        disposition: skipDisposition,
         camera: skippedCamera
       });
     }
@@ -540,7 +550,7 @@ function opengeoUpdateCamera(compId, lat, lng, zoom, recordKeyframe, revision, p
       return JSON.stringify({
         applied: canApplyCamera,
         appliedRevision: appliedRevision,
-        disposition: canApplyCamera ? (recordKeyframe === true ? 'recorded' : 'updated') : 'skipped-keyframed-outside-cti',
+        disposition: canApplyCamera ? (recordKeyframe === true ? 'recorded' : 'updated') : skipDisposition,
         camera: actualCamera
       });
     };
@@ -573,6 +583,11 @@ function opengeoFindCameraKeyAtTime(property, time) {
 
 function opengeoCanSetCameraControlValue(property, time, recordKeyframe) {
   if (!property) return false;
+  try {
+    if (property.expressionEnabled === true && property.expression && String(property.expression).length > 0) {
+      return false;
+    }
+  } catch (exprGuardErr) {}
   return recordKeyframe === true || property.numKeys === 0 || opengeoFindCameraKeyAtTime(property, time) > 0;
 }
 

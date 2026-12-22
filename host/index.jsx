@@ -31,4 +31,5 @@
 #include "modules/path/pathVehicleRigHost.jsx"
 #include "modules/pathHost.jsx"
 #include "modules/projectMapsHost.jsx"
+#include "modules/cameraMotionHost.jsx"
 #include "modules/bridgeDispatcher.jsx"

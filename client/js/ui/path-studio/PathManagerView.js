@@ -47,18 +47,6 @@
               }
             }
           } catch (_e) {}
-        } else {
-          const sp = this.app && this.app.searchPanel;
-          if (sp && typeof sp.searchLocal === 'function') {
-            try {
-              const local = sp.searchLocal(query, 6) || [];
-              for (let i = 0; i < local.length; i++) {
-                if (Number.isFinite(local[i].lat) && Number.isFinite(local[i].lng)) {
-                  matches.push({ name: local[i].name || local[i].display_name || query, lat: local[i].lat, lng: local[i].lng, sub: local[i].country || 'Place' });
-                }
-              }
-            } catch (_e) {}
-          }
         }
         if (!matches.length) {
           el.searchResults.style.display = 'none';

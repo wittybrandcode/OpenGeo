@@ -51,16 +51,46 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
     var workEnd = comp.workAreaStart + comp.workAreaDuration;
     var firstKeyTime = null;
     var lastKeyTime = null;
+    var hasActiveExpression = false;
+    var hasLinkedMarkerExpr = false;
     var cameraProperties = [latProp, lonProp, zoomProp];
     if (pitchProp) cameraProperties.push(pitchProp);
     if (bearingProp) cameraProperties.push(bearingProp);
     for (var propertyIndex = 0; propertyIndex < cameraProperties.length; propertyIndex++) {
       var cameraProperty = cameraProperties[propertyIndex];
+      try {
+        if (cameraProperty.expressionEnabled === true && cameraProperty.expression && String(cameraProperty.expression).length > 0) {
+          hasActiveExpression = true;
+          if (String(cameraProperty.expression).indexOf('OPENGEO_CAM_MOTION_LINK') !== -1) {
+            hasLinkedMarkerExpr = true;
+          }
+        }
+      } catch (exprCheckErr) {}
       if (cameraProperty.numKeys < 1) continue;
       var propertyFirst = cameraProperty.keyTime(1);
       var propertyLast = cameraProperty.keyTime(cameraProperty.numKeys);
       if (firstKeyTime === null || propertyFirst < firstKeyTime) firstKeyTime = propertyFirst;
       if (lastKeyTime === null || propertyLast > lastKeyTime) lastKeyTime = propertyLast;
+    }
+
+    // Expression/Marker-driven camera motions either have numKeys === 0 or
+    // retime native keyframes via OPENGEO_CAM_MOTION_LINK. Follow [CAM IN, CAM OUT].
+    if (hasActiveExpression) {
+      var exprRange = (typeof opengeoCmReadMarkerRange === 'function')
+        ? opengeoCmReadMarkerRange(controller)
+        : null;
+      if (exprRange) {
+        if (hasLinkedMarkerExpr) {
+          firstKeyTime = exprRange.start;
+          lastKeyTime = exprRange.end;
+        } else {
+          if (firstKeyTime === null || exprRange.start < firstKeyTime) firstKeyTime = exprRange.start;
+          if (lastKeyTime === null || exprRange.end > lastKeyTime) lastKeyTime = exprRange.end;
+        }
+      } else if (!hasLinkedMarkerExpr) {
+        firstKeyTime = workStart;
+        lastKeyTime = workEnd;
+      }
     }
 
     // Static regions before the first key and after the last key repeat the
@@ -133,18 +163,38 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
         }
       }
       if (uniqueKeyTimes.length > 1) {
+        var zkMin = uniqueKeyTimes[0];
+        var zkSpan = uniqueKeyTimes[uniqueKeyTimes.length - 1] - zkMin;
+        var remapZoomKeys = hasLinkedMarkerExpr && exprRange && zkSpan > 0.0005;
         for (var uIdx = 0; uIdx < uniqueKeyTimes.length; uIdx++) {
           try {
             var uTime = uniqueKeyTimes[uIdx];
+            var mappedTime = remapZoomKeys
+              ? (exprRange.start + ((uTime - zkMin) / zkSpan) * (exprRange.end - exprRange.start))
+              : uTime;
+            var zPreExpr = remapZoomKeys ? true : false;
             zoomKeyframes.push({
-              time: uTime,
-              lat: latProp.valueAtTime(uTime, false),
-              lon: lonProp.valueAtTime(uTime, false),
-              zoom: zoomProp.valueAtTime(uTime, false)
+              time: mappedTime,
+              lat: latProp.valueAtTime(uTime, zPreExpr),
+              lon: lonProp.valueAtTime(uTime, zPreExpr),
+              zoom: zoomProp.valueAtTime(uTime, zPreExpr)
             });
           } catch (uErr) { /* keyframe sample fallback */ }
         }
       }
+    } else if (hasActiveExpression && !hasLinkedMarkerExpr && exprRange) {
+      zoomKeyframes.push({
+        time: exprRange.start,
+        lat: latProp.valueAtTime(exprRange.start, false),
+        lon: lonProp.valueAtTime(exprRange.start, false),
+        zoom: zoomProp.valueAtTime(exprRange.start, false)
+      });
+      zoomKeyframes.push({
+        time: exprRange.end,
+        lat: latProp.valueAtTime(exprRange.end, false),
+        lon: lonProp.valueAtTime(exprRange.end, false),
+        zoom: zoomProp.valueAtTime(exprRange.end, false)
+      });
     }
 
     return JSON.stringify({ frames: frames, keyframes: zoomKeyframes });
@@ -155,21 +205,40 @@ function opengeoGetTimelineTrajectory(compId, sampleStepFrames) {
 }
 
 function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+  if (!comp) return 'error: comp not found';
+  var controller = findLayerByComment(comp, 'opengeo:controller');
+  if (!controller) return 'error: controller not found. Please select the OpenGeo Map composition.';
+  var cam = opengeoGetCameraProperties(controller);
+  if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
+  var parsedLat = parseFloat(lat);
+  var parsedLon = parseFloat(lon);
+  var parsedZoom = parseFloat(zoom);
+  if (!isFinite(parsedLat) || !isFinite(parsedLon) || !isFinite(parsedZoom)) {
+    return 'error: invalid camera keyframe values.';
+  }
   return withUndoGroup("OpenGeo: Add Keyframe", function() {
     try {
-    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
-    if (!comp) return 'error: comp not found';
-    
-    var controller = findLayerByComment(comp, 'opengeo:controller');
-    if (!controller) return 'error: controller not found. Please select the OpenGeo Map composition.';
-    
-    var cam = opengeoGetCameraProperties(controller);
-    if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
     var latProp = cam.lat;
     var lonProp = cam.lon;
     var zoomProp = cam.zoom;
     var pitchProp = cam.pitch;
     var bearingProp = cam.bearing;
+    var allCamProps = [latProp, lonProp, zoomProp];
+    if (pitchProp) allCamProps.push(pitchProp);
+    if (bearingProp) allCamProps.push(bearingProp);
+    var clearedExpr = false;
+    for (var cp = 0; cp < allCamProps.length; cp++) {
+      try {
+        if (allCamProps[cp].expression && String(allCamProps[cp].expression).indexOf('OPENGEO_CAM_MOTION') !== -1) {
+          allCamProps[cp].expression = '';
+          clearedExpr = true;
+        }
+      } catch (ceErr) {}
+    }
+    if (clearedExpr && typeof opengeoCmRemoveCamMarkers === 'function') {
+      opengeoCmRemoveCamMarkers(controller);
+    }
     
     var t = comp.time;
     
@@ -187,12 +256,6 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
     }
     
     var maxZ = (typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23;
-    var parsedLat = parseFloat(lat);
-    var parsedLon = parseFloat(lon);
-    var parsedZoom = parseFloat(zoom);
-    if (!isFinite(parsedLat) || !isFinite(parsedLon) || !isFinite(parsedZoom)) {
-      return 'error: invalid camera keyframe values.';
-    }
     var clampedLat = Math.max(-85.05112878, Math.min(85.05112878, parsedLat));
     var clampedZoom = Math.max(0, Math.min(maxZ, parsedZoom));
     latProp.setValueAtTime(t, clampedLat);
@@ -218,16 +281,14 @@ function opengeoAddKeyframe(compId, lat, lon, zoom, pitch, bearing) {
 }
 
 function opengeoClearCameraKeyframes(compId) {
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+  if (!comp) return 'error: comp not found';
+  var controller = findLayerByComment(comp, 'opengeo:controller');
+  if (!controller) return 'error: controller not found. Please select the OpenGeo Map composition.';
+  var cam = opengeoGetCameraProperties(controller);
+  if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
   return withUndoGroup("OpenGeo: Clear Camera Keyframes", function() {
     try {
-      var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
-      if (!comp) return 'error: comp not found';
-
-      var controller = findLayerByComment(comp, 'opengeo:controller');
-      if (!controller) return 'error: controller not found. Please select the OpenGeo Map composition.';
-
-      var cam = opengeoGetCameraProperties(controller);
-      if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
       var latProp = cam.lat;
       var lonProp = cam.lon;
       var zoomProp = cam.zoom;
@@ -253,7 +314,15 @@ function opengeoClearCameraKeyframes(compId) {
         var property = properties[propertyIndex];
         removed += property.numKeys;
         for (var keyIndex = property.numKeys; keyIndex >= 1; keyIndex--) property.removeKey(keyIndex);
+        try {
+          if (property.expression && String(property.expression).indexOf('OPENGEO_CAM_MOTION') !== -1) {
+            property.expression = '';
+          }
+        } catch (clearExprErr) {}
         property.setValue(values[propertyIndex]);
+      }
+      if (typeof opengeoCmRemoveCamMarkers === 'function') {
+        opengeoCmRemoveCamMarkers(controller);
       }
 
       return JSON.stringify({
@@ -275,16 +344,14 @@ function opengeoClearCameraKeyframes(compId) {
 }
 
 function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+  if (!comp) return 'error: comp not found';
+  var controller = findLayerByComment(comp, 'opengeo:controller');
+  if (!controller) return 'error: controller not found';
+  var cam = opengeoGetCameraProperties(controller);
+  if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
   return withUndoGroup("OpenGeo: Synchronize Camera Easing", function() {
     try {
-      var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
-      if (!comp) return 'error: comp not found';
-
-      var controller = findLayerByComment(comp, 'opengeo:controller');
-      if (!controller) return 'error: controller not found';
-
-      var cam = opengeoGetCameraProperties(controller);
-      if (!cam) return 'error: controller missing Latitude, Longitude, or Zoom controls.';
       var latProp = cam.lat;
       var lonProp = cam.lon;
       var zoomProp = cam.zoom;
@@ -300,9 +367,17 @@ function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
         ? Math.max(0.1, Math.min(100, Number(customInfluence)))
         : defaultInf;
 
+      var keysUpdated = 0;
+      var expressionDriven = false;
       for (var pIdx = 0; pIdx < properties.length; pIdx++) {
         var prop = properties[pIdx];
-        if (!prop || prop.numKeys < 1) continue;
+        if (!prop) continue;
+        try {
+          if (prop.expression && prop.expressionEnabled !== false && String(prop.expression).indexOf('OPENGEO_CAM_MOTION') !== -1) {
+            expressionDriven = true;
+          }
+        } catch (exCheckErr) {}
+        if (prop.numKeys < 1) continue;
 
         for (var k = 1; k <= prop.numKeys; k++) {
           try {
@@ -314,6 +389,7 @@ function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
               prop.setInterpolationTypeAtKey(k, KeyframeInterpolationType.BEZIER, KeyframeInterpolationType.BEZIER);
               prop.setTemporalEaseAtKey(k, [inEase], [outEase]);
             }
+            keysUpdated++;
           } catch (easeErr) {
             hError('Failed to apply keyframe ease at key ' + k + ': ' + easeErr);
           }
@@ -323,7 +399,9 @@ function opengeoSynchronizeKeyframeEasing(compId, easingType, customInfluence) {
       return JSON.stringify({
         status: 'success',
         easingType: type,
-        influence: influence
+        influence: influence,
+        keysUpdated: keysUpdated,
+        expressionDriven: expressionDriven
       });
     } catch (e) {
       var errStr = e.toString().replace(/"/g, '\\"').replace(/\n/g, '\\n');

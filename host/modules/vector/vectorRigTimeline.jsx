@@ -403,3 +403,14 @@ function opengeoRouteStagger(compId, featureIds, gapSeconds) {
     return JSON.stringify({ staggered: staggered, nextCursor: cursor });
   });
 }
+
+// Ring-1 canonical aliases shared by Route Arc Studio and Ground Path Studio
+function opengeoFeatureSelectLayers(compId, featureId) {
+  return opengeoRouteSelectLayers(compId, featureId);
+}
+function opengeoFeatureStagger(compId, featureIds, gapSeconds) {
+  return opengeoRouteStagger(compId, featureIds, gapSeconds);
+}
+function opengeoFeatureFlyCamera(compId, keyframes) {
+  return opengeoRouteFlyCamera(compId, keyframes);
+}

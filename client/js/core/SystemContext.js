@@ -109,6 +109,11 @@
             return app.dialog && typeof app.dialog.confirm === 'function'
               ? app.dialog.confirm(opts)
               : Promise.resolve(false);
+          },
+          prompt(opts) {
+            return app.dialog && typeof app.dialog.prompt === 'function'
+              ? app.dialog.prompt(opts)
+              : Promise.resolve(null);
           }
         }),
         toast(message, type = 'info') {
@@ -124,6 +129,19 @@
         comp: Object.freeze({
           getActiveId() { return app.activeCompId || null; },
           getZoom() { return app.viewport ? Number(app.viewport.zoom) || 2 : 2; },
+          getCompZoom() {
+            const ms = app.mapState;
+            if (ms && typeof ms.getCompZoom === 'function') return Number(ms.getCompZoom()) || 2;
+            if (ms && Number.isFinite(ms.compZoom)) return Number(ms.compZoom);
+            return app.viewport ? Number(app.viewport.zoom) || 2 : 2;
+          },
+          getSize() {
+            const ms = app.mapState;
+            return {
+              width: (ms && Number(ms.compWidth)) || 1920,
+              height: (ms && Number(ms.compHeight)) || 1080
+            };
+          },
           getCenter() {
             return app.viewport
               ? { lat: Number(app.viewport.centerLat) || 0, lng: Number(app.viewport.centerLng) || 0 }
@@ -163,6 +181,27 @@
               return app.previewController.setMode(mode, opts);
             }
             return null;
+          },
+          previewPose(cam) {
+            if (!app.session || typeof app.session.setCamera !== 'function') return false;
+            const run = () => {
+              if (app.syncEngine) app.syncEngine.isApplyingAeState = true;
+              try { app.session.setCamera(cam, { origin: 'preview' }); }
+              finally { if (app.syncEngine) app.syncEngine.isApplyingAeState = false; }
+            };
+            if (app.coordinator && typeof app.coordinator.withViewportSuppressed === 'function') {
+              app.coordinator.withViewportSuppressed(run);
+            } else {
+              run();
+            }
+            return true;
+          },
+          queueTrajectoryPreview() {
+            if (app.syncManager && typeof app.syncManager.queueTrajectoryPreview === 'function') {
+              app.syncManager.queueTrajectoryPreview();
+              return true;
+            }
+            return false;
           }
         }),
         features: Object.freeze({
@@ -210,6 +249,15 @@
             return app.featureTypeRegistry && typeof app.featureTypeRegistry.get === 'function'
               ? app.featureTypeRegistry.get(type)
               : null;
+          },
+          buildGeoJSONPreviewPayload(validation, name, opts) {
+            if (typeof GeoJSONPayloadBuilder !== 'undefined' && typeof GeoJSONPayloadBuilder.buildGeoJSONPreviewPayload === 'function') {
+              return GeoJSONPayloadBuilder.buildGeoJSONPreviewPayload(validation, name, opts);
+            }
+            if (app.vectorMapManager && typeof app.vectorMapManager.buildGeoJSONPreviewPayload === 'function') {
+              return app.vectorMapManager.buildGeoJSONPreviewPayload(validation, name, opts);
+            }
+            return null;
           }
         }),
         search: Object.freeze({
@@ -227,6 +275,19 @@
               return app.geoDataRepository.searchPlaces(query, limit);
             }
             return [];
+          },
+          findNearestCity(lat, lng, maxDeg) {
+            if (app.geoDataRepository && typeof app.geoDataRepository.findNearestCity === 'function') {
+              try { return app.geoDataRepository.findNearestCity(lat, lng, maxDeg); } catch (_e) { return null; }
+            }
+            return null;
+          },
+          resolveOfflineCountry(lat, lng) {
+            const hud = app.locationHudController;
+            if (hud && typeof hud.resolveOfflineCountry === 'function') {
+              try { return hud.resolveOfflineCountry(lat, lng); } catch (_e) { return null; }
+            }
+            return null;
           }
         }),
         studios: Object.freeze({

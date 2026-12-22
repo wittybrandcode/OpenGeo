@@ -86,10 +86,14 @@ function opengeoProjectMapDescriptor(comp, activeCompId) {
   var camera = null;
   try {
     effects = controller.property('ADBE Effect Parade');
+    var pitchFx = effects.property('Pitch');
+    var bearingFx = effects.property('Bearing');
     camera = {
       lat: Number(effects.property('Latitude').property(1).valueAtTime(comp.time, false)),
       lng: Number(effects.property('Longitude').property(1).valueAtTime(comp.time, false)),
-      zoom: Number(effects.property('Zoom').property(1).valueAtTime(comp.time, false))
+      zoom: Number(effects.property('Zoom').property(1).valueAtTime(comp.time, false)),
+      pitch: pitchFx ? Number(pitchFx.property(1).valueAtTime(comp.time, false)) : 0,
+      bearing: bearingFx ? Number(bearingFx.property(1).valueAtTime(comp.time, false)) : 0
     };
   } catch (cameraError) {
     /* camera effect property lookup fallback */
@@ -191,7 +195,7 @@ function opengeoListProjectMaps() {
 
 function opengeoOpenProjectMap(compId, documentId) {
   try {
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp) return 'error: [MAP_NOT_FOUND] OpenGeo map composition was not found';
     var controller = findLayerByComment(comp, 'opengeo:controller');
     if (!controller) return 'error: [MAP_CONTROLLER_MISSING] OpenGeo map controller is missing';
@@ -202,6 +206,11 @@ function opengeoOpenProjectMap(compId, documentId) {
       return 'error: [MAP_IDENTITY_MISMATCH] OpenGeo map identity does not match the selected composition';
     }
     comp.openInViewer();
+    if (typeof OPEN_GEO_ACTIVE_STATE_CACHE !== 'undefined' && OPEN_GEO_ACTIVE_STATE_CACHE) {
+      OPEN_GEO_ACTIVE_STATE_CACHE.activeItemId = null;
+      OPEN_GEO_ACTIVE_STATE_CACHE.comp = null;
+      OPEN_GEO_ACTIVE_STATE_CACHE.controller = null;
+    }
     descriptor = opengeoProjectMapDescriptor(comp, comp.id);
     return JSON.stringify(descriptor || { compId: comp.id, documentId: actualDocument, active: true });
   } catch (error) {
@@ -212,7 +221,7 @@ function opengeoOpenProjectMap(compId, documentId) {
 function opengeoPrepareProjectMapThumbnail(compId, documentId) {
   try {
     if (!app.project || !app.project.file) return 'error: [PROJECT_NOT_SAVED] Save the After Effects project first';
-    var comp = ensureComp(compId);
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!comp || !(comp instanceof CompItem)) return 'error: [MAP_NOT_FOUND] OpenGeo map composition was not found';
     var controller = findLayerByComment(comp, 'opengeo:controller');
     if (!controller) return 'error: [MAP_CONTROLLER_MISSING] OpenGeo map controller is missing';
@@ -312,7 +321,7 @@ function opengeoGenerateDuplicateName(baseDisplayName) {
 function opengeoDuplicateProjectMap(compId, documentId) {
   try {
     if (!app.project) return 'error: [PROJECT_NOT_FOUND] No active project in After Effects';
-    var sourceComp = ensureComp(compId);
+    var sourceComp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
     if (!sourceComp || !(sourceComp instanceof CompItem)) {
       return 'error: [MAP_NOT_FOUND] OpenGeo map composition was not found';
     }
@@ -488,7 +497,7 @@ function opengeoDuplicateProjectMap(compId, documentId) {
           try {
             var depLayer = newOuterComp.layer(dIdx);
             var depComment = depLayer ? String(depLayer.comment || '') : '';
-            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment.indexOf('opengeo:pin_child:') === 0 || depComment === 'opengeo:camera_orbit' || depComment === 'opengeo:camera') {
+            if (depComment.indexOf('opengeo:feature:') === 0 || depComment.indexOf('opengeo:vector:') === 0 || depComment.indexOf('opengeo:pin:') === 0 || depComment.indexOf('opengeo:pin_child:') === 0 || depComment === 'opengeo:camera_orbit' || depComment === 'opengeo:camera') {
               var walkedAny = false;
               for (var rg = 0; rg < rootGroups.length; rg++) {
                 try {

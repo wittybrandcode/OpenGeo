@@ -2824,7 +2824,7 @@ async function test(name, fn) {
     // 1. Registry + topological Ring validation + 100% script/style/host coverage
     const asmCheck = assembler.assembleSystems({ check: true });
     assert.strictEqual(asmCheck.ok, true);
-    assert.strictEqual(asmCheck.counts.systems, 13, 'Registry must declare Ring 0 kernel + 12 domain systems');
+    assert.strictEqual(asmCheck.counts.systems, 14, 'Registry must declare Ring 0 kernel + 13 domain systems');
     assert.ok(asmCheck.counts.scripts >= 95 && asmCheck.counts.hostIncludes >= 17 && asmCheck.counts.commands >= 33);
 
     // Negative test: Ring 2 depending on another Ring 2 system must be rejected by validateTopology
@@ -2847,7 +2847,7 @@ async function test(name, fn) {
     // 2. Full B-01..B-07 Architectural Boundary Audit must pass with 0 violations
     const bRes = boundary.auditBoundaries();
     assert.strictEqual(bRes.ok, true);
-    assert.strictEqual(bRes.ring2Systems, 6, 'All 6 Ring-2 independent systems must be audited');
+    assert.strictEqual(bRes.ring2Systems, 7, 'All 7 Ring-2 independent systems must be audited');
 
     // 3. Verify Path Studio is 100% decoupled from Route/GeoJSON CSS classes (uses Ring 0 .og-studio-* only)
     const pathHtml = fs.readFileSync(path.join(root, 'client/partials/08-modal-path-studio.html'), 'utf8');
@@ -2963,9 +2963,9 @@ async function test(name, fn) {
     const { auditSecurity } = require(path.join(root, 'scripts/security-audit.js'));
     const { resolveTargetSystems } = require(path.join(root, 'scripts/test-system.js'));
 
-    // 1. All 13 vertical system manifests exist, have handbooks, and match registry 1:1
+    // 1. All 14 vertical system manifests exist, have handbooks, and match registry 1:1
     const manifests = loadSystemManifests();
-    assert.strictEqual(manifests.length, 13, 'Must discover all 13 vertical systems under systems/*/system.manifest.json');
+    assert.strictEqual(manifests.length, 14, 'Must discover all 14 vertical systems under systems/*/system.manifest.json');
     for (const m of manifests) {
       assert.strictEqual(fs.existsSync(path.join(root, 'systems', m.id, 'README.md')), true, `Missing README.md for ${m.id}`);
       assert.ok(Array.isArray(m.tests) && m.tests.some(t => t.includes('.isolation.test.js')), `${m.id} must declare its isolation test`);
@@ -2974,10 +2974,10 @@ async function test(name, fn) {
     // 2. Assembler parity check + strict B-01..B-08 boundary audit (zero exceptions)
     const asm = assembleSystems({ check: true });
     assert.strictEqual(asm.ok, true);
-    assert.strictEqual(asm.manifests, 13);
+    assert.strictEqual(asm.manifests, 14);
     const bRes = auditBoundaries();
     assert.strictEqual(bRes.ok, true);
-    assert.strictEqual(bRes.manifests, 13);
+    assert.strictEqual(bRes.manifests, 14);
 
     // 3. Manifest-driven security audit derives exact fetch/XHR capabilities from system.manifest.json
     const secRes = auditSecurity();
@@ -2994,7 +2994,7 @@ async function test(name, fn) {
     // 4. test:system CLI resolves short names and full IDs cleanly
     assert.strictEqual(resolveTargetSystems('path-studio', manifests)[0].id, '11-path-studio');
     assert.strictEqual(resolveTargetSystems('10-route-arc-studio', manifests)[0].id, '10-route-arc-studio');
-    assert.strictEqual(resolveTargetSystems('all', manifests).length, 13);
+    assert.strictEqual(resolveTargetSystems('all', manifests).length, 14);
 
     // 5. Practical developer architecture handbook exists
     assert.strictEqual(fs.existsSync(path.join(root, 'docs/SYSTEMS_ARCHITECTURE_GUIDE.md')), true);
@@ -4268,7 +4268,7 @@ async function test(name, fn) {
       return out;
     };
     const jsxFiles = walkJsx(path.join(root, 'host/modules'));
-    assert.strictEqual(jsxFiles.length, 30, 'Expected 30 ExtendScript modules under host/modules');
+    assert.strictEqual(jsxFiles.length, 31, 'Expected 31 ExtendScript modules under host/modules');
     for (const f of jsxFiles) {
       const src = fs.readFileSync(f, 'utf8');
       const rel = path.relative(root, f).replace(/\\/g, '/');
@@ -4446,7 +4446,7 @@ async function test(name, fn) {
       ['client/css/modules/13c-studio-controls.css', /\.og-studio-tab-btn\s*\{[^}]*border:\s*none;/],
       ['client/css/modules/13c-studio-controls.css', /\.og-studio-pill-toggle span\s*\{[^}]*border:\s*none;/],
       ['client/css/modules/13c-studio-controls.css', /\.og-studio-btn\s*\{[^}]*border:\s*none;/],
-      ['client/css/modules/06-bottom-bar.css', /\.sovereign-finalize-btn\s*\{[^}]*border:\s*none\s*!important;/],
+      ['client/css/modules/06-bottom-bar.css', /\.sovereign-finalize-btn\s*\{[^}]*border:\s*none(?:\s*!important)?;/],
       ['client/css/modules/09-settings.css', /\.comp-btn-primary\s*\{[^}]*border:\s*none;/],
       ['client/css/modules/09-settings.css', /\.comp-btn-secondary\s*\{[^}]*border:\s*none;/],
       ['client/css/modules/10-dialogs.css', /\.opengeo-dialog-btn\s*\{[^}]*border:\s*none;/],

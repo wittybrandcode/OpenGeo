@@ -2,7 +2,7 @@
 /**
  * OpenGeo — Deterministic Systems Assembler & Manifest-Driven Registry Validator
  *
- * Single Source of Truth: `systems/<id>/system.manifest.json` (13 vertical systems).
+ * Single Source of Truth: `systems/<id>/system.manifest.json` (14 vertical systems).
  * - In build mode (`npm run assemble`): loads all per-system manifests, validates
  *   Ring topology (Ring 0 -> Ring 1 -> Ring 2) & 100% asset/script/style/host coverage,
  *   syncs `config/systems.registry.json`, and compiles `client/index.html`.

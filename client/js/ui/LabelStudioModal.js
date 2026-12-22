@@ -815,6 +815,7 @@
     }
 
     dispose() {
+      this.close();
       this._stopAnim();
       if (this._unsubLabels) { try { this._unsubLabels(); } catch (_e) {} this._unsubLabels = null; }
       if (this._unsubPalette) { try { this._unsubPalette(); } catch (_e) {} this._unsubPalette = null; }

@@ -173,6 +173,7 @@ class App {
     this.routeArcModal = typeof RouteArcModal !== 'undefined' ? new RouteArcModal(this) : null;
     this.roadRoutingService = typeof RoadRoutingService !== 'undefined' ? new RoadRoutingService() : null;
     this.pathStudioModal = typeof PathStudioModal !== 'undefined' ? new PathStudioModal(this) : null;
+    this.cameraMotionModal = typeof CameraMotionModal !== 'undefined' ? new CameraMotionModal(this) : null;
     this._registerFeatureAdapters();
     this.tooltipManager = typeof TooltipManager !== 'undefined' ? (window.globalTooltipManager || new TooltipManager()) : null;
     if (this.tooltipManager) this.tooltipManager.init();
@@ -302,6 +303,7 @@ class App {
     if (this.geoJSONImportModal && typeof this.geoJSONImportModal.dispose === 'function') this.geoJSONImportModal.dispose();
     if (this.routeArcModal && typeof this.routeArcModal.dispose === 'function') this.routeArcModal.dispose();
     if (this.pathStudioModal && typeof this.pathStudioModal.dispose === 'function') this.pathStudioModal.dispose();
+    if (this.cameraMotionModal && typeof this.cameraMotionModal.dispose === 'function') this.cameraMotionModal.dispose();
     if (this.studioWorkspace && typeof this.studioWorkspace.dispose === 'function') this.studioWorkspace.dispose();
     if (this.busyOverlay && typeof this.busyOverlay.dispose === 'function') this.busyOverlay.dispose();
     if (this.labelStudioModal && typeof this.labelStudioModal.dispose === 'function') this.labelStudioModal.dispose();

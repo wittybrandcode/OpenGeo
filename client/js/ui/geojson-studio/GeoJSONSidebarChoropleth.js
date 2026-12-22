@@ -240,13 +240,17 @@
       const app = this.app, fid = this._editingFeatureId, lp = app && app.systemContext && app.systemContext.livePatch;
       if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !this._canGeoJSONLivePatch()) return;
       lp.schedule(`geojson:${fid}`, async () => {
-        if (this._editingFeatureId !== fid || !this._canGeoJSONLivePatch() || !app.vectorMapManager || !app.featureManager) return false;
+        if (this._editingFeatureId !== fid || !this._canGeoJSONLivePatch() || !app.featureManager) return false;
         const selected = this.features.filter(f => f.selected);
         if (!selected.length) return false;
         const createLabels = this._elements.optLabels ? this._elements.optLabels.checked : true, standUpright = this._elements.optUpright ? Boolean(this._elements.optUpright.checked) : false;
         const blocName = this._elements.blocName ? this._elements.blocName.value.trim() : 'Unified Bloc', blocColor = this._elements.blocColor ? this._elements.blocColor.value : '#10b981';
         const importConfig = { mode: this.activeMode, editingFeatureId: fid, selectedFeatures: selected.map(s => s.rawFeature), featureMetas: selected, createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true };
-        const previewPayload = app.vectorMapManager.buildGeoJSONPreviewPayload(this.validation, (this.fileInfo && this.fileInfo.name) || 'GeoJSON', { importConfig });
+        const featCtx = app && app.systemContext && app.systemContext.features;
+        const previewPayload = featCtx && typeof featCtx.buildGeoJSONPreviewPayload === 'function'
+          ? featCtx.buildGeoJSONPreviewPayload(this.validation, (this.fileInfo && this.fileInfo.name) || 'GeoJSON', { importConfig })
+          : null;
+        if (!previewPayload) return false;
         const ok = await app.featureManager.patchGeoJSONStylesLive(fid, previewPayload, { showLabel: createLabels, standUpright });
         if (ok && typeof app.featureManager.saveGeoJSONStudioSource === 'function') {
           try { await app.featureManager.saveGeoJSONStudioSource(fid, this.validation, this.fileInfo, { mode: this.activeMode, selectedRawIndices: selected.map(s => s.rawIndex), featureMetas: selected.map(s => ({ rawIndex: s.rawIndex, name: s.name, fillColor: s.fillColor, fillOpacity: s.fillOpacity, strokeColor: s.strokeColor })), createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true }); } catch (_psErr) {}

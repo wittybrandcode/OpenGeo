@@ -315,7 +315,7 @@
   height: 14px;
   border-radius: 0px;
   background: var(--accent-default, #10b981);
-  border: 1px solid #d1fae5;
+  border: none;
   cursor: pointer;
   transition: background 0.1s ease;
 }

@@ -662,9 +662,9 @@
      */
     _resolveQuickPlaceName(lat, lng, fallback) {
       try {
-        const repo = this.app && this.app.geoDataRepository;
-        if (repo && typeof repo.findNearestCity === 'function') {
-          const city = repo.findNearestCity(lat, lng, 1.2);
+        const searchCtx = this.app && this.app.systemContext && this.app.systemContext.search;
+        if (searchCtx && typeof searchCtx.findNearestCity === 'function') {
+          const city = searchCtx.findNearestCity(lat, lng, 1.2);
           if (city && city.name) return city.name;
         }
       } catch (_e) {}
@@ -727,20 +727,18 @@
     }
 
     _trySuggestLocationName(role, lat, lng) {
-      const repo = this.app && this.app.geoDataRepository;
-      if (!repo) return;
+      const searchCtx = this.app && this.app.systemContext && this.app.systemContext.search;
+      if (!searchCtx) return;
       try {
-        // Prefer nearest offline city within ~1.2 deg, then fallback to country name
-        if (typeof repo.findNearestCity === 'function') {
-          const city = repo.findNearestCity(lat, lng, 1.2);
+        if (typeof searchCtx.findNearestCity === 'function') {
+          const city = searchCtx.findNearestCity(lat, lng, 1.2);
           if (city && city.name) {
             this._applySuggestedName(role, city.name);
             return;
           }
         }
-        const locHud = this.app && this.app.locationHudController;
-        if (locHud && typeof locHud._resolveOfflineCountry === 'function') {
-          const c = locHud._resolveOfflineCountry(lat, lng);
+        if (typeof searchCtx.resolveOfflineCountry === 'function') {
+          const c = searchCtx.resolveOfflineCountry(lat, lng);
           if (c && (c.name || c.NAME)) {
             this._applySuggestedName(role, c.name || c.NAME);
           }

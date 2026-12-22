@@ -1,0 +1,239 @@
+  <div id="camera-motion-modal" class="cm-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cm-modal-title">
+    <section class="cm-panel" id="cm-panel" tabindex="-1">
+      <div class="cm-accent" aria-hidden="true"></div>
+
+      <header class="cm-header">
+        <div class="cm-title-wrap">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" class="cm-logo">
+          <div class="cm-title-copy">
+            <div class="cm-title-row">
+              <strong id="cm-modal-title">Camera Motion Studio</strong>
+              <span id="cm-header-badge" class="cm-header-badge">1-Shot</span>
+            </div>
+            <span class="cm-subtitle">Calibrated 5-DOF camera choreography &amp; Start / End framing</span>
+          </div>
+        </div>
+        <div class="cm-header-actions">
+          <button type="button" id="cm-reset-btn" class="cm-icon-btn" title="Reset preset parameters to defaults" aria-label="Reset preset parameters">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <button type="button" id="cm-close-btn" class="cm-icon-btn cm-close-btn" title="Close Camera Motion Studio" aria-label="Close Camera Motion Studio">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="cm-workspace">
+        <!-- Left Rail: Categories & Preset Cards -->
+        <aside class="cm-preset-rail" aria-label="Camera motion presets">
+          <div class="cm-cat-tabs" id="cm-cat-tabs"></div>
+          <div class="cm-preset-list" id="cm-preset-list"></div>
+        </aside>
+
+        <!-- Center Stage: Always-Visible Start/End Framing Bar + Live Satellite Comp Frame + Transport -->
+        <main class="cm-stage">
+          <div class="cm-shot-bar">
+            <div class="cm-shot-bar-row">
+              <!-- Unified Live Viewfinder / Map Pins Switcher (ALWAYS VISIBLE) -->
+              <div class="cm-bar-group" id="cm-unified-ab-bar">
+                <div class="cm-seg-group cm-stage-mode-seg" id="cm-mode-switcher" role="group" aria-label="Camera shot framing mode">
+                  <button type="button" id="cm-stage-a" class="cm-seg-btn cm-stage-a active" title="Frame Start Shot A live on screen (pan, zoom, tilt, or double-click)" aria-label="Frame Start Shot A">
+                    <span class="cm-dot cm-dot-a"></span>
+                    <span id="cm-stage-a-label">Target Frame</span>
+                  </button>
+                  <button type="button" id="cm-stage-b" class="cm-seg-btn cm-stage-b" title="Frame End Shot B live on screen (auto-promotes 1-shot presets to Fly-To)" aria-label="Frame End Shot B">
+                    <span class="cm-dot cm-dot-b"></span>
+                    <span id="cm-stage-b-label">+ End B</span>
+                  </button>
+                  <button type="button" id="cm-stage-map" class="cm-seg-btn cm-stage-map" title="Overview map: drag A/B pins or click to place points directly" aria-label="Map Pins overview mode">
+                    <i data-lucide="map-pin"></i>
+                    <span>Map Pins</span>
+                  </button>
+                </div>
+                <div class="cm-bar-group" id="cm-dual-actions" style="display: none;">
+                  <button type="button" id="cm-swap-ab" class="cm-icon-btn cm-swap-btn" title="Swap Start (A) and End (B)" aria-label="Swap A and B">
+                    <i data-lucide="arrow-left-right"></i>
+                  </button>
+                  <button type="button" id="cm-from-ae-keys" class="cm-tool-btn" title="Import Start (A) and End (B) from existing AE timeline keyframes" aria-label="Import from AE keyframes">
+                    <i data-lucide="key-round"></i>
+                    <span>AE Keys</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Anchor Role Pills (Shown on 1-Shot presets) -->
+              <div class="cm-bar-group" id="cm-single-bar">
+                <div class="cm-seg-group">
+                  <button type="button" id="cm-role-end" class="cm-seg-btn active" title="Lock current framing as final landing shot" aria-label="Land here">Land Here</button>
+                  <button type="button" id="cm-role-start" class="cm-seg-btn" title="Lock current framing as starting shot" aria-label="Start here">Start Here</button>
+                </div>
+              </div>
+
+              <!-- Feature-Tracking Controls (Shown on Scene presets) -->
+              <div class="cm-bar-group" id="cm-feature-bar" style="display: none;">
+                <select id="cm-feature-select" class="cm-select cm-feature-select" title="Select a scene region, arc, path, or pin to track" aria-label="Select target scene feature">
+                  <option value="">No scene features found</option>
+                </select>
+                <div class="cm-seg-group" id="cm-framing-group">
+                  <button type="button" data-framing="overview" class="cm-seg-btn" title="Overview framing covering the entire feature" aria-label="Overview Fit">Overview</button>
+                  <button type="button" data-framing="lead" class="cm-seg-btn" title="Overhead smooth tracking follow" aria-label="Lead Follow">Lead</button>
+                  <button type="button" data-framing="chase" class="cm-seg-btn active" title="3D tilted chase camera following tangent bearing" aria-label="3D Chase Cam">3D Chase</button>
+                </div>
+              </div>
+
+              <!-- Global Quick Search -->
+              <div class="cm-search-wrap" id="cm-search-wrap">
+                <input type="text" id="cm-search-input" class="cm-search-input" placeholder="Search place or coords..." title="Jump to a city, country, or coordinates in the active viewfinder or overview map" aria-label="Search place or coordinates">
+                <div id="cm-search-results" class="cm-search-results" style="display: none;"></div>
+              </div>
+            </div>
+            <div id="cm-single-summary" class="cm-single-summary"></div>
+          </div>
+
+          <div class="cm-canvas-pane" id="cm-canvas-pane">
+            <canvas id="cm-canvas" class="cm-canvas"></canvas>
+            <div class="cm-live-badge mode-a" id="cm-live-badge">LIVE · Target Frame — Drag to pan · Wheel to zoom · Right-drag tilt · Dbl-click center</div>
+            <div class="cm-map-tools" id="cm-map-tools" style="display: none;" role="group" aria-label="Map Pins interaction tools">
+              <button type="button" id="cm-map-drag" class="cm-map-tool-btn active" title="Drag A/B pins on the map or pan empty space" aria-label="Drag pins mode">Drag Pins</button>
+              <button type="button" id="cm-map-place-a" class="cm-map-tool-btn cm-map-tool-a" title="Click anywhere on map to move Start Pin A" aria-label="Click to place A">Click -&gt; A</button>
+              <button type="button" id="cm-map-place-b" class="cm-map-tool-btn cm-map-tool-b" title="Click anywhere on map to move End Pin B" aria-label="Click to place B">Click -&gt; B</button>
+            </div>
+            <div class="cm-hud-pill" id="cm-hud-pill">0.00, 0.00 · Z4.0 · P0° · B0°</div>
+            <div class="cm-map-zoom-controls">
+              <button type="button" id="cm-zoom-in" class="cm-zoom-btn" title="Zoom in preview map" aria-label="Zoom in">+</button>
+              <button type="button" id="cm-zoom-out" class="cm-zoom-btn" title="Zoom out preview map" aria-label="Zoom out">-</button>
+              <button type="button" id="cm-reset-3d-btn" class="cm-zoom-btn cm-zoom-text" title="Reset camera Pitch and Bearing to 0 degrees" aria-label="Reset 3D orientation">3D</button>
+              <button type="button" id="cm-fit-btn" class="cm-zoom-btn" title="Fit motion trajectory inside composition frame" aria-label="Fit view">
+                <i data-lucide="maximize-2"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="cm-transport-bar">
+            <button type="button" id="cm-play-btn" class="cm-play-btn" title="Play or pause motion preview" aria-label="Play motion preview">
+              <i data-lucide="play"></i>
+              <span id="cm-play-label">Play</span>
+            </button>
+            <input type="range" id="cm-scrub-slider" class="cm-scrub-slider" min="0" max="1000" value="0" title="Scrub camera motion timeline" aria-label="Scrub camera motion timeline">
+            <span id="cm-timecode" class="cm-timecode">0.00s / 4.00s</span>
+            <span id="cm-budget-badge" class="cm-budget-badge low" title="Estimated tile download complexity for Finalize">Low tiles</span>
+          </div>
+        </main>
+
+        <!-- Right Inspector: ALWAYS-VISIBLE Start (A) & End (B) Shot Cards + Fine-Tune + Motion Params + AE Timeline -->
+        <aside class="cm-inspector" aria-label="Camera motion inspector">
+          <div id="cm-shot-cards" class="cm-shot-cards">
+            <div class="cm-shot-card selected" id="cm-shot-a-card" data-shot-card="A">
+              <div class="cm-shot-card-head">
+                <span class="cm-shot-tag cm-tag-a"><span id="cm-card-a-title">Target Frame</span> <em id="cm-a-status-tag" class="cm-status-tag">Editing</em></span>
+              </div>
+              <img id="cm-thumb-a" class="cm-shot-thumb" alt="Start A preview" style="display: none;">
+              <div id="cm-meta-a" class="cm-shot-meta">36.75, 3.05 · Z6.0</div>
+              <select id="cm-scene-a" class="cm-select cm-full-select" title="Assign Start A from a scene feature" aria-label="Start A from scene">
+                <option value="">From scene...</option>
+              </select>
+            </div>
+
+            <div class="cm-shot-card unset" id="cm-shot-b-card" data-shot-card="B" style="display: none;">
+              <div class="cm-shot-card-head">
+                <span class="cm-shot-tag cm-tag-b">End · B <em id="cm-b-auto-tag" class="cm-auto-tag">Click to frame</em></span>
+              </div>
+              <img id="cm-thumb-b" class="cm-shot-thumb" alt="End B preview" style="display: none;">
+              <div id="cm-meta-b" class="cm-shot-meta">Click to frame End B</div>
+              <select id="cm-scene-b" class="cm-select cm-full-select" title="Assign End B from a scene feature" aria-label="End B from scene">
+                <option value="">From scene...</option>
+              </select>
+            </div>
+
+            <div class="cm-inspector-section cm-active-shot-editor" id="cm-active-shot-editor">
+              <div class="cm-section-title" id="cm-editor-title">Fine-Tune Start A</div>
+              <div class="cm-field-grid cm-tri-grid">
+                <label class="cm-field">
+                  <span>Zoom</span>
+                  <input type="number" id="cm-shot-zoom" class="cm-input" min="1" max="22" step="0.2" value="6" aria-label="Active shot zoom">
+                </label>
+                <label class="cm-field">
+                  <span>Pitch°</span>
+                  <input type="number" id="cm-shot-pitch" class="cm-input" min="0" max="45" step="1" value="0" aria-label="Active shot pitch">
+                </label>
+                <label class="cm-field">
+                  <span>Bear°</span>
+                  <input type="number" id="cm-shot-bearing" class="cm-input" min="0" max="359" step="5" value="0" aria-label="Active shot bearing">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-inspector-section">
+            <div class="cm-section-title">Motion Parameters</div>
+            <div class="cm-field-grid">
+              <label class="cm-field">
+                <span>Duration (s)</span>
+                <input type="number" id="cm-duration" class="cm-input" min="0.4" max="30" step="0.2" value="4.0" aria-label="Duration in seconds">
+              </label>
+              <label class="cm-field">
+                <span id="cm-strength-label">Zoom Delta</span>
+                <input type="number" id="cm-strength" class="cm-input" min="-8" max="8" step="0.2" value="1.8" aria-label="Zoom strength">
+              </label>
+              <label class="cm-field">
+                <span>3D Pitch (°)</span>
+                <input type="number" id="cm-tilt" class="cm-input" min="0" max="45" step="1" value="32" aria-label="3D Pitch angle">
+              </label>
+              <label class="cm-field">
+                <span id="cm-orbit-label">Bearing (°)</span>
+                <input type="number" id="cm-orbit" class="cm-input" min="-360" max="360" step="5" value="10" aria-label="Bearing or orbit sweep">
+              </label>
+            </div>
+            <label class="cm-field cm-full-field" id="cm-dip-field" style="display: none;">
+              <span>Parabolic Arc Height (<strong id="cm-dip-val">100%</strong>)</span>
+              <input type="range" id="cm-dip" class="cm-range" min="0" max="150" step="5" value="100" aria-label="Parabolic flight dip strength">
+            </label>
+            <label class="cm-field cm-full-field">
+              <span>Easing Curve</span>
+              <select id="cm-easing-select" class="cm-select cm-full-select" title="Select per-channel temporal easing profile" aria-label="Easing curve"></select>
+            </label>
+          </div>
+
+          <div class="cm-inspector-section">
+            <div class="cm-section-title">After Effects Timeline</div>
+            <div id="cm-ae-timeline-info" class="cm-ae-timeline-info">AE Playhead: -- · Open comp to sync</div>
+            <div class="cm-field cm-full-field">
+              <span>Control Mode</span>
+              <div class="cm-seg-group cm-mode-seg" role="group" aria-label="Camera animation control mode">
+                <button type="button" id="cm-mode-keyframes" class="cm-seg-btn active" title="Write native AE keyframes on camera sliders (Graph Editor and chained moves)" aria-label="Keyframes mode">Keyframes</button>
+                <button type="button" id="cm-mode-markers" class="cm-seg-btn" title="Drive camera with draggable CAM IN and CAM OUT layer markers (zero keyframes, instant retime)" aria-label="Markers mode">Markers (IN/OUT)</button>
+              </div>
+              <span id="cm-mode-hint" class="cm-mode-hint">Native AE keyframes · Graph Editor &amp; chained moves</span>
+            </div>
+            <label class="cm-field cm-full-field" id="cm-apply-mode-field">
+              <span>Apply Mode</span>
+              <select id="cm-apply-mode" class="cm-select cm-full-select" title="Choose how keyframes are placed on the AE timeline" aria-label="Timeline apply mode">
+                <option value="replace-all" selected>Replace Existing Keys (Clean Timeline)</option>
+                <option value="replace-range">Replace Overlapping Range</option>
+                <option value="insert">Keep Existing &amp; Insert at Playhead</option>
+              </select>
+            </label>
+            <label class="cm-check-row" id="cm-markers-row" title="Place draggable CAM IN and CAM OUT markers linked to keyframes so moving the markers moves and stretches the motion">
+              <input type="checkbox" id="cm-add-markers" checked>
+              <span>Link CAM IN / OUT Markers to Keyframes</span>
+            </label>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="cm-footer">
+        <span id="cm-footer-hint" class="cm-footer-hint">Frame Start A &amp; End B live on screen, or drag pins in Map Pins mode, then Apply Motion.</span>
+        <div class="cm-footer-actions">
+          <button type="button" id="cm-preview-main-btn" class="cm-footer-btn" title="Temporarily animate the main OpenGeo viewport and restore it afterwards" aria-label="Preview on main map">
+            <i data-lucide="monitor-play"></i>
+            <span>Preview Main</span>
+          </button>
+          <button type="button" id="cm-cancel-btn" class="cm-footer-btn" title="Cancel and close Camera Motion Studio" aria-label="Cancel">Cancel</button>
+          <button type="button" id="cm-apply-btn" class="cm-footer-btn cm-apply-btn" title="Write keyframes or markers directly to the active After Effects composition" aria-label="Apply motion to After Effects">
+            <i data-lucide="clapperboard"></i>
+            <span>Apply Motion</span>
+          </button>
+        </div>
+      </footer>
+    </section>
+  </div>

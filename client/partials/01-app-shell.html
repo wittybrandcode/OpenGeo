@@ -17,10 +17,10 @@
 
       <div class="toolbar-divider"></div>
 
-      <button class="toolbar-btn" id="zoom-in" title="Zoom In">
+      <button type="button" class="toolbar-btn" id="zoom-in" title="Zoom In" aria-label="Zoom In">
         <i data-lucide="zoom-in"></i>
       </button>
-      <button class="toolbar-btn" id="zoom-out" title="Zoom Out">
+      <button type="button" class="toolbar-btn" id="zoom-out" title="Zoom Out" aria-label="Zoom Out">
         <i data-lucide="zoom-out"></i>
       </button>
       
@@ -41,13 +41,13 @@
         </select>
       </div>
       
-      <button class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings">
+      <button type="button" class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings" aria-label="OpenGeo Settings">
         <i data-lucide="settings"></i>
       </button>
-      <button class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
+      <button type="button" class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
         <i data-lucide="map"></i>
       </button>
-      <button class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
+      <button type="button" class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
         <i data-lucide="layers"></i>
         <span class="toolbar-badge" id="vector-layers-count-badge" style="display:none">0</span>
       </button>
@@ -90,7 +90,7 @@
           </select>
 
           <!-- Sovereign Finalize Button -->
-          <button class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
+          <button type="button" class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
             <svg class="finalize-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
               <path d="M8 1.5L14 4.5L8 7.5L2 4.5L8 1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
               <path d="M2 8L8 11L14 8" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
@@ -175,7 +175,7 @@
           </button>
         </div>
 
-        <button class="center-btn" id="center-btn" title="Center map on current view">
+        <button type="button" class="center-btn" id="center-btn" title="Center map on current view" aria-label="Center map on current view">
           <i data-lucide="locate-fixed"></i>
         </button>
       </div>
@@ -197,10 +197,10 @@
       <div class="search-input-wrapper">
         <i data-lucide="search" class="search-icon"></i>
         <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
-        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;">
+        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;" aria-label="Clear search input">
           <i data-lucide="x"></i>
         </button>
-        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button">
+        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button" aria-label="Paste location link or coordinates from clipboard">
           <i data-lucide="clipboard-paste"></i>
         </button>
       </div>
@@ -215,11 +215,11 @@
           <span class="detected-coords-text" id="detected-coords-text">--°, --°</span>
         </div>
         <div class="detected-badge-actions">
-          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view">
+          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view" aria-label="Jump to location view">
             <i data-lucide="navigation"></i>
             <span>Jump</span>
           </button>
-          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location">
+          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location" aria-label="Create 3D Spatial Pin at this location">
             <i data-lucide="plus"></i>
             <span>Pin</span>
           </button>
@@ -229,7 +229,7 @@
       <div class="search-results" id="search-results">
         <div class="search-results-header">
           <span class="search-results-title">Search Results</span>
-          <button class="settings-close search-results-close-btn" id="search-close-btn" title="Close search results" aria-label="Close search results">
+          <button type="button" class="settings-close search-results-close-btn" id="search-close-btn" title="Close search results" aria-label="Close search results">
             <i data-lucide="x"></i>
           </button>
         </div>
@@ -241,35 +241,35 @@
       <!-- Left Zone: Core Map Features & Styling Studios -->
       <div class="bottom-dock-zone bottom-dock-features">
         <div class="bottom-group bottom-group-features" id="group-data" aria-label="Map features">
-          <button class="bottom-btn bottom-feature-btn feat-geojson" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-geojson" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector" aria-label="Open GeoJSON Import Studio &amp; Map Selector">
             <i data-lucide="file-json"></i>
             <span>GeoJSON</span>
           </button>
           <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
-          <button class="bottom-btn bottom-feature-btn feat-arc" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-arc" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc" aria-label="Draw Great-Circle Geodesic Route Arc">
             <i data-lucide="navigation"></i>
             <span>Arc</span>
           </button>
-          <button class="bottom-btn bottom-feature-btn feat-path" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-path" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)" aria-label="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
             <i data-lucide="route"></i>
             <span>Path</span>
           </button>
-          <button class="bottom-btn bottom-feature-btn feat-pin" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-pin" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE" aria-label="Add Spatial Pin (Null Tracker) at current map position in AE">
             <i data-lucide="map-pin"></i>
             <span>Pin</span>
           </button>
         </div>
 
         <div class="bottom-group bottom-group-style" id="group-styling" aria-label="Layers and styling">
-          <button class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
+          <button type="button" class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition" aria-label="Manage vector maps drawn in this composition">
             <i data-lucide="list-tree"></i>
             <span>Layers</span>
           </button>
-          <button class="bottom-btn bottom-style-btn" id="color-palette-btn" title="Open Color Palette Manager">
+          <button type="button" class="bottom-btn bottom-style-btn" id="color-palette-btn" title="Open Color Palette Manager" aria-label="Open Color Palette Manager">
             <span class="og-pal-mini-chips"><span class="og-pal-mini-chip" style="background:#10b981"></span><span class="og-pal-mini-chip" style="background:#f59e0b"></span><span class="og-pal-mini-chip" style="background:#ef4444"></span></span>
             <span class="og-pal-btn-name">Colors</span>
           </button>
-          <button class="bottom-btn bottom-style-btn feat-labels" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
+          <button type="button" class="bottom-btn bottom-style-btn feat-labels" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)" aria-label="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
             <i data-lucide="tag"></i>
             <span>Labels</span>
           </button>
@@ -281,11 +281,11 @@
       <!-- Right Zone: Complementary Camera Motion & Project Controls -->
       <div class="bottom-dock-zone bottom-dock-utilities">
         <div class="bottom-group bottom-group-motion" id="group-motion" aria-label="Camera motion and keyframes">
-          <button class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
+          <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time" aria-label="Add or update one keyframe at the current AE time">
             <i data-lucide="diamond"></i>
             <span>Add Key</span>
           </button>
-          <button class="bottom-btn bottom-util-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
+          <button type="button" class="bottom-btn bottom-util-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false" aria-label="Record map moves as keyframes at the current AE time">
             <i data-lucide="circle"></i>
             <span id="keyframe-record-label">Record</span>
           </button>
@@ -297,23 +297,27 @@
               <option value="EASE_OUT">Ease Out</option>
               <option value="LINEAR">Linear</option>
             </select>
-            <button class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+            <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
               <i data-lucide="spline"></i>
               <span>Ease</span>
             </button>
           </div>
-          <button class="bottom-btn bottom-util-btn bottom-util-danger" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
+          <button type="button" class="bottom-btn bottom-util-btn cm-dock-btn" id="camera-motion-btn" title="Open Camera Motion Studio (Ready-made 5-DOF presets and A/B flights)" aria-label="Open Camera Motion Studio">
+            <i data-lucide="clapperboard"></i>
+            <span>Motion</span>
+          </button>
+          <button type="button" class="bottom-btn bottom-util-btn bottom-util-danger" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers" aria-label="Clear camera animation keyframes and temporary markers">
             <i data-lucide="trash-2"></i>
             <span>Clear Keys</span>
           </button>
         </div>
 
         <div class="bottom-group bottom-group-project" id="group-project" aria-label="Project maps">
-          <button class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
+          <button type="button" class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project" aria-label="Browse OpenGeo maps in this AE project">
             <i data-lucide="layout-grid"></i>
             <span>Maps</span>
           </button>
-          <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+          <button type="button" class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
             <i data-lucide="plus"></i>
           </button>
         </div>

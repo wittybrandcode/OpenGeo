@@ -144,13 +144,6 @@
 
 .keyframe-record-btn.active svg { fill: currentColor; }
 
-.bottom-divider {
-  width: 1px;
-  height: 16px;
-  background: var(--border-color);
-  opacity: 0.6;
-}
-
 .status-text {
   flex: 1 1 auto;
   margin: 0 4px;
@@ -257,30 +250,33 @@
 }
 
 /* Sovereign primary Finalize button */
+.bottom-btn.sovereign-finalize-btn,
 .sovereign-finalize-btn {
   height: 24px;
-  background: var(--btn-fill-primary, #10b981) !important;
-  color: var(--btn-fill-primary-text, #081510) !important;
-  border: none !important;
+  background: var(--btn-fill-primary, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
+  border: none;
   border-radius: 0px;
   padding: 0 11px 0 9px;
-  font-weight: 700 !important;
-  font-size: 11px !important;
+  font-weight: 700;
+  font-size: 11px;
   letter-spacing: 0.3px;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.14s ease !important;
+  transition: background 0.14s ease;
 }
 
+.bottom-btn.sovereign-finalize-btn:hover,
 .sovereign-finalize-btn:hover {
-  background: var(--btn-fill-primary-hover, #24ca90) !important;
+  background: var(--btn-fill-primary-hover, #24ca90);
 }
 
+.bottom-btn.sovereign-finalize-btn:active,
 .sovereign-finalize-btn:active {
-  background: var(--btn-fill-primary-active, #059669) !important;
+  background: var(--btn-fill-primary-active, #059669);
 }
 
 .sovereign-finalize-btn .finalize-icon {

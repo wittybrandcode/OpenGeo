@@ -878,6 +878,8 @@
     }
 
     dispose() {
+      const lp = this._ctx && this._ctx.livePatch;
+      if (lp && typeof lp.cancel === 'function') lp.cancel('palette:comp');
       this.close();
       if (this._unsubPalette) { try { this._unsubPalette(); } catch (_e) {} this._unsubPalette = null; }
       while (this._cleanups.length) { try { this._cleanups.pop()(); } catch (_e) {} }

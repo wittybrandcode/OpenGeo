@@ -559,6 +559,10 @@ class LocationHudController {
     }, 500);
   }
 
+  resolveOfflineCountry(lat, lng) {
+    return this._resolveOfflineCountry(lat, lng);
+  }
+
   _resolveOfflineCountry(lat, lng) {
     const resolver = this.app.geographyIdentityResolver;
     if (!resolver || !resolver.countries) return null;

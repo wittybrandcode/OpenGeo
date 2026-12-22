@@ -3,12 +3,6 @@
  * Strict 0px flat Adobe-native surfaces, crisp hairlines, high legibility
  * ============================================================================ */
 
-.og-pal-trigger-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .og-pal-mini-chips {
   display: inline-flex;
   align-items: center;
@@ -646,6 +640,19 @@
   }
   .og-pal-token-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .og-pal-body {
+    flex-direction: column;
+  }
+  .og-pal-sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    max-height: 150px;
+    border-right: none;
+    border-bottom: 1px solid #282e38;
   }
 }
 

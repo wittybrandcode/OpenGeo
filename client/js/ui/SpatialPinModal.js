@@ -31,11 +31,13 @@
       this._registryUnsub = null;
       this._scenePrefsUnsub = null;
       this._paletteUnsub = null;
+      this._domCleanups = [];
       this._listen = typeof listenFn === 'function'
         ? listenFn
         : (target, eventName, cb, opts) => {
             if (target && typeof target.addEventListener === 'function') {
               target.addEventListener(eventName, cb, opts);
+              this._domCleanups.push(() => target.removeEventListener(eventName, cb, opts));
             }
           };
     }
@@ -721,6 +723,9 @@
       this.close();
       for (const k of ['_tileBusUnsub', '_registryUnsub', '_scenePrefsUnsub', '_paletteUnsub']) {
         if (this[k]) { try { this[k](); } catch (_e) {} this[k] = null; }
+      }
+      if (Array.isArray(this._domCleanups)) {
+        while (this._domCleanups.length) { try { this._domCleanups.pop()(); } catch (_e) {} }
       }
       if (this.canvasEditor && typeof this.canvasEditor.dispose === 'function') this.canvasEditor.dispose();
       this._bound = false;

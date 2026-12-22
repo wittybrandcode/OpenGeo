@@ -630,7 +630,7 @@
       if (scope.mapStyle === true && pal.mapStyle) {
         const targetSrc = pal.mapStyle.tileSource;
         if (targetSrc && typeof document !== 'undefined') {
-          const sel = document.getElementById('tile-source') || document.getElementById('tile-source-select');
+          const sel = document.getElementById('tile-source');
           if (sel && sel.value !== targetSrc && Array.from(sel.options || []).some((o) => o.value === targetSrc)) {
             sel.value = targetSrc;
             sel.dispatchEvent(new Event('change', { bubbles: true }));

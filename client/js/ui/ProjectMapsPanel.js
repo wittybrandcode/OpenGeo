@@ -97,7 +97,7 @@ class ProjectMapsPanel {
     const revision = ++this._revision;
     this._renderMessage('Scanning the current AE project…', 'loader-circle');
     try {
-      const result = await this.app.aeBridge.invoke('project.listOpenGeoMaps', {}, { timeoutMs: 15000 });
+      const result = await this.aeBridge.invoke('project.listOpenGeoMaps', {}, { timeoutMs: 15000 });
       if (revision !== this._revision || !this.modal.classList.contains('visible')) return;
       const maps = result && Array.isArray(result.maps) ? result.maps : [];
       this._renderMaps(maps, result || {});
@@ -532,7 +532,7 @@ class ProjectMapsPanel {
       operationId: 'thumbnail:' + String(map.documentId), phase: 'started', compId: map.compId
     });
     try {
-      const result = await this.app.aeBridge.invoke('project.prepareOpenGeoMapThumbnail', {
+      const result = await this.aeBridge.invoke('project.prepareOpenGeoMapThumbnail', {
         compId: map.compId,
         documentId: map.documentId
       }, { timeoutMs: 15000 });
@@ -571,7 +571,7 @@ class ProjectMapsPanel {
       try {
         let trajectory = null;
         try {
-          trajectory = await this.app.aeBridge.invoke('trajectory.scan', { compId: map.compId, sampleStep: 1 }, { timeoutMs: 15000 });
+          trajectory = await this.aeBridge.invoke('trajectory.scan', { compId: map.compId, sampleStep: 1 }, { timeoutMs: 15000 });
         } catch (_scanErr) {
           trajectory = null;
         }
@@ -660,7 +660,7 @@ class ProjectMapsPanel {
       });
     }
     try {
-      const duplicated = await this.app.aeBridge.invoke('project.duplicateMap', {
+      const duplicated = await this.aeBridge.invoke('project.duplicateMap', {
         compId: map.compId,
         documentId: map.documentId
       }, { timeoutMs: 30000 });
@@ -706,14 +706,14 @@ class ProjectMapsPanel {
     this._isOpeningMap = true;
     card.disabled = true;
     try {
-      const opened = await this.app.aeBridge.invoke('project.openOpenGeoMap', {
+      const opened = await this.aeBridge.invoke('project.openOpenGeoMap', {
         compId: map.compId, documentId: map.documentId
       }, { timeoutMs: 15000 });
       const compId = opened && opened.compId ? opened.compId : map.compId;
       if (this.app.syncEngine) this.app.syncEngine.setActiveComp(compId);
       else this.app.activeCompId = compId;
       if (this.app.toolbarController) this.app.toolbarController.syncKeyframeRecordingState(compId);
-      await this.app.compositionController.load(compId);
+      await this.compositionController.load(compId);
       this.close();
       globalEventBus.emit('toast:show', { message: `${map.displayName || 'OpenGeo Map'} opened.`, type: 'success', duration: 2200 });
     } catch (error) {
@@ -767,7 +767,8 @@ class ProjectMapsPanel {
   }
 
   dispose() {
-    this._clearAutoPlayTimers();
+    this._clearList();
+    this._previousFocus = null;
     this._revision++;
     this._isOpeningMap = false;
     this._activeMapEntry = null;

@@ -421,11 +421,10 @@
         }
       }
 
-      // 2. Offline GeoDataRepository countries & cities
-      const repo = this.app && this.app.geoDataRepository;
-      if (repo && typeof repo.searchPlaces === 'function') {
+      // 2. Offline places via SystemContext.search (no direct Ring-2 peer access)
+      if (searchCtx && typeof searchCtx.searchLocalPlaces === 'function') {
         try {
-          const found = repo.searchPlaces(q, 8) || [];
+          const found = searchCtx.searchLocalPlaces(q, 8) || [];
           for (let i = 0; i < found.length; i++) {
             const p = found[i];
             if (p && Number.isFinite(p.lat) && Number.isFinite(p.lng)) {
@@ -434,28 +433,6 @@
                 subtitle: p.country || p.type || 'Place',
                 lat: p.lat,
                 lng: p.lng
-              });
-            }
-          }
-        } catch (_e) {}
-      } else if (repo && typeof repo.query === 'function') {
-        try {
-          const countries = repo.query({ dataset: 'countries_50m.json', searchTerm: q }) || [];
-          for (let i = 0; i < Math.min(8, countries.length); i++) {
-            const f = countries[i];
-            const props = (f && f.properties) || {};
-            const lp = f && f.labelPoint;
-            if (lp && Number.isFinite(lp[0]) && Number.isFinite(lp[1])) {
-              const ll = typeof MercatorProjection !== 'undefined' && typeof MercatorProjection.worldToLatLng === 'function'
-                ? MercatorProjection.worldToLatLng(lp[0], lp[1])
-                : (typeof MercatorMath !== 'undefined' && typeof MercatorMath.worldToLatLng === 'function'
-                  ? MercatorMath.worldToLatLng(lp[0], lp[1])
-                  : { lng: (lp[0] / 262144) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - (2 * lp[1]) / 262144))) * (180 / Math.PI) });
-              matches.push({
-                name: props.name || props.NAME || props.ADMIN || q,
-                subtitle: props.iso_a2 || props.ISO_A2 || 'Country',
-                lat: ll.lat,
-                lng: ll.lng
               });
             }
           }

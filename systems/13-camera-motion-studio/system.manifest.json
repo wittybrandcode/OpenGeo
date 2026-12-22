@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "13-camera-motion-studio",
+  "name": "Camera Motion Studio (Ready-Made 5-DOF Camera Presets & A/B Flights)",
+  "ring": 2,
+  "dependsOn": [
+    "00-platform-kernel",
+    "01-map-viewport",
+    "07-feature-registry"
+  ],
+  "cssPrefix": "cm-",
+  "domRootId": "camera-motion-modal",
+  "globals": [
+    "CameraMotionCatalog",
+    "CameraMotionGenerator",
+    "CameraMotionCanvasView",
+    "CameraMotionModal"
+  ],
+  "client": {
+    "partials": [
+      "partials/11-modal-camera-motion.html"
+    ],
+    "styles": [
+      "modules/20-camera-motion.css"
+    ],
+    "scripts": [
+      "js/core/CameraMotionCatalog.js",
+      "js/core/CameraMotionGenerator.js",
+      "js/ui/CameraMotionCanvasView.js",
+      "js/ui/CameraMotionModal.js"
+    ]
+  },
+  "host": {
+    "includes": [
+      "modules/cameraMotionHost.jsx"
+    ],
+    "commands": [
+      "camera.applyMotionPreset",
+      "camera.readKeyframes"
+    ]
+  },
+  "capabilities": {
+    "networkFetch": [],
+    "networkXhr": []
+  },
+  "tests": [
+    "systems/13-camera-motion-studio/tests/camera-motion-studio.isolation.test.js"
+  ]
+}
+

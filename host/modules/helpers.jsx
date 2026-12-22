@@ -439,6 +439,7 @@ function opengeoBuildCameraFollowExpression(options) {
   var lonVar = opts.lonVar || 'lonEff';
   var zoomVar = opts.zoomVar || 'zoomEff';
   var timeVar = opts.timeVar || 'myTime';
+  var ctrlVar = opts.ctrlVar || 'ctrl';
   var mapSizeLiteral = String(opts.mapSizeValue || MAP_SIZE || 262144);
   return (
     '    var mapSize = ' + mapSizeLiteral + ';\n' +
@@ -453,7 +454,20 @@ function opengeoBuildCameraFollowExpression(options) {
     '    }\n' +
     '    var currentZoom = ' + zoomVar + ' ? ' + zoomVar + '.valueAtTime(' + timeVar + ') : 0;\n' +
     '    var worldPos = null;\n' +
-    '    if (' + zoomVar + ' && ' + zoomVar + '.numKeys > 1) {\n' +
+    '    var hasCamRetimingMarkers = false;\n' +
+    '    try {\n' +
+    '      var mkCtrl = ' + ctrlVar + '.marker;\n' +
+    '      if (mkCtrl && mkCtrl.numKeys >= 2) {\n' +
+    '        var fIn = false, fOut = false;\n' +
+    '        for (var mkI = 1; mkI <= mkCtrl.numKeys; mkI++) {\n' +
+    '          var mkCmt = String(mkCtrl.key(mkI).comment || "");\n' +
+    '          if (mkCmt.indexOf("CAM IN") === 0) fIn = true;\n' +
+    '          else if (mkCmt.indexOf("CAM OUT") === 0) fOut = true;\n' +
+    '        }\n' +
+    '        hasCamRetimingMarkers = fIn && fOut;\n' +
+    '      }\n' +
+    '    } catch (mkErr) {}\n' +
+    '    if (!hasCamRetimingMarkers && ' + zoomVar + ' && ' + zoomVar + '.numKeys > 1) {\n' +
     '      var nkIdx = ' + zoomVar + '.nearestKey(' + timeVar + ').index;\n' +
     '      var k1 = null, k2 = null;\n' +
     '      if (' + zoomVar + '.key(nkIdx).time <= ' + timeVar + ') {\n' +

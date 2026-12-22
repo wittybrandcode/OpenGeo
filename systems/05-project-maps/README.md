@@ -14,6 +14,11 @@
 - **Bridge Commands (4):** `project.listOpenGeoMaps`, `project.openOpenGeoMap`, `project.prepareOpenGeoMapThumbnail`, `project.duplicateMap`
 - **Network Capabilities:** fetch=none | xhr=none
 
+## Features
+- Discovers all OpenGeo compositions in the active AE project via `project.listOpenGeoMaps` (reporting camera `lat/lng/zoom/pitch/bearing`, dimensions, provider, layer count, and document ID).
+- **24-Frame Trajectory Preview Sequence:** Captures up to **24 frames** along the AE timeline trajectory (`trajectory.scan` → `captureTrajectoryFrames`), with an **18-frame Ken Burns fallback** (`generateCinematicFrames`) when no motion is present, `480px` filmstrip fallback, and zero-flicker hover-scrub canvas playback.
+- Safe map opening (`project.openOpenGeoMap`, invalidating `OPEN_GEO_ACTIVE_STATE_CACHE`), collision-free duplication (`project.duplicateMap`, rebinding `opengeo:feature:`, `opengeo:vector:`, `opengeo:pin:`, and camera rig expressions), and quick `+ New Map` creation.
+
 ## Architectural Guardrails
 
 - Every file added to or removed from this system MUST be updated in `system.manifest.json`, then run `npm run assemble` to sync `config/systems.registry.json` and `client/index.html`.

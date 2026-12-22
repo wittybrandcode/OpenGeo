@@ -27,10 +27,10 @@
 
       <div class="toolbar-divider"></div>
 
-      <button class="toolbar-btn" id="zoom-in" title="Zoom In">
+      <button type="button" class="toolbar-btn" id="zoom-in" title="Zoom In" aria-label="Zoom In">
         <i data-lucide="zoom-in"></i>
       </button>
-      <button class="toolbar-btn" id="zoom-out" title="Zoom Out">
+      <button type="button" class="toolbar-btn" id="zoom-out" title="Zoom Out" aria-label="Zoom Out">
         <i data-lucide="zoom-out"></i>
       </button>
       
@@ -51,13 +51,13 @@
         </select>
       </div>
       
-      <button class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings">
+      <button type="button" class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings" aria-label="OpenGeo Settings">
         <i data-lucide="settings"></i>
       </button>
-      <button class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
+      <button type="button" class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
         <i data-lucide="map"></i>
       </button>
-      <button class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
+      <button type="button" class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
         <i data-lucide="layers"></i>
         <span class="toolbar-badge" id="vector-layers-count-badge" style="display:none">0</span>
       </button>
@@ -100,7 +100,7 @@
           </select>
 
           <!-- Sovereign Finalize Button -->
-          <button class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
+          <button type="button" class="bottom-btn finalize-btn sovereign-finalize-btn" id="finalize-btn" data-estimate-badge="true" aria-label="Finalize: Download high quality tiles for render">
             <svg class="finalize-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
               <path d="M8 1.5L14 4.5L8 7.5L2 4.5L8 1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
               <path d="M2 8L8 11L14 8" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
@@ -185,7 +185,7 @@
           </button>
         </div>
 
-        <button class="center-btn" id="center-btn" title="Center map on current view">
+        <button type="button" class="center-btn" id="center-btn" title="Center map on current view" aria-label="Center map on current view">
           <i data-lucide="locate-fixed"></i>
         </button>
       </div>
@@ -207,10 +207,10 @@
       <div class="search-input-wrapper">
         <i data-lucide="search" class="search-icon"></i>
         <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
-        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;">
+        <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;" aria-label="Clear search input">
           <i data-lucide="x"></i>
         </button>
-        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button">
+        <button class="search-action-btn search-paste-btn" id="search-paste-btn" title="Paste location link or coordinates from clipboard" type="button" aria-label="Paste location link or coordinates from clipboard">
           <i data-lucide="clipboard-paste"></i>
         </button>
       </div>
@@ -225,11 +225,11 @@
           <span class="detected-coords-text" id="detected-coords-text">--°, --°</span>
         </div>
         <div class="detected-badge-actions">
-          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view">
+          <button class="detected-btn jump-btn" id="detected-jump-btn" type="button" title="Jump to location view" aria-label="Jump to location view">
             <i data-lucide="navigation"></i>
             <span>Jump</span>
           </button>
-          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location">
+          <button class="detected-btn pin-btn" id="detected-pin-btn" type="button" title="Create 3D Spatial Pin at this location" aria-label="Create 3D Spatial Pin at this location">
             <i data-lucide="plus"></i>
             <span>Pin</span>
           </button>
@@ -239,7 +239,7 @@
       <div class="search-results" id="search-results">
         <div class="search-results-header">
           <span class="search-results-title">Search Results</span>
-          <button class="settings-close search-results-close-btn" id="search-close-btn" title="Close search results" aria-label="Close search results">
+          <button type="button" class="settings-close search-results-close-btn" id="search-close-btn" title="Close search results" aria-label="Close search results">
             <i data-lucide="x"></i>
           </button>
         </div>
@@ -251,35 +251,35 @@
       <!-- Left Zone: Core Map Features & Styling Studios -->
       <div class="bottom-dock-zone bottom-dock-features">
         <div class="bottom-group bottom-group-features" id="group-data" aria-label="Map features">
-          <button class="bottom-btn bottom-feature-btn feat-geojson" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-geojson" id="load-geojson-btn" title="Open GeoJSON Import Studio &amp; Map Selector" aria-label="Open GeoJSON Import Studio &amp; Map Selector">
             <i data-lucide="file-json"></i>
             <span>GeoJSON</span>
           </button>
           <input type="file" id="geojson-file-input" accept=".geojson,.json" style="display:none">
-          <button class="bottom-btn bottom-feature-btn feat-arc" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-arc" id="route-arc-btn" title="Draw Great-Circle Geodesic Route Arc" aria-label="Draw Great-Circle Geodesic Route Arc">
             <i data-lucide="navigation"></i>
             <span>Arc</span>
           </button>
-          <button class="bottom-btn bottom-feature-btn feat-path" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-path" id="path-studio-btn" title="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)" aria-label="Draw Ground Path &amp; Vehicle Route (Pen, GeoJSON, GPX)">
             <i data-lucide="route"></i>
             <span>Path</span>
           </button>
-          <button class="bottom-btn bottom-feature-btn feat-pin" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE">
+          <button type="button" class="bottom-btn bottom-feature-btn feat-pin" id="pin-btn" title="Add Spatial Pin (Null Tracker) at current map position in AE" aria-label="Add Spatial Pin (Null Tracker) at current map position in AE">
             <i data-lucide="map-pin"></i>
             <span>Pin</span>
           </button>
         </div>
 
         <div class="bottom-group bottom-group-style" id="group-styling" aria-label="Layers and styling">
-          <button class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition">
+          <button type="button" class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition" aria-label="Manage vector maps drawn in this composition">
             <i data-lucide="list-tree"></i>
             <span>Layers</span>
           </button>
-          <button class="bottom-btn bottom-style-btn" id="color-palette-btn" title="Open Color Palette Manager">
+          <button type="button" class="bottom-btn bottom-style-btn" id="color-palette-btn" title="Open Color Palette Manager" aria-label="Open Color Palette Manager">
             <span class="og-pal-mini-chips"><span class="og-pal-mini-chip" style="background:#10b981"></span><span class="og-pal-mini-chip" style="background:#f59e0b"></span><span class="og-pal-mini-chip" style="background:#ef4444"></span></span>
             <span class="og-pal-btn-name">Colors</span>
           </button>
-          <button class="bottom-btn bottom-style-btn feat-labels" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
+          <button type="button" class="bottom-btn bottom-style-btn feat-labels" id="label-studio-btn" title="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)" aria-label="Open Label &amp; Callout Studio (Regions, Locations, Endpoints, Path Stops, Info HUD)">
             <i data-lucide="tag"></i>
             <span>Labels</span>
           </button>
@@ -291,11 +291,11 @@
       <!-- Right Zone: Complementary Camera Motion & Project Controls -->
       <div class="bottom-dock-zone bottom-dock-utilities">
         <div class="bottom-group bottom-group-motion" id="group-motion" aria-label="Camera motion and keyframes">
-          <button class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time">
+          <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time" aria-label="Add or update one keyframe at the current AE time">
             <i data-lucide="diamond"></i>
             <span>Add Key</span>
           </button>
-          <button class="bottom-btn bottom-util-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false">
+          <button type="button" class="bottom-btn bottom-util-btn keyframe-record-btn" id="keyframe-record-btn" title="Record map moves as keyframes at the current AE time" aria-pressed="false" aria-label="Record map moves as keyframes at the current AE time">
             <i data-lucide="circle"></i>
             <span id="keyframe-record-label">Record</span>
           </button>
@@ -307,23 +307,27 @@
               <option value="EASE_OUT">Ease Out</option>
               <option value="LINEAR">Linear</option>
             </select>
-            <button class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
+            <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
               <i data-lucide="spline"></i>
               <span>Ease</span>
             </button>
           </div>
-          <button class="bottom-btn bottom-util-btn bottom-util-danger" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers">
+          <button type="button" class="bottom-btn bottom-util-btn cm-dock-btn" id="camera-motion-btn" title="Open Camera Motion Studio (Ready-made 5-DOF presets and A/B flights)" aria-label="Open Camera Motion Studio">
+            <i data-lucide="clapperboard"></i>
+            <span>Motion</span>
+          </button>
+          <button type="button" class="bottom-btn bottom-util-btn bottom-util-danger" id="clear-markers-btn" title="Clear camera animation keyframes and temporary markers" aria-label="Clear camera animation keyframes and temporary markers">
             <i data-lucide="trash-2"></i>
             <span>Clear Keys</span>
           </button>
         </div>
 
         <div class="bottom-group bottom-group-project" id="group-project" aria-label="Project maps">
-          <button class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project">
+          <button type="button" class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project" aria-label="Browse OpenGeo maps in this AE project">
             <i data-lucide="layout-grid"></i>
             <span>Maps</span>
           </button>
-          <button class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
+          <button type="button" class="bottom-btn create-map-btn" id="create-comp-btn" title="Create a new OpenGeo map" aria-label="Create a new OpenGeo map">
             <i data-lucide="plus"></i>
           </button>
         </div>
@@ -474,7 +478,7 @@
             <span class="comp-modal-subtitle">After Effects Map Configuration</span>
           </div>
         </div>
-        <button class="settings-close comp-modal-close" id="comp-settings-close" title="Close composition settings" aria-label="Close composition settings">
+        <button type="button" class="settings-close comp-modal-close" id="comp-settings-close" title="Close composition settings" aria-label="Close composition settings">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -564,10 +568,10 @@
 
       <!-- Modal Footer -->
       <div class="comp-modal-footer">
-        <button class="comp-btn-secondary" id="comp-settings-cancel" title="Cancel composition creation" aria-label="Cancel composition creation">
+        <button type="button" class="comp-btn-secondary" id="comp-settings-cancel" title="Cancel composition creation" aria-label="Cancel composition creation">
           Cancel
         </button>
-        <button class="comp-btn-primary" id="comp-settings-create" title="Create new After Effects map composition" aria-label="Create new After Effects map composition">
+        <button type="button" class="comp-btn-primary" id="comp-settings-create" title="Create new After Effects map composition" aria-label="Create new After Effects map composition">
           <i data-lucide="plus" class="comp-btn-icon"></i>
           <span>Create Composition</span>
         </button>
@@ -582,7 +586,7 @@
           <img src="assets/logos/opengeo-logo.svg" alt="OG" class="settings-header-logo">
           <span>OpenGeo Settings</span>
         </div>
-        <button class="settings-close settings-modal-close" id="provider-settings-close" title="Close provider settings" aria-label="Close provider settings">
+        <button type="button" class="settings-close settings-modal-close" id="provider-settings-close" title="Close provider settings" aria-label="Close provider settings">
           <i data-lucide="x"></i>
         </button>
       </div>
@@ -640,8 +644,8 @@
         </div>
         
         <div class="settings-modal-actions">
-          <button class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
-          <button class="bottom-btn finalize-btn" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
+          <button type="button" class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
+          <button type="button" class="bottom-btn finalize-btn" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
         </div>
       </div>
     </div>
@@ -1229,13 +1233,13 @@
               <button type="button" class="og-studio-tool-btn" id="route-mode-pan" title="Pan map without moving endpoints">
                 <i data-lucide="hand"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn" id="route-swap-btn" title="Swap Start (A) and End (B)">
+              <button type="button" class="og-studio-tool-btn" id="route-swap-btn" title="Swap Start (A) and End (B)" aria-label="Swap Start (A) and End (B)">
                 <i data-lucide="arrow-left-right"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn" id="route-map-fit-btn" title="Fit map to Start and End">
+              <button type="button" class="og-studio-tool-btn" id="route-map-fit-btn" title="Fit map to Start and End" aria-label="Fit map to Start and End">
                 <i data-lucide="maximize-2"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn active-ghosts" id="route-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
+              <button type="button" class="og-studio-tool-btn active-ghosts" id="route-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping" aria-label="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
                 <i data-lucide="layers"></i>
                 <span>Scene</span>
               </button>
@@ -1848,27 +1852,27 @@
                 <i data-lucide="hand"></i>
               </button>
               <span class="path-toolbar-sep" aria-hidden="true"></span>
-              <button type="button" class="og-studio-tool-btn" id="path-undo-btn" title="Undo last path edit (Ctrl+Z)" disabled>
+              <button type="button" class="og-studio-tool-btn" id="path-undo-btn" title="Undo last path edit (Ctrl+Z)" disabled aria-label="Undo last path edit (Ctrl+Z)">
                 <i data-lucide="undo-2"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn" id="path-redo-btn" title="Redo path edit (Ctrl+Y)" disabled>
+              <button type="button" class="og-studio-tool-btn" id="path-redo-btn" title="Redo path edit (Ctrl+Y)" disabled aria-label="Redo path edit (Ctrl+Y)">
                 <i data-lucide="redo-2"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn" id="path-reverse-btn" title="Reverse path travel direction">
+              <button type="button" class="og-studio-tool-btn" id="path-reverse-btn" title="Reverse path travel direction" aria-label="Reverse path travel direction">
                 <i data-lucide="arrow-left-right"></i>
               </button>
               <button type="button" class="og-studio-tool-btn path-snap-roads-btn" id="path-snap-roads-btn" title="Snap waypoints to real road network via OSRM HTTPS">
                 <i data-lucide="navigation-2"></i>
                 <span>Snap Roads</span>
               </button>
-              <button type="button" class="og-studio-tool-btn" id="path-fit-btn" title="Fit map viewport to entire ground path">
+              <button type="button" class="og-studio-tool-btn" id="path-fit-btn" title="Fit map viewport to entire ground path" aria-label="Fit map viewport to entire ground path">
                 <i data-lucide="maximize-2"></i>
               </button>
-              <button type="button" class="og-studio-tool-btn active-bezier" id="path-toggle-bezier-btn" title="Show or hide Cubic Bezier tangent handles (Drag knob to curve, Alt+Drag to break, Double-click node to toggle sharp/smooth)">
+              <button type="button" class="og-studio-tool-btn active-bezier" id="path-toggle-bezier-btn" title="Show or hide Cubic Bezier tangent handles (Drag knob to curve, Alt+Drag to break, Double-click node to toggle sharp/smooth)" aria-label="Show or hide Cubic Bezier tangent handles (Drag knob to curve, Alt+Drag to break, Double-click node to toggle sharp/smooth)">
                 <i data-lucide="spline"></i>
                 <span>Bezier</span>
               </button>
-              <button type="button" class="og-studio-tool-btn active-ghosts" id="path-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
+              <button type="button" class="og-studio-tool-btn active-ghosts" id="path-toggle-ghosts-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping" aria-label="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins) and magnetic snapping">
                 <i data-lucide="layers"></i>
                 <span>Scene</span>
               </button>
@@ -2219,14 +2223,14 @@
             <span class="og-pal-count" id="og-pal-count">12</span>
           </div>
           <div class="og-pal-cat-filters" id="og-pal-cat-filters" role="tablist" aria-label="Filter themes by category">
-            <button type="button" class="og-pal-cat-pill active" data-cat="all" title="Show all templates">All</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="favorites" title="Show starred favorite templates">&#9733;</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="broadcast" title="Broadcast news templates">News</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="documentary" title="Documentary templates">Doc</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="editorial" title="Light editorial atlas templates">Edit</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="tactical" title="Tactical HUD templates">Tac</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="cinema" title="Cinema & tech templates">Cine</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="custom" title="Your custom templates">Custom</button>
+            <button type="button" class="og-pal-cat-pill active" data-cat="all" title="Show all templates" aria-label="Show all templates">All</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="favorites" title="Show starred favorite templates" aria-label="Show starred favorite templates">&#9733;</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="broadcast" title="Broadcast news templates" aria-label="Broadcast news templates">News</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="documentary" title="Documentary templates" aria-label="Documentary templates">Doc</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="editorial" title="Light editorial atlas templates" aria-label="Light editorial atlas templates">Edit</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="tactical" title="Tactical HUD templates" aria-label="Tactical HUD templates">Tac</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="cinema" title="Cinema & tech templates" aria-label="Cinema & tech templates">Cine</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="custom" title="Your custom templates" aria-label="Your custom templates">Custom</button>
           </div>
           <div class="og-pal-list" id="og-pal-list"></div>
         </aside>
@@ -2623,6 +2627,245 @@
     </div>
   </div>
 
+  <div id="camera-motion-modal" class="cm-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cm-modal-title">
+    <section class="cm-panel" id="cm-panel" tabindex="-1">
+      <div class="cm-accent" aria-hidden="true"></div>
+
+      <header class="cm-header">
+        <div class="cm-title-wrap">
+          <img src="assets/logos/opengeo-logo.svg" alt="OG" class="cm-logo">
+          <div class="cm-title-copy">
+            <div class="cm-title-row">
+              <strong id="cm-modal-title">Camera Motion Studio</strong>
+              <span id="cm-header-badge" class="cm-header-badge">1-Shot</span>
+            </div>
+            <span class="cm-subtitle">Calibrated 5-DOF camera choreography &amp; Start / End framing</span>
+          </div>
+        </div>
+        <div class="cm-header-actions">
+          <button type="button" id="cm-reset-btn" class="cm-icon-btn" title="Reset preset parameters to defaults" aria-label="Reset preset parameters">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+          <button type="button" id="cm-close-btn" class="cm-icon-btn cm-close-btn" title="Close Camera Motion Studio" aria-label="Close Camera Motion Studio">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="cm-workspace">
+        <!-- Left Rail: Categories & Preset Cards -->
+        <aside class="cm-preset-rail" aria-label="Camera motion presets">
+          <div class="cm-cat-tabs" id="cm-cat-tabs"></div>
+          <div class="cm-preset-list" id="cm-preset-list"></div>
+        </aside>
+
+        <!-- Center Stage: Always-Visible Start/End Framing Bar + Live Satellite Comp Frame + Transport -->
+        <main class="cm-stage">
+          <div class="cm-shot-bar">
+            <div class="cm-shot-bar-row">
+              <!-- Unified Live Viewfinder / Map Pins Switcher (ALWAYS VISIBLE) -->
+              <div class="cm-bar-group" id="cm-unified-ab-bar">
+                <div class="cm-seg-group cm-stage-mode-seg" id="cm-mode-switcher" role="group" aria-label="Camera shot framing mode">
+                  <button type="button" id="cm-stage-a" class="cm-seg-btn cm-stage-a active" title="Frame Start Shot A live on screen (pan, zoom, tilt, or double-click)" aria-label="Frame Start Shot A">
+                    <span class="cm-dot cm-dot-a"></span>
+                    <span id="cm-stage-a-label">Target Frame</span>
+                  </button>
+                  <button type="button" id="cm-stage-b" class="cm-seg-btn cm-stage-b" title="Frame End Shot B live on screen (auto-promotes 1-shot presets to Fly-To)" aria-label="Frame End Shot B">
+                    <span class="cm-dot cm-dot-b"></span>
+                    <span id="cm-stage-b-label">+ End B</span>
+                  </button>
+                  <button type="button" id="cm-stage-map" class="cm-seg-btn cm-stage-map" title="Overview map: drag A/B pins or click to place points directly" aria-label="Map Pins overview mode">
+                    <i data-lucide="map-pin"></i>
+                    <span>Map Pins</span>
+                  </button>
+                </div>
+                <div class="cm-bar-group" id="cm-dual-actions" style="display: none;">
+                  <button type="button" id="cm-swap-ab" class="cm-icon-btn cm-swap-btn" title="Swap Start (A) and End (B)" aria-label="Swap A and B">
+                    <i data-lucide="arrow-left-right"></i>
+                  </button>
+                  <button type="button" id="cm-from-ae-keys" class="cm-tool-btn" title="Import Start (A) and End (B) from existing AE timeline keyframes" aria-label="Import from AE keyframes">
+                    <i data-lucide="key-round"></i>
+                    <span>AE Keys</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Anchor Role Pills (Shown on 1-Shot presets) -->
+              <div class="cm-bar-group" id="cm-single-bar">
+                <div class="cm-seg-group">
+                  <button type="button" id="cm-role-end" class="cm-seg-btn active" title="Lock current framing as final landing shot" aria-label="Land here">Land Here</button>
+                  <button type="button" id="cm-role-start" class="cm-seg-btn" title="Lock current framing as starting shot" aria-label="Start here">Start Here</button>
+                </div>
+              </div>
+
+              <!-- Feature-Tracking Controls (Shown on Scene presets) -->
+              <div class="cm-bar-group" id="cm-feature-bar" style="display: none;">
+                <select id="cm-feature-select" class="cm-select cm-feature-select" title="Select a scene region, arc, path, or pin to track" aria-label="Select target scene feature">
+                  <option value="">No scene features found</option>
+                </select>
+                <div class="cm-seg-group" id="cm-framing-group">
+                  <button type="button" data-framing="overview" class="cm-seg-btn" title="Overview framing covering the entire feature" aria-label="Overview Fit">Overview</button>
+                  <button type="button" data-framing="lead" class="cm-seg-btn" title="Overhead smooth tracking follow" aria-label="Lead Follow">Lead</button>
+                  <button type="button" data-framing="chase" class="cm-seg-btn active" title="3D tilted chase camera following tangent bearing" aria-label="3D Chase Cam">3D Chase</button>
+                </div>
+              </div>
+
+              <!-- Global Quick Search -->
+              <div class="cm-search-wrap" id="cm-search-wrap">
+                <input type="text" id="cm-search-input" class="cm-search-input" placeholder="Search place or coords..." title="Jump to a city, country, or coordinates in the active viewfinder or overview map" aria-label="Search place or coordinates">
+                <div id="cm-search-results" class="cm-search-results" style="display: none;"></div>
+              </div>
+            </div>
+            <div id="cm-single-summary" class="cm-single-summary"></div>
+          </div>
+
+          <div class="cm-canvas-pane" id="cm-canvas-pane">
+            <canvas id="cm-canvas" class="cm-canvas"></canvas>
+            <div class="cm-live-badge mode-a" id="cm-live-badge">LIVE · Target Frame — Drag to pan · Wheel to zoom · Right-drag tilt · Dbl-click center</div>
+            <div class="cm-map-tools" id="cm-map-tools" style="display: none;" role="group" aria-label="Map Pins interaction tools">
+              <button type="button" id="cm-map-drag" class="cm-map-tool-btn active" title="Drag A/B pins on the map or pan empty space" aria-label="Drag pins mode">Drag Pins</button>
+              <button type="button" id="cm-map-place-a" class="cm-map-tool-btn cm-map-tool-a" title="Click anywhere on map to move Start Pin A" aria-label="Click to place A">Click -&gt; A</button>
+              <button type="button" id="cm-map-place-b" class="cm-map-tool-btn cm-map-tool-b" title="Click anywhere on map to move End Pin B" aria-label="Click to place B">Click -&gt; B</button>
+            </div>
+            <div class="cm-hud-pill" id="cm-hud-pill">0.00, 0.00 · Z4.0 · P0° · B0°</div>
+            <div class="cm-map-zoom-controls">
+              <button type="button" id="cm-zoom-in" class="cm-zoom-btn" title="Zoom in preview map" aria-label="Zoom in">+</button>
+              <button type="button" id="cm-zoom-out" class="cm-zoom-btn" title="Zoom out preview map" aria-label="Zoom out">-</button>
+              <button type="button" id="cm-reset-3d-btn" class="cm-zoom-btn cm-zoom-text" title="Reset camera Pitch and Bearing to 0 degrees" aria-label="Reset 3D orientation">3D</button>
+              <button type="button" id="cm-fit-btn" class="cm-zoom-btn" title="Fit motion trajectory inside composition frame" aria-label="Fit view">
+                <i data-lucide="maximize-2"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="cm-transport-bar">
+            <button type="button" id="cm-play-btn" class="cm-play-btn" title="Play or pause motion preview" aria-label="Play motion preview">
+              <i data-lucide="play"></i>
+              <span id="cm-play-label">Play</span>
+            </button>
+            <input type="range" id="cm-scrub-slider" class="cm-scrub-slider" min="0" max="1000" value="0" title="Scrub camera motion timeline" aria-label="Scrub camera motion timeline">
+            <span id="cm-timecode" class="cm-timecode">0.00s / 4.00s</span>
+            <span id="cm-budget-badge" class="cm-budget-badge low" title="Estimated tile download complexity for Finalize">Low tiles</span>
+          </div>
+        </main>
+
+        <!-- Right Inspector: ALWAYS-VISIBLE Start (A) & End (B) Shot Cards + Fine-Tune + Motion Params + AE Timeline -->
+        <aside class="cm-inspector" aria-label="Camera motion inspector">
+          <div id="cm-shot-cards" class="cm-shot-cards">
+            <div class="cm-shot-card selected" id="cm-shot-a-card" data-shot-card="A">
+              <div class="cm-shot-card-head">
+                <span class="cm-shot-tag cm-tag-a"><span id="cm-card-a-title">Target Frame</span> <em id="cm-a-status-tag" class="cm-status-tag">Editing</em></span>
+              </div>
+              <img id="cm-thumb-a" class="cm-shot-thumb" alt="Start A preview" style="display: none;">
+              <div id="cm-meta-a" class="cm-shot-meta">36.75, 3.05 · Z6.0</div>
+              <select id="cm-scene-a" class="cm-select cm-full-select" title="Assign Start A from a scene feature" aria-label="Start A from scene">
+                <option value="">From scene...</option>
+              </select>
+            </div>
+
+            <div class="cm-shot-card unset" id="cm-shot-b-card" data-shot-card="B" style="display: none;">
+              <div class="cm-shot-card-head">
+                <span class="cm-shot-tag cm-tag-b">End · B <em id="cm-b-auto-tag" class="cm-auto-tag">Click to frame</em></span>
+              </div>
+              <img id="cm-thumb-b" class="cm-shot-thumb" alt="End B preview" style="display: none;">
+              <div id="cm-meta-b" class="cm-shot-meta">Click to frame End B</div>
+              <select id="cm-scene-b" class="cm-select cm-full-select" title="Assign End B from a scene feature" aria-label="End B from scene">
+                <option value="">From scene...</option>
+              </select>
+            </div>
+
+            <div class="cm-inspector-section cm-active-shot-editor" id="cm-active-shot-editor">
+              <div class="cm-section-title" id="cm-editor-title">Fine-Tune Start A</div>
+              <div class="cm-field-grid cm-tri-grid">
+                <label class="cm-field">
+                  <span>Zoom</span>
+                  <input type="number" id="cm-shot-zoom" class="cm-input" min="1" max="22" step="0.2" value="6" aria-label="Active shot zoom">
+                </label>
+                <label class="cm-field">
+                  <span>Pitch°</span>
+                  <input type="number" id="cm-shot-pitch" class="cm-input" min="0" max="45" step="1" value="0" aria-label="Active shot pitch">
+                </label>
+                <label class="cm-field">
+                  <span>Bear°</span>
+                  <input type="number" id="cm-shot-bearing" class="cm-input" min="0" max="359" step="5" value="0" aria-label="Active shot bearing">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-inspector-section">
+            <div class="cm-section-title">Motion Parameters</div>
+            <div class="cm-field-grid">
+              <label class="cm-field">
+                <span>Duration (s)</span>
+                <input type="number" id="cm-duration" class="cm-input" min="0.4" max="30" step="0.2" value="4.0" aria-label="Duration in seconds">
+              </label>
+              <label class="cm-field">
+                <span id="cm-strength-label">Zoom Delta</span>
+                <input type="number" id="cm-strength" class="cm-input" min="-8" max="8" step="0.2" value="1.8" aria-label="Zoom strength">
+              </label>
+              <label class="cm-field">
+                <span>3D Pitch (°)</span>
+                <input type="number" id="cm-tilt" class="cm-input" min="0" max="45" step="1" value="32" aria-label="3D Pitch angle">
+              </label>
+              <label class="cm-field">
+                <span id="cm-orbit-label">Bearing (°)</span>
+                <input type="number" id="cm-orbit" class="cm-input" min="-360" max="360" step="5" value="10" aria-label="Bearing or orbit sweep">
+              </label>
+            </div>
+            <label class="cm-field cm-full-field" id="cm-dip-field" style="display: none;">
+              <span>Parabolic Arc Height (<strong id="cm-dip-val">100%</strong>)</span>
+              <input type="range" id="cm-dip" class="cm-range" min="0" max="150" step="5" value="100" aria-label="Parabolic flight dip strength">
+            </label>
+            <label class="cm-field cm-full-field">
+              <span>Easing Curve</span>
+              <select id="cm-easing-select" class="cm-select cm-full-select" title="Select per-channel temporal easing profile" aria-label="Easing curve"></select>
+            </label>
+          </div>
+
+          <div class="cm-inspector-section">
+            <div class="cm-section-title">After Effects Timeline</div>
+            <div id="cm-ae-timeline-info" class="cm-ae-timeline-info">AE Playhead: -- · Open comp to sync</div>
+            <div class="cm-field cm-full-field">
+              <span>Control Mode</span>
+              <div class="cm-seg-group cm-mode-seg" role="group" aria-label="Camera animation control mode">
+                <button type="button" id="cm-mode-keyframes" class="cm-seg-btn active" title="Write native AE keyframes on camera sliders (Graph Editor and chained moves)" aria-label="Keyframes mode">Keyframes</button>
+                <button type="button" id="cm-mode-markers" class="cm-seg-btn" title="Drive camera with draggable CAM IN and CAM OUT layer markers (zero keyframes, instant retime)" aria-label="Markers mode">Markers (IN/OUT)</button>
+              </div>
+              <span id="cm-mode-hint" class="cm-mode-hint">Native AE keyframes · Graph Editor &amp; chained moves</span>
+            </div>
+            <label class="cm-field cm-full-field" id="cm-apply-mode-field">
+              <span>Apply Mode</span>
+              <select id="cm-apply-mode" class="cm-select cm-full-select" title="Choose how keyframes are placed on the AE timeline" aria-label="Timeline apply mode">
+                <option value="replace-all" selected>Replace Existing Keys (Clean Timeline)</option>
+                <option value="replace-range">Replace Overlapping Range</option>
+                <option value="insert">Keep Existing &amp; Insert at Playhead</option>
+              </select>
+            </label>
+            <label class="cm-check-row" id="cm-markers-row" title="Place draggable CAM IN and CAM OUT markers linked to keyframes so moving the markers moves and stretches the motion">
+              <input type="checkbox" id="cm-add-markers" checked>
+              <span>Link CAM IN / OUT Markers to Keyframes</span>
+            </label>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="cm-footer">
+        <span id="cm-footer-hint" class="cm-footer-hint">Frame Start A &amp; End B live on screen, or drag pins in Map Pins mode, then Apply Motion.</span>
+        <div class="cm-footer-actions">
+          <button type="button" id="cm-preview-main-btn" class="cm-footer-btn" title="Temporarily animate the main OpenGeo viewport and restore it afterwards" aria-label="Preview on main map">
+            <i data-lucide="monitor-play"></i>
+            <span>Preview Main</span>
+          </button>
+          <button type="button" id="cm-cancel-btn" class="cm-footer-btn" title="Cancel and close Camera Motion Studio" aria-label="Cancel">Cancel</button>
+          <button type="button" id="cm-apply-btn" class="cm-footer-btn cm-apply-btn" title="Write keyframes or markers directly to the active After Effects composition" aria-label="Apply motion to After Effects">
+            <i data-lucide="clapperboard"></i>
+            <span>Apply Motion</span>
+          </button>
+        </div>
+      </footer>
+    </section>
+  </div>
 
   <script src="lib/lucide.min.js"></script>
   <script src="lib/CSInterface.js"></script>
@@ -2660,6 +2903,8 @@
   <script src="js/core/geometry/PolylineMath.js?v=2"></script>
   <script src="js/core/geometry/GeoRouteMath.js?v=5"></script>
   <script src="js/core/geometry/GeoPathMath.js?v=5"></script>
+  <script src="js/core/CameraMotionCatalog.js?v=1"></script>
+  <script src="js/core/CameraMotionGenerator.js?v=1"></script>
   <script src="js/core/routing/RoadRoutingService.js?v=2"></script>
   <script src="js/map/MercatorProjection.js?v=3"></script>
   <script src="js/tiles/TileAddress.js?v=2"></script>
@@ -2721,6 +2966,8 @@
   <script src="js/ui/path-studio/PathStudioDomBinder.js?v=1"></script>
   <script src="js/ui/path-studio/PathManagerView.js?v=1"></script>
   <script src="js/ui/path-studio/PathStudioModal.js?v=9"></script>
+  <script src="js/ui/CameraMotionCanvasView.js?v=1"></script>
+  <script src="js/ui/CameraMotionModal.js?v=1"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>

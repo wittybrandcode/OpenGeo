@@ -24,8 +24,19 @@
   .bottom-group {
     gap: 2px;
   }
-  .bottom-divider {
-    margin: 0 1px;
+}
+
+@media (max-width: 560px) {
+  .bottom-bar {
+    height: auto;
+    min-height: 36px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 4px;
+  }
+  #keyframe-easing-preset {
+    max-width: 110px;
   }
 }
 
@@ -64,14 +75,6 @@
 }
 
 @media (max-width: 420px) {
-  .bottom-bar {
-    height: auto;
-    min-height: 36px;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 4px;
-    padding: 4px;
-  }
   .status-text {
     display: none;
   }

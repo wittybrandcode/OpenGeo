@@ -83,8 +83,37 @@ function auditBoundaries(options = {}) {
     }
   }
 
-  // B-02: No new private `app._*` reach-through
+  // B-01b: Ring 2 Peer Instance-Property Isolation (this.app.<peerService>)
+  const peerInstanceProps = [
+    { prop: 'vectorMapManager', owner: '06-search-atlas' },
+    { prop: 'geoDataRepository', owner: '06-search-atlas' },
+    { prop: 'searchPanel', owner: '06-search-atlas' }
+  ];
+  for (const sys of ring2Systems) {
+    const scripts = (sys.client && sys.client.scripts) || [];
+    for (const relScript of scripts) {
+      if (relScript.startsWith('lib/')) continue;
+      const fullPath = path.join(CLIENT_DIR, relScript.split('?')[0]);
+      if (!fs.existsSync(fullPath)) continue;
+      const code = stripComments(fs.readFileSync(fullPath, 'utf8'));
+      for (const pip of peerInstanceProps) {
+        if (pip.owner === sys.id) continue;
+        if (new RegExp(`\\b(?:this\\.)?app\\.${pip.prop}\\b`).test(code)) {
+          failures.push(`[B-01] Ring 2 peer instance leak: "${sys.id}" (client/${relScript}) references "app.${pip.prop}" owned by "${pip.owner}".`);
+        }
+      }
+    }
+  }
+
+  // B-02: No new private `app._*` or 2-hop `app.<svc>._*` reach-through
   const privateAllow = new Set(registry.legacyPrivateAppAllowlist || []);
+  const twoHopAllow = new Set([
+    'client/js/core/ApplicationCoordinator.js',
+    'client/js/core/CompositionController.js',
+    'client/js/core/FeatureManager.js',
+    'client/js/core/FinalizeController.js',
+    'client/js/ui/SearchPanel.js'
+  ]);
   const clientJsFiles = walkFiles(path.join(CLIENT_DIR, 'js'), f => f.endsWith('.js'));
   for (const file of clientJsFiles) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
@@ -92,14 +121,18 @@ function auditBoundaries(options = {}) {
     if (/\b(?:this\.)?app\._[A-Za-z0-9_]+/.test(code) && !privateAllow.has(rel)) {
       failures.push(`[B-02] New private app._* reach-through in "${rel}". Expose a clean public service method instead.`);
     }
+    if (/\b(?:this\.)?app\.[A-Za-z0-9_]+\._[A-Za-z0-9_]+/.test(code) && !twoHopAllow.has(rel)) {
+      failures.push(`[B-02] Private 2-hop app.<svc>._* reach-through in "${rel}". Expose a public method on the service or SystemContext.`);
+    }
   }
 
-  // B-03: Strict 4-Way CSS Namespace Isolation across Spatial Pins, GeoJSON, Route Arc, and Path Studios
+  // B-03: Strict 5-Way CSS Namespace Isolation across Spatial Pins, GeoJSON, Route Arc, Path, and Camera Motion Studios
   const studioCssRules = [
-    { id: '08-spatial-pins', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .pin-*' },
-    { id: '09-geojson-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .geojson-*' },
-    { id: '10-route-arc-studio', forbidden: /(?<![a-z0-9-])(?:geojson-[a-z0-9-]+|ps-[a-z0-9-]+)\b/g, own: '.og-studio-* / .route-*' },
-    { id: '11-path-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+)\b/g, own: '.og-studio-* / .ps-*' }
+    { id: '08-spatial-pins', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+|ps-[a-z0-9-]+|cm-[a-z0-9-]+)\b/g, own: '.og-studio-* / .pin-*' },
+    { id: '09-geojson-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|ps-[a-z0-9-]+|cm-[a-z0-9-]+|pin-[a-z0-9-]+)\b/g, own: '.og-studio-* / .geojson-*' },
+    { id: '10-route-arc-studio', forbidden: /(?<![a-z0-9-])(?:geojson-[a-z0-9-]+|ps-[a-z0-9-]+|cm-[a-z0-9-]+|pin-[a-z0-9-]+)\b/g, own: '.og-studio-* / .route-*' },
+    { id: '11-path-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+|cm-[a-z0-9-]+|pin-[a-z0-9-]+)\b/g, own: '.og-studio-* / .ps-*' },
+    { id: '13-camera-motion-studio', forbidden: /(?<![a-z0-9-])(?:route-[a-z0-9-]+|geojson-[a-z0-9-]+|ps-[a-z0-9-]+|pin-[a-z0-9-]+)\b/g, own: '.cm-*' }
   ];
   for (const rule of studioCssRules) {
     const sys = systems.find(s => s.id === rule.id);
@@ -169,15 +202,27 @@ function auditBoundaries(options = {}) {
     }
   }
 
-  // B-06: CEP `--enable-nodejs` Dual-Export Guard
-  // Using `else if (typeof window !== 'undefined')` after `module.exports` breaks in Adobe CEP
-  // because BOTH `module.exports` and `window` exist when `--enable-nodejs` is enabled!
-  const badDualExportRe = /module\.exports\s*=[^;\n]+;?\s*\}?\s*else\s+if\s*\(\s*typeof\s+window\s*!==\s*['"]undefined['"]\s*\)/;
+  // B-06: CEP `--enable-nodejs` Dual-Export Guard (catches single- and multi-line forms)
+  const badDualExportRe = /module\.exports\s*=[\s\S]{0,180}?else\s+if\s*\(\s*typeof\s+window\s*!==\s*['"]undefined['"]\s*\)/;
   for (const file of clientJsFiles) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     const raw = fs.readFileSync(file, 'utf8');
     if (badDualExportRe.test(raw)) {
       failures.push(`[B-06] CEP --enable-nodejs dual-export bug in "${rel}": replace \`else if (typeof window !== 'undefined')\` with an independent \`if (typeof window !== 'undefined')\` statement.`);
+    }
+  }
+
+  // B-07b: Filesystem Orphan Client JS Check (every client/js/*.js must be owned by a manifest script or worker)
+  const ownedClientFiles = new Set();
+  for (const sys of systems) {
+    const c = sys.client || {};
+    for (const s of (c.scripts || [])) ownedClientFiles.add('client/' + String(s).split('?')[0]);
+    for (const w of (c.workers || [])) ownedClientFiles.add('client/' + String(w).split('?')[0]);
+  }
+  for (const file of clientJsFiles) {
+    const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+    if (!ownedClientFiles.has(rel)) {
+      failures.push(`[B-07b] Orphan client JS file "${rel}" is not claimed in any system.manifest.json (scripts or workers).`);
     }
   }
 

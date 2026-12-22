@@ -48,6 +48,9 @@
       "js/engine/MegaTileArtifactStore.js",
       "js/engine/MegaTileStitcher.js",
       "js/engine/TilePlanner.js"
+    ],
+    "workers": [
+      "js/engine/stitcherWorker.js"
     ]
   },
   "host": {

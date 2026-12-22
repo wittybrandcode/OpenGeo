@@ -33,7 +33,8 @@ const suites = [
   { name: 'GeoJSON Elevation & Bloc Merge Suite', script: 'scripts/tests/vector/geojson-elevation.test.js' },
   { name: 'AE Sync Camera Math Regression Suite', script: 'scripts/ae-sync-camera-regression.js' },
   { name: 'Tile Pipeline Baseline Architecture Suite', script: 'scripts/tests/tile-pipeline/verify-red-baseline.js' },
-  { name: 'Per-System Vertical Isolation Suites (All 13 Systems)', script: 'scripts/test-system.js', args: ['--isolation-only'] },
+  { name: 'Camera Motion Studio Suite', script: 'scripts/tests/camera-motion/camera-motion.test.js' },
+  { name: 'Per-System Vertical Isolation Suites (All 14 Systems)', script: 'scripts/test-system.js', args: ['--isolation-only'] },
   { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' }
 ];
 

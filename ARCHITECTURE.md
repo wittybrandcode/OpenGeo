@@ -8,17 +8,17 @@
 ## Table of Contents
 1. [Executive Overview & Runtime Topology](#1-executive-overview--runtime-topology)
 2. [Repository Layout & Generated vs. Source-of-Truth Files](#2-repository-layout--generated-vs-source-of-truth-files)
-3. [The 3-Ring Vertical Systems Architecture (All 13 Systems)](#3-the-3-ring-vertical-systems-architecture-all-13-systems)
+3. [The 3-Ring Vertical Systems Architecture (All 14 Systems)](#3-the-3-ring-vertical-systems-architecture-all-14-systems)
 4. [Ring 0 Dependency Injection: `SystemContext` (13 Frozen Facades)](#4-ring-0-dependency-injection-systemcontext-13-frozen-facades)
-5. [Event Bus Contract (`42` Typed Events)](#5-event-bus-contract-42-typed-events)
+5. [Event Bus Contract (`43` Typed Events)](#5-event-bus-contract-43-typed-events)
 6. [Finite State Machines (`SyncStateMachine` & `FinalizeStateMachine`)](#6-finite-state-machines-syncstatemachine--finalizestatemachine)
-7. [After Effects Host Engine (`23` ES3 Modules & `opengeo:*` Layer Protocol)](#7-after-effects-host-engine-23-es3-modules--opengeo-layer-protocol)
-8. [Bridge Protocol v2 (`38` Commands, Payload Handoff & Error Codes)](#8-bridge-protocol-v2-38-commands-payload-handoff--error-codes)
+7. [After Effects Host Engine (`31` ES3 Modules & `opengeo:*` Layer Protocol)](#7-after-effects-host-engine-31-es3-modules--opengeo-layer-protocol)
+8. [Bridge Protocol v2 (`40` Commands, Payload Handoff & Error Codes)](#8-bridge-protocol-v2-40-commands-payload-handoff--error-codes)
 9. [Coordinate Math, 3D Camera Rig & 4K MegaTile Pipeline](#9-coordinate-math-3d-camera-rig--4k-megatile-pipeline)
 10. [Pro Color & Theme Engine v2 + Centralized Label & Callout Engine](#10-pro-color--theme-engine-v2--centralized-label--callout-engine)
 11. [Non-Negotiable Mechanical Guardrails (Boundaries, Security, Performance, ES3)](#11-non-negotiable-mechanical-guardrails-boundaries-security-performance-es3)
 12. [AI Developer Cookbooks (Step-by-Step Recipes)](#12-ai-developer-cookbooks-step-by-step-recipes)
-13. [Master QA Matrix (`24` Suites) & Mandatory Release Pipeline](#13-master-qa-matrix-24-suites--mandatory-release-pipeline)
+13. [Master QA Matrix (`25` Suites) & Mandatory Release Pipeline](#13-master-qa-matrix-25-suites--mandatory-release-pipeline)
 14. [Strategic Roadmap & Future Extension Opportunities](#14-strategic-roadmap--future-extension-opportunities)
 
 ---
@@ -27,15 +27,15 @@
 
 OpenGeo is a zero-framework, studio-grade geospatial and map animation engine for Adobe After Effects. It executes across **two cooperating runtimes**:
 1. **Client Panel (`client/`):** Adobe CEP Chromium browser with `--enable-nodejs` enabled (`NodeRuntime.js`), vanilla ES6+ JavaScript modules loaded in deterministic topological order, Canvas 2D interactive viewports, and off-thread Web Workers (`MegaTileStitcher`) for `1024px`/`2048px` tile assembly.
-2. **Host Engine (`host/`):** After Effects single-threaded **ExtendScript (ES3)** scripting engine, executing `23` modular `.jsx` files loaded via `#include` in `host/index.jsx` and invoked via **Bridge Protocol v2** (`AEBridge.js` ↔ `opengeoDispatch()`).
+2. **Host Engine (`host/`):** After Effects single-threaded **ExtendScript (ES3)** scripting engine, executing `31` modular `.jsx` files loaded via `#include` in `host/index.jsx` and invoked via **Bridge Protocol v2** (`AEBridge.js` ↔ `opengeoDispatch()`).
 
 ```mermaid
 flowchart LR
   subgraph Client["CEP Panel (Chromium + Node.js --enable-nodejs)"]
     direction TB
-    R2["Ring 2: 6 Isolated Feature Systems\n06 Search Atlas | 08 Spatial Pins | 09 GeoJSON Studio\n10 Route Arc Studio | 11 Ground Path Studio | 12 Settings & Vault"]
+    R2["Ring 2: 7 Isolated Feature Systems\n06 Search Atlas | 08 Spatial Pins | 09 GeoJSON Studio\n10 Route Arc Studio | 11 Ground Path Studio | 12 Settings & Vault\n13 Camera Motion Studio"]
     R1["Ring 1: 6 Core Engine Systems\n01 Map Viewport | 02 Tile Pipeline + Workers | 03 AE Sync\n04 Finalize FSM | 05 Project Maps | 07 Feature Registry"]
-    R0["Ring 0: Platform Kernel (00-platform-kernel)\nSystemContext (13 Facades) | EventBus (42 Events) | AEBridge v2\nStudioWorkspace | LivePropertyPatcher | Theme Engine v2 | Label Engine"]
+    R0["Ring 0: Platform Kernel (00-platform-kernel)\nSystemContext (13 Facades) | EventBus (43 Events) | AEBridge v2\nStudioWorkspace | LivePropertyPatcher | Theme Engine v2 | Label Engine"]
     R2 --> R1
     R2 --> R0
     R1 --> R0
@@ -48,8 +48,8 @@ flowchart LR
   end
 
   subgraph Host["After Effects ExtendScript Host (ES3)"]
-    DISP["bridgeDispatcher.jsx\nopengeoDispatch() — 38 Commands"]
-    MODS["30 Domain Host Modules\ncompBuilder | cameraSync | vector/* | route/* | path/*\npin/* | themeControllerHost | labelEngineHost"]
+    DISP["bridgeDispatcher.jsx\nopengeoDispatch() — 40 Commands"]
+    MODS["31 Domain Host Modules\ncompBuilder | cameraSync | cameraMotionHost | vector/* | route/* | path/*\npin/* | themeControllerHost | labelEngineHost"]
     COMP["AE Composition Rig\nOpenGeo Camera | OpenGeo Controller | MapPivot\nOpenGeo Theme Controller | Map Layer | 3D Feature & Label Layers"]
     DISP --> MODS --> COMP
   end
@@ -64,13 +64,13 @@ flowchart LR
 ### Verified Codebase Metrics (`v1.0.0`)
 | Metric | Value | Source of Verification |
 | :--- | :---: | :--- |
-| Vertical Systems (`systems/*`) | **13** (`1` Ring-0 · `6` Ring-1 · `6` Ring-2 isolated) | `scripts/audit-boundaries.js` |
-| Client JS / CSS / HTML Partials | **132** scripts · **21** CSS modules · **10** partials | `scripts/assemble-systems.js` |
-| Host ExtendScript Modules | **30** `.jsx` files under `host/modules/**` | `host/index.jsx` |
-| Bridge Protocol v2 Commands | **38** uniquely owned commands | `host/modules/bridgeDispatcher.jsx` |
-| Typed EventBus Contracts | **42** validated events | `client/js/events/EventContracts.js` |
-| Automated QA Suites / Regression Tests | **24** suites · **52** deep regression specs | `scripts/run-all-tests.js` |
-| SHA-256 Baseline Tracked Files | **638** files | `config/BASELINE_MANIFEST.json` |
+| Vertical Systems (`systems/*`) | **14** (`1` Ring-0 · `6` Ring-1 · `7` Ring-2 isolated) | `scripts/audit-boundaries.js` |
+| Client JS / CSS / HTML Partials | **136** scripts · **22** CSS modules · **11** partials | `scripts/assemble-systems.js` |
+| Host ExtendScript Modules | **31** `.jsx` files under `host/modules/**` | `host/index.jsx` |
+| Bridge Protocol v2 Commands | **40** uniquely owned commands | `host/modules/bridgeDispatcher.jsx` |
+| Typed EventBus Contracts | **43** validated events | `client/js/events/EventContracts.js` |
+| Automated QA Suites / Regression Tests | **25** suites · **52** deep regression specs | `scripts/run-all-tests.js` |
+| SHA-256 Baseline Tracked Files | **646** files | `config/BASELINE_MANIFEST.json` |
 
 ---
 
@@ -85,19 +85,19 @@ OpenGeo/
 │   ├── systems.registry.json        # [GENERATED] Topological registry built from systems/*/system.manifest.json
 │   ├── performance-budgets.json     # [SOURCE] Hard runtime, memory, tile & retry limits audited statically
 │   └── BASELINE_MANIFEST.json       # [GENERATED] SHA-256 hashes of client/, host/, scripts/, CSXS/manifest.xml, package.json
-├── systems/                         # [SOURCE] 13 vertical system manifests, handbooks (README.md), & isolation tests
+├── systems/                         # [SOURCE] 14 vertical system manifests, handbooks (README.md), & isolation tests
 ├── client/
 │   ├── index.template.html          # [SOURCE] Master HTML template with partial & script injection markers
 │   ├── index.html                   # [GENERATED] Compiled by `npm run assemble` — NEVER edit directly!
-│   ├── partials/                    # [SOURCE] 10 modular HTML partials (01..10)
-│   ├── css/style.css                # [SOURCE] Master @import aggregator for modules/01..19
-│   ├── css/modules/                 # [SOURCE] 21 strict-0px modular stylesheets
-│   ├── js/                          # [SOURCE] 130 first-party JS files + 2 vendored libs in client/lib/
+│   ├── partials/                    # [SOURCE] 11 modular HTML partials (01..11)
+│   ├── css/style.css                # [SOURCE] Master @import aggregator for modules/01..20
+│   ├── css/modules/                 # [SOURCE] 22 strict-0px modular stylesheets
+│   ├── js/                          # [SOURCE] 134 first-party JS files + 2 vendored libs in client/lib/
 │   └── assets/data/                 # [SOURCE] Natural Earth compressed vector data + RUNTIME_DATA_MANIFEST.json
 ├── host/
-│   ├── index.jsx                    # [SOURCE] Ordered #include entrypoint for all 30 ExtendScript modules
+│   ├── index.jsx                    # [SOURCE] Ordered #include entrypoint for all 31 ExtendScript modules
 │   └── modules/                     # [SOURCE] Strict ES3 / pure ASCII host modules
-├── scripts/                         # [SOURCE] Assembler, boundary/security/perf/event/compat auditors, 24 QA suites, build/ZXP
+├── scripts/                         # [SOURCE] Assembler, boundary/security/perf/event/compat auditors, 25 QA suites, build/ZXP
 ├── ARCHITECTURE.md                  # [SOURCE] THIS FILE — Master technical specification
 └── README.md                        # [SOURCE] End-user showcase & installation guide
 ```
@@ -106,25 +106,26 @@ OpenGeo/
 
 ---
 
-## 3. The 3-Ring Vertical Systems Architecture (All 13 Systems)
+## 3. The 3-Ring Vertical Systems Architecture (All 14 Systems)
 
 Dependency direction is strictly **downward (`Ring 2 → Ring 1 → Ring 0`)**. **Zero peer coupling is permitted among Ring 2 systems (`B-01`).**
 
 | System ID | Ring | Name | Dependencies | Client Scripts / Host Modules | Owned Bridge Commands | CSS Prefix |
 | :--- | :---: | :--- | :--- | :---: | :--- | :--- |
-| `00-platform-kernel` | **0** | Platform Kernel & Shared UI Primitives | `—` | `37` / `5` | `project.getState`, `theme.syncController`, `theme.applyMapGrade`, `theme.readController`, `label.applyCategory` | `og-` |
+| `00-platform-kernel` | **0** | Platform Kernel & Shared UI Primitives | `—` | `38` / `5` | `project.getState`, `theme.syncController`, `theme.applyMapGrade`, `theme.readController`, `label.applyCategory` | `og-` |
 | `01-map-viewport` | **1** | Map Viewport, 3D Camera & Projection Engine | `00` | `14` / `0` | `—` | `map-` |
-| `02-tile-pipeline` | **1** | Unified Tile Pipeline & 4K MegaTile Engine | `00`, `01` | `16` / `1` | `—` | `dl-` |
+| `02-tile-pipeline` | **1** | Unified Tile Pipeline & 4K MegaTile Engine | `00`, `01` | `16` (+worker) / `1` | `—` | `download-` |
 | `03-ae-sync` | **1** | AE Live Sync, Metadata & Composition Rig | `00`, `01`, `02` | `7` / `6` | `camera.getActive`, `camera.update`, `metadata.get`, `metadata.set`, `composition.build`, `composition.prepare`, `composition.commit`, `composition.rollback`, `composition.getRevision`, `keyframe.add`, `keyframe.clear` | `sync-` |
-| `04-finalize-render` | **1** | 4K Finalize Transaction & Timeline Scanner | `00`, `01`, `02`, `03` | `4` / `1` | `trajectory.scan`, `trajectory.syncEasing` | `fin-` |
-| `05-project-maps` | **1** | Project Maps Browser & Thumbnail Pipeline | `00`, `01`, `03` | `2` / `1` | `project.listOpenGeoMaps`, `project.openOpenGeoMap`, `project.prepareOpenGeoMapThumbnail`, `project.duplicateMap` | `pm-` |
-| `07-feature-registry` | **1** | Feature Registry, Overlay Bus, Layers & Vector Core | `00`, `01`, `03` | `7` / `4` | `vector.import`, `feature.list`, `feature.normalizeControls`, `feature.visibility`, `feature.updateStyle`, `feature.delete` | `fl-` |
-| `06-search-atlas` | **2** | Place Search, Geo Parser & Country Atlas | `00`, `01`, `07` | `12` / `0` | `—` | `search-` |
-| `08-spatial-pins` | **2** | 3D Spatial Pins System | `00`, `01`, `07` | `3` / `1` | `pin.add`, `pin.patchLive` | `pin-` |
-| `09-geojson-studio` | **2** | GeoJSON Import Studio & Choropleth Engine | `00`, `01`, `07` | `6` / `0` | `—` | `geojson-` |
+| `04-finalize-render` | **1** | 4K Finalize Transaction & Timeline Scanner | `00`, `01`, `02`, `03` | `6` / `1` | `trajectory.scan`, `trajectory.syncEasing` | `finalize-` |
+| `05-project-maps` | **1** | Project Maps Browser & Thumbnail Pipeline | `00`, `01`, `03` | `2` / `1` | `project.listOpenGeoMaps`, `project.openOpenGeoMap`, `project.prepareOpenGeoMapThumbnail`, `project.duplicateMap` | `project-maps-` |
+| `07-feature-registry` | **1** | Feature Registry, Overlay Bus, Layers & Vector Core | `00`, `01`, `03` | `10` / `7` | `vector.import`, `feature.list`, `feature.normalizeControls`, `feature.visibility`, `feature.updateStyle`, `feature.delete` | `feature-` |
+| `06-search-atlas` | **2** | Place Search, Geo Parser & Country Atlas | `00`, `01`, `07` | `13` / `0` | `—` | `search-` |
+| `08-spatial-pins` | **2** | 3D Spatial Pins System | `00`, `01`, `07` | `3` / `3` | `pin.add`, `pin.patchLive` | `pin-` |
+| `09-geojson-studio` | **2** | GeoJSON Import Studio & Choropleth Engine | `00`, `01`, `07` | `7` / `0` | `—` | `geojson-` |
 | `10-route-arc-studio` | **2** | Route Arc Studio (3D Geodesic Flight Arcs) | `00`, `01`, `07` | `5` / `2` | `route.patchLive`, `route.select`, `route.stagger`, `route.flyCamera` | `route-` |
-| `11-path-studio` | **2** | Ground Path & Vehicle Studio (Bézier, OSRM) | `00`, `01`, `07` | `8` / `2` | `path.patchLive`, `path.select`, `path.stagger`, `path.flyCamera` | `ps-` |
+| `11-path-studio` | **2** | Ground Path & Vehicle Studio (Bézier, OSRM) | `00`, `01`, `07` | `8` / `4` | `path.patchLive`, `path.select`, `path.stagger`, `path.flyCamera` | `ps-` |
 | `12-settings-providers` | **2** | Settings, Tile Providers & Encrypted API Vault | `00`, `02` | `3` / `0` | `—` | `settings-` |
+| `13-camera-motion-studio` | **2** | Camera Motion Studio (5-DOF Presets & Markers) | `00`, `01`, `07` | `4` / `1` | `camera.applyMotionPreset`, `camera.readKeyframes` | `cm-` |
 
 Each system has a vertical manifest (`systems/<id>/system.manifest.json`), handbook (`systems/<id>/README.md`), and isolation test (`systems/<id>/tests/*.isolation.test.js`). Run any single system in isolation via `npm run test:system -- <system-id>`.
 
@@ -152,7 +153,7 @@ To prevent Ring 2 systems from coupling to `OpenGeoApp` internals (`B-02`), `cli
 
 ---
 
-## 5. Event Bus Contract (`42` Typed Events)
+## 5. Event Bus Contract (`43` Typed Events)
 
 Every cross-module `globalEventBus.emit(...)` and `.on(...)` event MUST be registered in `client/js/events/EventContracts.js` (mechanically verified by `scripts/audit-events.js`).
 
@@ -205,7 +206,7 @@ States: `DETACHED` ↔ `ATTACHED_IDLE` ↔ `{ SCRUBBING_CTI, QUEUEING_EXPORT, EX
 
 ---
 
-## 7. After Effects Host Engine (`23` ES3 Modules & `opengeo:*` Layer Protocol)
+## 7. After Effects Host Engine (`31` ES3 Modules & `opengeo:*` Layer Protocol)
 
 ### 7.1 Deterministic `#include` Order (`host/index.jsx`) & `$._opengeo.*` Namespaces
 | Load Order | Module Path | Host Namespace Export | Primary Responsibility |
@@ -222,7 +223,8 @@ States: `DETACHED` ↔ `ATTACHED_IDLE` ↔ `{ SCRUBBING_CTI, QUEUEING_EXPORT, EX
 | 18–19 | `route/routeEndpointsHost`, `route/routeRigHost` | — (consumed by `vectorHost`) | 3D Geodesic Arch rig, ground shadow, animated head tracker, Start/End discs & plates |
 | 20–21 | `path/pathRoadStylingHost`, `path/pathVehicleRigHost`, `path/pathStopsHost`, `pathHost` | `$._opengeo.path` | Ground Path Bézier spline, vehicle rig, stops/checkpoints, live patch |
 | 22 | `modules/projectMapsHost.jsx` | `$._opengeo.projectMaps` | Project map discovery, thumbnail capture, collision-free duplication |
-| 23 | `modules/bridgeDispatcher.jsx` | `$._opengeo.dispatcher` | Bridge Protocol v2 router (`38` handlers) |
+| 23 | `modules/cameraMotionHost.jsx` | `$._opengeo.cameraMotion` | 5-DOF presets, Two-Pass ease, `replace-all` cleanup, `OPENGEO_CAM_MOTION` & `OPENGEO_CAM_MOTION_LINK` marker retiming |
+| 24 | `modules/bridgeDispatcher.jsx` | `$._opengeo.dispatcher` | Bridge Protocol v2 router (`40` handlers) |
 
 ### 7.2 Structured AE Layer Comment Protocol (`14` Canonical Tag Prefixes)
 OpenGeo identifies and recovers every composition, feature, and companion layer purely through deterministic layer/comp `comment` tags — **never rely on fragile localized layer names alone**:
@@ -245,7 +247,7 @@ OpenGeo identifies and recovers every composition, feature, and companion layer 
 
 ---
 
-## 8. Bridge Protocol v2 (`38` Commands, Payload Handoff & Error Codes)
+## 8. Bridge Protocol v2 (`40` Commands, Payload Handoff & Error Codes)
 
 ### Request & Response Envelope (`protocolVersion: "2.0.0"`)
 ```json
@@ -262,11 +264,11 @@ OpenGeo identifies and recovers every composition, feature, and companion layer 
 ### Standard Bridge Error Codes
 `INVALID_REQUEST`, `BRIDGE_PROTOCOL_UNSUPPORTED`, `INVALID_REQUEST_ID`, `UNKNOWN_COMMAND`, `INVALID_ARGUMENTS`, `HOST_COMMAND_FAILED`, `HOST_RESPONSE_MALFORMED`, `HOST_EXCEPTION` (plus custom host codes parsed from `error: [CODE] message`).
 
-### Complete 38-Command Table
+### Complete 40-Command Table
 | Domain | Commands (`kind`: `json` unless noted) |
 | :--- | :--- |
 | **Project (`5`)** | `project.getState`, `project.listOpenGeoMaps`, `project.openOpenGeoMap`, `project.prepareOpenGeoMapThumbnail`, `project.duplicateMap` |
-| **Camera & Keys (`4`)** | `camera.getActive`, `camera.update`, `keyframe.add` (`empty`), `keyframe.clear` |
+| **Camera & Keys (`6`)** | `camera.getActive`, `camera.update`, `camera.applyMotionPreset`, `camera.readKeyframes`, `keyframe.add` (`empty`), `keyframe.clear` |
 | **Metadata (`2`)** | `metadata.get`, `metadata.set` (`empty`) |
 | **Comp & Finalize (`7`)** | `composition.build` *(supports `payloadFile`)*, `composition.prepare` *(supports `payloadFile`)*, `composition.commit`, `composition.rollback`, `composition.getRevision`, `trajectory.scan`, `trajectory.syncEasing` |
 | **Feature Core (`6`)** | `vector.import` *(filePath handoff)*, `feature.list`, `feature.normalizeControls`, `feature.visibility`, `feature.updateStyle`, `feature.delete` |
@@ -361,7 +363,7 @@ Do **NOT** casually change these runtime constants without updating `config/perf
 - **Every `<button>` in HTML partials MUST have `title="..."`** (`scripts/tests/ui/tooltip-manager.test.js`).
 - **Z-Index Stack:** Feature Studios = `2000` · Project Maps = `2100` · Theme Studio & Label Studio (`--z-modal-utility`) = **`2150`** · Studio Scene Popover (`--z-studio-popover`) = **`2180`** · Confirmation Dialogs (`--z-dialog`) = `2200` · Tooltips (`--z-tooltip`) = `2250` · Toasts (`--z-toast`) = `2300` · Splash (`--z-splash`) = `9999`.
 - **Layered `Escape` Key:** Overlays at `z-index >= 2150` MUST listen on `document` in capture phase (`true`) and call `e.stopImmediatePropagation()` when closing so underlying Feature Studios remain open.
-- **Design System:** Strict `0px` corners, **100% fill-only zero-stroke buttons** (`--btn-fill-*` tokens, zero `border` strokes on buttons/pills/tabs), recessed matte inputs (`--input-fill-bg`), custom dark SVG numeric steppers (`NumericStepperEnhancer.js`), unified neutral charcoal + Technical Emerald (`#10b981`) accent across **all** studios (including Theme Studio, Label Studio & Download HUD), and `.og-studio-slider` for sliders.
+- **Design System:** Strict `0px` corners, **100% fill-only zero-stroke buttons** (`--btn-fill-*` tokens, zero `border` strokes on buttons/pills/tabs), recessed matte inputs (`--input-fill-bg`), custom dark SVG numeric steppers (`NumericStepperEnhancer.js`), smart 2-zone bottom dock (`Features Left | Utilities Right`), Project Maps 24-frame trajectory preview sequence (`18`-frame Ken Burns fallback), `OPENGEO_CAM_MOTION_LINK` marker-linked keyframes, unified neutral charcoal + Technical Emerald (`#10b981`) accent across **all** studios (including Theme Studio, Label Studio, Camera Motion Studio & Download HUD), and `.og-studio-slider` for sliders.
 
 ### 11.5 ExtendScript (`.jsx`) Strict Rules
 1. **Strict ES3 Only:** `var`, `function`, `for (var i = 0; ...)`. No `let`/`const`/arrows/templates/`Object.keys`/trailing commas.
@@ -377,7 +379,7 @@ Do **NOT** casually change these runtime constants without updating `config/perf
 ## 12. AI Developer Cookbooks (Step-by-Step Recipes)
 
 ### Recipe A: Add a New Ring 2 Feature Studio
-1. Create `systems/13-<name>/` with `system.manifest.json` (`ring: 2`, `dependsOn: ["00-platform-kernel", "01-map-viewport", "07-feature-registry"]`, unique `cssPrefix`), `README.md`, and `tests/<name>.isolation.test.js`.
+1. Create `systems/14-<name>/` with `system.manifest.json` (`ring: 2`, `dependsOn: ["00-platform-kernel", "01-map-viewport", "07-feature-registry"]`, unique `cssPrefix`), `README.md`, and `tests/<name>.isolation.test.js`.
 2. Add partial (`client/partials/`), CSS module (`client/css/modules/` + `@import` in `client/css/style.css`), and JS modules (`<= 900` lines each, B-06 dual-export, zero `innerHTML`, `title="..."` on every button, full `dispose()`).
 3. Register tab via `systemContext.workspace.registerTab(...)`, draw shared backdrop via `systemContext.scene.renderBackdrop(...)`, and consume `systemContext.palette` + `systemContext.labels`.
 4. Add partial/script placeholders to `client/index.template.html` and run `npm run assemble` + `npm run audit:boundaries`.
@@ -397,9 +399,9 @@ Add the constant to `OpenGeoEvents` AND its owner/publishers/subscribers/validat
 
 ---
 
-## 13. Master QA Matrix (`24` Suites) & Mandatory Release Pipeline
+## 13. Master QA Matrix (`25` Suites) & Mandatory Release Pipeline
 
-### All 24 Master QA Suites (`npm run test:all`)
+### All 25 Master QA Suites (`npm run test:all`)
 | # | Suite Name | Script Path |
 | :-: | :--- | :--- |
 | 1 | Smoke, Security & Regression Suite | `scripts/test.js` |
@@ -424,8 +426,9 @@ Add the constant to `OpenGeoEvents` AND its owner/publishers/subscribers/validat
 | 20 | GeoJSON Elevation & Bloc Merge | `scripts/tests/vector/geojson-elevation.test.js` |
 | 21 | AE Sync Camera Math Regression | `scripts/ae-sync-camera-regression.js` |
 | 22 | Tile Pipeline Baseline Architecture | `scripts/tests/tile-pipeline/verify-red-baseline.js` |
-| 23 | Per-System Vertical Isolation (All 13 Systems) | `scripts/test-system.js` |
-| 24 | Post-Audit Remediation Behavioral Regression (`47` tests) | `scripts/tests/regression/post-audit-remediation.test.js` |
+| 23 | Per-System Vertical Isolation (All 14 Systems) | `scripts/test-system.js` |
+| 24 | Post-Audit Remediation Behavioral Regression (`52` tests) | `scripts/tests/regression/post-audit-remediation.test.js` |
+| 25 | Camera Motion Studio & Marker-Link Retiming | `scripts/tests/camera-motion/camera-motion.test.js` |
 
 ### Mandatory Pre-Commit Verification Sequence
 > **Windows PowerShell 5.1:** Use `; if ($LASTEXITCODE -eq 0) { ... }` instead of `&&`.
