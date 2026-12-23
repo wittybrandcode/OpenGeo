@@ -11,7 +11,30 @@ class CountryHighlightLayer {
     this.viewport = viewport || null;
     this.repository = repository || null;
     this.activeHighlight = null;
+    this.hoverHighlight = null;
+    this.selectedHighlights = new Map();
+    this._entryCache = new Map();
     this.visible = true;
+  }
+
+  _resolveCountryEntry(countryCode) {
+    const code = String(countryCode || '').trim().toUpperCase();
+    if (!code || !this.repository) return null;
+    if (this._entryCache.has(code)) return this._entryCache.get(code);
+    const resolved = this.repository.getCountryOutline(code);
+    if (!resolved || !Array.isArray(resolved.features) || !resolved.features.length) return null;
+    const canonicalIso3 = String((resolved.country && resolved.country.iso3) || code).trim().toUpperCase();
+    const bounds = this._computeBounds(resolved.features);
+    const entry = {
+      iso3: canonicalIso3,
+      country: resolved.country || {},
+      features: resolved.features,
+      bounds: bounds
+    };
+    if (this._entryCache.size > 300) this._entryCache.clear();
+    this._entryCache.set(code, entry);
+    this._entryCache.set(canonicalIso3, entry);
+    return entry;
   }
 
   setHighlight(countryCode, autoFit = false) {
@@ -21,47 +44,141 @@ class CountryHighlightLayer {
       return;
     }
 
-    if (this.activeHighlight && this.activeHighlight.iso3 === code) {
+    if (this.activeHighlight && this.activeHighlight.iso3 === code && this.selectedHighlights.size === 1) {
       if (autoFit) this.zoomToHighlight(48);
       return;
     }
 
-    const resolved = this.repository.getCountryOutline(code);
-    if (!resolved || !Array.isArray(resolved.features) || !resolved.features.length) {
+    const entry = this._resolveCountryEntry(code);
+    if (!entry) {
       this.clearHighlight();
       return;
     }
 
-    const canonicalIso3 = String((resolved.country && resolved.country.iso3) || code).trim().toUpperCase();
-    if (this.activeHighlight && this.activeHighlight.iso3 === canonicalIso3) {
-      if (autoFit) this.zoomToHighlight(48);
-      return;
-    }
+    this.selectedHighlights.clear();
+    this.selectedHighlights.set(entry.iso3, entry);
+    this.activeHighlight = entry;
 
-    const bounds = this._computeBounds(resolved.features);
-    this.activeHighlight = {
-      iso3: canonicalIso3,
-      country: resolved.country || {},
-      features: resolved.features,
-      bounds: bounds
-    };
-
-    if (autoFit && bounds && this.viewport && typeof this.viewport.fitBounds === 'function') {
-      this.viewport.fitBounds(bounds.south, bounds.north, bounds.west, bounds.east, 48);
+    if (autoFit && entry.bounds && this.viewport && typeof this.viewport.fitBounds === 'function') {
+      this.viewport.fitBounds(entry.bounds.south, entry.bounds.north, entry.bounds.west, entry.bounds.east, 48);
     }
   }
 
-  zoomToHighlight(padding = 48) {
-    if (this.activeHighlight && this.activeHighlight.bounds && this.viewport && typeof this.viewport.fitBounds === 'function') {
-      const b = this.activeHighlight.bounds;
+  setHover(countryCode) {
+    const code = String(countryCode || '').trim().toUpperCase();
+    if (!code || !this.repository) {
+      return this.clearHover();
+    }
+    if (this.hoverHighlight && (this.hoverHighlight.iso3 === code || (this.hoverHighlight.country && String(this.hoverHighlight.country.iso2 || '').toUpperCase() === code))) {
+      return false;
+    }
+    const entry = this._resolveCountryEntry(code);
+    if (!entry) {
+      return this.clearHover();
+    }
+    if (this.hoverHighlight && this.hoverHighlight.iso3 === entry.iso3) {
+      return false;
+    }
+    this.hoverHighlight = entry;
+    return true;
+  }
+
+  clearHover() {
+    if (!this.hoverHighlight) return false;
+    this.hoverHighlight = null;
+    return true;
+  }
+
+  selectCountry(countryCode, options = {}) {
+    const code = String(countryCode || '').trim().toUpperCase();
+    const additive = Boolean(options && options.additive);
+    if (!code || !this.repository) {
+      if (!additive) this.clearSelection();
+      return this.getSelectedCountries();
+    }
+
+    const entry = this._resolveCountryEntry(code);
+    if (!entry) return this.getSelectedCountries();
+
+    if (additive) {
+      if (this.selectedHighlights.has(entry.iso3)) {
+        this.selectedHighlights.delete(entry.iso3);
+      } else {
+        this.selectedHighlights.set(entry.iso3, entry);
+      }
+    } else {
+      this.selectedHighlights.clear();
+      this.selectedHighlights.set(entry.iso3, entry);
+    }
+
+    const remaining = Array.from(this.selectedHighlights.values());
+    this.activeHighlight = remaining.length ? remaining[remaining.length - 1] : null;
+
+    if (options && options.autoFit && remaining.length) {
+      this.zoomToSelection(48);
+    }
+    return this.getSelectedCountries();
+  }
+
+  deselectCountry(countryCode) {
+    const code = String(countryCode || '').trim().toUpperCase();
+    if (!code) return false;
+    const removed = this.selectedHighlights.delete(code);
+    if (removed) {
+      const remaining = Array.from(this.selectedHighlights.values());
+      this.activeHighlight = remaining.length ? remaining[remaining.length - 1] : null;
+    }
+    return removed;
+  }
+
+  clearSelection() {
+    this.selectedHighlights.clear();
+    this.activeHighlight = null;
+  }
+
+  getSelectedCountries() {
+    return Array.from(this.selectedHighlights.values()).map((entry) => ({
+      iso3: entry.iso3,
+      country: entry.country,
+      bounds: entry.bounds
+    }));
+  }
+
+  zoomToSelection(padding = 48) {
+    if (!this.viewport || typeof this.viewport.fitBounds !== 'function') return false;
+    const entries = this.selectedHighlights.size
+      ? Array.from(this.selectedHighlights.values())
+      : (this.activeHighlight ? [this.activeHighlight] : []);
+    if (!entries.length) return false;
+    if (entries.length === 1 && entries[0].bounds) {
+      const b = entries[0].bounds;
       this.viewport.fitBounds(b.south, b.north, b.west, b.east, padding);
       return true;
     }
-    return false;
+    let south = Infinity;
+    let north = -Infinity;
+    let west = Infinity;
+    let east = -Infinity;
+    for (let i = 0; i < entries.length; i++) {
+      const b = entries[i].bounds;
+      if (!b) continue;
+      if (b.south < south) south = b.south;
+      if (b.north > north) north = b.north;
+      if (b.west < west) west = b.west;
+      if (b.east > east) east = b.east;
+    }
+    if (![south, north, west, east].every(Number.isFinite)) return false;
+    this.viewport.fitBounds(south, north, west, east, padding);
+    return true;
+  }
+
+  zoomToHighlight(padding = 48) {
+    return this.zoomToSelection(padding);
   }
 
   clearHighlight() {
     this.activeHighlight = null;
+    this.selectedHighlights.clear();
   }
 
   getHighlight() {
@@ -169,21 +286,10 @@ class CountryHighlightLayer {
     };
   }
 
-  render(ctx) {
-    if (!this.visible || !this.activeHighlight || !ctx || !this.viewport) return;
-    if (typeof MercatorProjection === 'undefined') return;
+  _renderEntry(ctx, entry, scale, center, baseWorld, style) {
+    if (!entry || !Array.isArray(entry.features) || !entry.features.length) return;
+    const { features, country } = entry;
 
-    const { features, country } = this.activeHighlight;
-    if (!Array.isArray(features) || !features.length) return;
-
-    const baseWorld = 262144;
-    const displayWorld = MercatorProjection.getWorldSize(this.viewport.zoom, this.viewport.tileSize);
-    const scale = displayWorld / baseWorld;
-    const center = MercatorProjection.latLngToWorldPoint(this.viewport.centerLat, this.viewport.centerLng, 10, 256);
-
-    ctx.save();
-
-    // 1. Draw glowing translucent boundary polygon with evenodd hole support per feature
     for (let f = 0; f < features.length; f++) {
       const rings = features[f] && features[f].rings;
       if (!Array.isArray(rings)) continue;
@@ -202,23 +308,23 @@ class CountryHighlightLayer {
       }
       if (!hasPath) continue;
 
-      // Subtle modern glass fill - emerald identity #10b981
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+      ctx.fillStyle = style.fill;
       ctx.fill('evenodd');
 
-      // High-definition white stroke with subtle emerald glow
       ctx.save();
-      ctx.shadowColor = '#10b981';
-      ctx.shadowBlur = 8;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.2;
+      if (style.shadowBlur > 0) {
+        ctx.shadowColor = style.shadowColor || '#10b981';
+        ctx.shadowBlur = style.shadowBlur;
+      }
+      ctx.strokeStyle = style.stroke;
+      ctx.lineWidth = style.lineWidth;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.restore();
     }
 
-    // 2. Render floating glassmorphic country identification badge at country.label
+    // Sharp 0px OpenGeo country label tag with 3D Bearing counter-rotation
     if (country && Array.isArray(country.label) && country.label.length >= 2) {
       const labelScreen = this._pointToScreen(country.label, scale, center, baseWorld);
       const vr = ctx._opengeoViewRect || { minX: 0, minY: 0, maxX: this.viewport.width, maxY: this.viewport.height };
@@ -246,40 +352,72 @@ class CountryHighlightLayer {
 
         ctx.font = '600 11px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         const textMetrics = ctx.measureText(labelText);
-        const paddingX = 14;
+        const paddingX = 10;
         const badgeWidth = textMetrics.width + (paddingX * 2);
-        const badgeHeight = 24;
+        const badgeHeight = 22;
         const badgeX = cx - (badgeWidth / 2);
         const badgeY = cy - (badgeHeight / 2);
-        const radius = 12;
 
-        // Draw pill background
-        ctx.beginPath();
-        ctx.moveTo(badgeX + radius, badgeY);
-        ctx.lineTo(badgeX + badgeWidth - radius, badgeY);
-        ctx.quadraticCurveTo(badgeX + badgeWidth, badgeY, badgeX + badgeWidth, badgeY + radius);
-        ctx.lineTo(badgeX + badgeWidth, badgeY + badgeHeight - radius);
-        ctx.quadraticCurveTo(badgeX + badgeWidth, badgeY + badgeHeight, badgeX + badgeWidth - radius, badgeY + badgeHeight);
-        ctx.lineTo(badgeX + radius, badgeY + badgeHeight);
-        ctx.quadraticCurveTo(badgeX, badgeY + badgeHeight, badgeX, badgeY + badgeHeight - radius);
-        ctx.lineTo(badgeX, badgeY + radius);
-        ctx.quadraticCurveTo(badgeX, badgeY, badgeX + radius, badgeY);
-        ctx.closePath();
+        ctx.fillStyle = style.badgeBg;
+        ctx.fillRect(badgeX, badgeY, badgeWidth, badgeHeight);
 
-        ctx.fillStyle = 'rgba(10, 16, 26, 0.88)';
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+        ctx.strokeStyle = style.badgeBorder;
         ctx.lineWidth = 1;
-        ctx.stroke();
+        ctx.strokeRect(badgeX, badgeY, badgeWidth, badgeHeight);
 
-        // Draw label text (pure Arabic [space] English with no symbols or bullets)
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = style.badgeText;
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
         ctx.fillText(labelText, cx, badgeY + (badgeHeight / 2));
         ctx.restore();
       }
+    }
+  }
+
+  render(ctx) {
+    if (!this.visible || !ctx || !this.viewport) return;
+    if (typeof MercatorProjection === 'undefined') return;
+    const hasSelected = this.selectedHighlights.size > 0 || Boolean(this.activeHighlight);
+    if (!this.hoverHighlight && !hasSelected) return;
+
+    const baseWorld = 262144;
+    const displayWorld = MercatorProjection.getWorldSize(this.viewport.zoom, this.viewport.tileSize);
+    const scale = displayWorld / baseWorld;
+    const center = MercatorProjection.latLngToWorldPoint(this.viewport.centerLat, this.viewport.centerLng, 10, 256);
+
+    ctx.save();
+
+    // 1. Render hovered country first (unless already selected)
+    if (this.hoverHighlight && !this.selectedHighlights.has(this.hoverHighlight.iso3) &&
+        (!this.activeHighlight || this.activeHighlight.iso3 !== this.hoverHighlight.iso3)) {
+      this._renderEntry(ctx, this.hoverHighlight, scale, center, baseWorld, {
+        fill: 'rgba(16, 185, 129, 0.16)',
+        stroke: '#34d399',
+        lineWidth: 1.5,
+        shadowColor: '#10b981',
+        shadowBlur: 0,
+        badgeBg: 'rgba(17, 20, 22, 0.90)',
+        badgeBorder: 'rgba(52, 211, 153, 0.65)',
+        badgeText: '#e2e8f0'
+      });
+    }
+
+    // 2. Render selected country/countries on top
+    const selectedEntries = this.selectedHighlights.size
+      ? Array.from(this.selectedHighlights.values())
+      : (this.activeHighlight ? [this.activeHighlight] : []);
+
+    for (let i = 0; i < selectedEntries.length; i++) {
+      this._renderEntry(ctx, selectedEntries[i], scale, center, baseWorld, {
+        fill: 'rgba(16, 185, 129, 0.34)',
+        stroke: '#ffffff',
+        lineWidth: 2.0,
+        shadowColor: '#10b981',
+        shadowBlur: 7,
+        badgeBg: 'rgba(17, 20, 22, 0.92)',
+        badgeBorder: '#10b981',
+        badgeText: '#ffffff'
+      });
     }
 
     ctx.restore();

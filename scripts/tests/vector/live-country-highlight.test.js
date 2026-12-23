@@ -186,6 +186,8 @@ runTest('CountryHighlightLayer renders smoothly without errors on mock 2D contex
     arc: () => drawCalls.push('arc'),
     fill: () => drawCalls.push('fill'),
     stroke: () => drawCalls.push('stroke'),
+    fillRect: () => drawCalls.push('fillRect'),
+    strokeRect: () => drawCalls.push('strokeRect'),
     fillText: (text) => drawCalls.push(`fillText(${text})`),
     measureText: (text) => ({ width: text.length * 7 })
   };

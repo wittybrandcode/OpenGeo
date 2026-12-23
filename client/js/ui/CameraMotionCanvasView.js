@@ -338,6 +338,9 @@
         this._onTilesReady = events.on('tiles:renderReady', () => {
           if (this.modal.isOpen) this.scheduleRender();
         });
+        this._onOverlayChanged = events.on('overlay:changed', () => {
+          if (this.modal.isOpen) this.scheduleRender();
+        });
       }
     }
 
@@ -482,6 +485,8 @@
     requestTilesNow() {
       if (!this.modal.isOpen) return;
       const ctx = this.modal.ctx;
+      const isVector = ctx && ctx.camera && typeof ctx.camera.getPreviewMode === 'function' && ctx.camera.getPreviewMode() === 'vector';
+      if (isVector) return;
       const tm = ctx && ctx.camera && typeof ctx.camera.getTileManager === 'function' ? ctx.camera.getTileManager() : null;
       const getTileUrls = ctx && ctx.camera && typeof ctx.camera.getTileUrls === 'function' ? ctx.camera.getTileUrls : null;
       if (!tm || !tm.cache || !tm.downloader || !getTileUrls || typeof TileGrid === 'undefined' || typeof MemoryCache === 'undefined') return;
@@ -583,18 +588,23 @@
       for (let gx = w % 64; gx < w; gx += 64) { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, h); g.stroke(); }
       for (let gy = h % 64; gy < h; gy += 64) { g.beginPath(); g.moveTo(0, gy); g.lineTo(w, gy); g.stroke(); }
 
-      // Cached basemap tiles (MemoryCache.get returns ImageBitmap/HTMLImageElement directly)
+      // Cached basemap tiles or offline vector basemap (zero tile quota in vector mode)
       const sysCtx = this.modal.ctx;
-      const tm = sysCtx && sysCtx.camera && typeof sysCtx.camera.getTileManager === 'function' ? sysCtx.camera.getTileManager() : null;
-      if (tm && tm.cache && typeof TileGrid !== 'undefined' && typeof MemoryCache !== 'undefined') {
-        const tiles = TileGrid.getVisibleTiles(this.viewport);
-        for (let i = 0; i < tiles.length; i++) {
-          const t = tiles[i];
-          const key = MemoryCache.computeKey(t.x, t.y, t.z, tm.sourceSignature);
-          const cached = tm.cache.get(key);
-          const img = (cached && cached.img) ? cached.img : cached;
-          if (img) {
-            try { g.drawImage(img, t.screenX, t.screenY, t.drawSize + 0.5, t.drawSize + 0.5); } catch (_e) {}
+      const isVectorMode = sysCtx && sysCtx.camera && typeof sysCtx.camera.getPreviewMode === 'function' && sysCtx.camera.getPreviewMode() === 'vector';
+      if (isVectorMode && typeof sysCtx.camera.renderVectorBasemap === 'function') {
+        try { sysCtx.camera.renderVectorBasemap(g, this.viewport); } catch (_e) {}
+      } else {
+        const tm = sysCtx && sysCtx.camera && typeof sysCtx.camera.getTileManager === 'function' ? sysCtx.camera.getTileManager() : null;
+        if (tm && tm.cache && typeof TileGrid !== 'undefined' && typeof MemoryCache !== 'undefined') {
+          const tiles = TileGrid.getVisibleTiles(this.viewport);
+          for (let i = 0; i < tiles.length; i++) {
+            const t = tiles[i];
+            const key = MemoryCache.computeKey(t.x, t.y, t.z, tm.sourceSignature);
+            const cached = tm.cache.get(key);
+            const img = (cached && cached.img) ? cached.img : cached;
+            if (img) {
+              try { g.drawImage(img, t.screenX, t.screenY, t.drawSize + 0.5, t.drawSize + 0.5); } catch (_e) {}
+            }
           }
         }
       }
@@ -747,6 +757,10 @@
       if (typeof this._onTilesReady === 'function') {
         this._onTilesReady();
         this._onTilesReady = null;
+      }
+      if (typeof this._onOverlayChanged === 'function') {
+        this._onOverlayChanged();
+        this._onOverlayChanged = null;
       }
       while (this._cleanups.length) {
         try { this._cleanups.pop()(); } catch (_e) {}

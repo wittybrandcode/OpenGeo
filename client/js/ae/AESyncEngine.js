@@ -35,10 +35,12 @@ class AESyncEngine {
     this._latestLocalIntentRevision = 0;
     this._detachedAeCamera = null;
 
-    this._pollBaseIntervalMs = 500;
-    this._pollCalmIntervalMs = 800;
-    this._pollHiddenIntervalMs = 1500;
-    this._pollMaxIntervalMs = 5000;
+    this._pollBaseIntervalMs = 1200;
+    this._pollRecordingIntervalMs = 650;
+    this._pollCalmIntervalMs = 2500;
+    this._pollHiddenIntervalMs = 4000;
+    this._pollMaxIntervalMs = 6000;
+    this._isSplashVisible = false;
     this._pollFailureCount = 0;
     this._pollHealth = 'healthy';
     this._lastPollDurationMs = 0;
@@ -79,6 +81,16 @@ class AESyncEngine {
       window.addEventListener('blur', onBlur);
       this._visibilityCleanups.push(() => window.removeEventListener('focus', onFocus));
       this._visibilityCleanups.push(() => window.removeEventListener('blur', onBlur));
+    }
+  }
+
+  setSplashVisible(visible) {
+    const next = Boolean(visible);
+    const wasVisible = this._isSplashVisible;
+    this._isSplashVisible = next;
+    if (wasVisible && !next) {
+      this._lastActivityAt = Date.now();
+      this._wakePoll();
     }
   }
 
@@ -500,11 +512,14 @@ class AESyncEngine {
     if (this._pollFailureCount > 0) {
       return Math.min(this._pollMaxIntervalMs, this._pollBaseIntervalMs * Math.pow(2, this._pollFailureCount - 1));
     }
-    if (this._isPanelHidden || this._isPanelBlurred) {
+    if (this._isPanelHidden || this._isPanelBlurred || this._isSplashVisible) {
       return this._pollHiddenIntervalMs;
     }
+    if (this.isKeyframeRecording && this.getActiveCompId()) {
+      return this._pollRecordingIntervalMs;
+    }
     const idleMs = Date.now() - (this._lastActivityAt || 0);
-    if (idleMs > 8000 && !this.isKeyframeRecording) {
+    if (!this.getActiveCompId() || idleMs > 6000) {
       return this._pollCalmIntervalMs;
     }
     return this._pollBaseIntervalMs;

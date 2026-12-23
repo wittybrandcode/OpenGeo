@@ -8,7 +8,9 @@ $._opengeo = $._opengeo || {};
 var OPEN_GEO_ACTIVE_STATE_CACHE = {
   activeItemId: null,
   comp: null,
-  controller: null
+  controller: null,
+  emptyScanNumItems: -1,
+  nonMapItemId: null
 };
 
 function opengeoGetCachedActiveMapState() {
@@ -19,6 +21,7 @@ function opengeoGetCachedActiveMapState() {
     return null;
   }
   var cache = OPEN_GEO_ACTIVE_STATE_CACHE;
+  var curNumItems = (app.project && app.project.items) ? app.project.items.length : 0;
 
   if (!activeItem || !opengeoIsValidObject(activeItem)) {
     // When focus leaves AE to the CEP panel, app.project.activeItem is null.
@@ -31,8 +34,10 @@ function opengeoGetCachedActiveMapState() {
         /* cached layer reference invalidated */
       }
     }
-    // If cache is not populated (e.g. extension restarted/reloaded), look for
-    // any existing OpenGeo map composition in the project.
+    // Avoid rescanning every project item twice a second when the project has no OpenGeo map.
+    if (cache.emptyScanNumItems === curNumItems) {
+      return null;
+    }
     if (app.project && app.project.items) {
       for (var itemIndex = 1; itemIndex <= app.project.items.length; itemIndex++) {
         try {
@@ -43,6 +48,8 @@ function opengeoGetCachedActiveMapState() {
               cache.activeItemId = item.id;
               cache.comp = item;
               cache.controller = ctrl;
+              cache.emptyScanNumItems = -1;
+              cache.nonMapItemId = null;
               return cache;
             }
           }
@@ -51,6 +58,7 @@ function opengeoGetCachedActiveMapState() {
         }
       }
     }
+    cache.emptyScanNumItems = curNumItems;
     return null;
   }
 
@@ -58,6 +66,10 @@ function opengeoGetCachedActiveMapState() {
   try {
     activeItemId = activeItem.id;
   } catch (e) {
+    return null;
+  }
+
+  if (cache.nonMapItemId === activeItemId && cache.emptyScanNumItems === curNumItems) {
     return null;
   }
 
@@ -73,10 +85,16 @@ function opengeoGetCachedActiveMapState() {
   }
 
   var comp = resolveOpenGeoMapComp(activeItem);
-  if (!comp || !opengeoIsValidObject(comp) || !(comp instanceof CompItem)) return null;
+  if (!comp || !opengeoIsValidObject(comp) || !(comp instanceof CompItem)) {
+    cache.nonMapItemId = activeItemId;
+    cache.emptyScanNumItems = curNumItems;
+    return null;
+  }
   cache.activeItemId = activeItemId;
   cache.comp = comp;
   cache.controller = findLayerByComment(comp, 'opengeo:controller');
+  cache.nonMapItemId = null;
+  cache.emptyScanNumItems = -1;
   return cache;
 }
 

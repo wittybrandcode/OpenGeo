@@ -21,6 +21,7 @@
     "MapRenderer",
     "InputHandler",
     "LocationHudController",
+    "CameraDofController",
     "PreviewController"
   ],
   "client": {
@@ -42,7 +43,8 @@
       "js/map/TileGrid.js",
       "js/map/MapRenderer.js",
       "js/ui/InputHandler.js",
-      "js/ui/LocationHudController.js"
+      "js/ui/LocationHudController.js",
+      "js/ui/CameraDofController.js"
     ]
   },
   "host": {
@@ -60,6 +62,7 @@
     "scripts/tests/geometry/pure-math.test.js",
     "scripts/tests/map/viewport-resize.test.js",
     "scripts/tests/map/pitch-3d.test.js",
+    "scripts/tests/map/camera-dof.test.js",
     "scripts/tests/map/navigation-drift.test.js"
   ]
 }

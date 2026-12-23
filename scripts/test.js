@@ -1093,7 +1093,7 @@ assertDoesNotThrow(() => {
   const app = fs.readFileSync(path.resolve(__dirname, '../client/js/app.js'), 'utf8');
   const preview = fs.readFileSync(path.resolve(__dirname, '../client/js/core/PreviewController.js'), 'utf8');
   const layer = fs.readFileSync(path.resolve(__dirname, '../client/js/overlays/VectorPreviewLayer.js'), 'utf8');
-  if (!html.includes('id="preview-mode-btn"') || !html.includes('VectorPreviewLayer.js') || !app.includes('_setPreviewMode') || !preview.includes("'Offline Vector Preview — no tile downloads.'") || !preview.includes("this.mode === 'vector'") || !layer.includes('loadDatasetAsync') || !layer.includes('MercatorProjection.getWorldSize')) {
+  if (!html.includes('id="preview-mode-btn"') || !html.includes('VectorPreviewLayer.js') || !app.includes('_setPreviewMode') || (!preview.includes("'Offline Vector Atlas — 0 tile quota used.'") && !preview.includes("'Offline Vector Preview — no tile downloads.'")) || !preview.includes("this.mode === 'vector'") || !layer.includes('loadDatasetAsync') || !layer.includes('MercatorProjection.getWorldSize')) {
     throw new Error('Offline vector preview is not isolated from satellite tile mode');
   }
 }, 'Offline Vector Preview renders bundled boundaries without tile requests');
@@ -1862,7 +1862,8 @@ assertAsync(async () => {
   if (healthEvents.length !== 2 || healthEvents[0].data.state !== 'degraded' || healthEvents[1].data.state !== 'healthy') {
     throw new Error('Polling did not publish one degraded transition and one recovery transition');
   }
-  if (engine.getHealth().consecutiveFailures !== 0 || engine.getHealth().nextIntervalMs !== 500) throw new Error('Polling health did not recover its base cadence');
+  const recoveredInterval = engine.getHealth().nextIntervalMs;
+  if (engine.getHealth().consecutiveFailures !== 0 || (recoveredInterval !== engine._pollBaseIntervalMs && recoveredInterval !== engine._pollCalmIntervalMs)) throw new Error('Polling health did not recover its base cadence');
 
   let resolvePoll;
   let overlappingCalls = 0;

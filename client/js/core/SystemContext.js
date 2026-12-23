@@ -176,6 +176,31 @@
               app.previewController.triggerTileUpdate();
             }
           },
+          getPreviewMode() {
+            return app.previewMode === 'raster' ? 'raster' : 'vector';
+          },
+          renderVectorBasemap(ctx, targetViewport) {
+            if (!app.vectorPreviewLayer || !ctx || !targetViewport) return false;
+            const prevVp = app.vectorPreviewLayer.viewport;
+            const prevRect = ctx._opengeoViewRect;
+            ctx._opengeoViewRect = {
+              minX: 0,
+              minY: 0,
+              maxX: targetViewport.width,
+              maxY: targetViewport.height,
+              width: targetViewport.width,
+              height: targetViewport.height
+            };
+            app.vectorPreviewLayer.viewport = targetViewport;
+            try {
+              app.vectorPreviewLayer.render(ctx);
+              return true;
+            } finally {
+              app.vectorPreviewLayer.viewport = prevVp;
+              if (prevRect === undefined) delete ctx._opengeoViewRect;
+              else ctx._opengeoViewRect = prevRect;
+            }
+          },
           setPreviewMode(mode, opts) {
             if (app.previewController && typeof app.previewController.setMode === 'function') {
               return app.previewController.setMode(mode, opts);

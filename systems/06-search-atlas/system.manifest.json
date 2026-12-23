@@ -13,6 +13,8 @@
     "VectorPreviewLayer",
     "MarkerLayer",
     "CountryHighlightLayer",
+    "CountryHitTester",
+    "CountryActionBar",
     "GeographyIdentityResolver",
     "UniversalGeoParser",
     "SearchPanel",
@@ -39,6 +41,8 @@
       "js/core/repository/ChunkedFileReader.js",
       "js/core/repository/GeometryMemoryCache.js",
       "js/core/GeoDataRepository.js",
+      "js/core/CountryHitTester.js",
+      "js/ui/CountryActionBar.js",
       "js/core/OsmBoundaryService.js",
       "js/core/CartographyPolicy.js",
       "js/core/GeoJSONPayloadBuilder.js",
@@ -62,6 +66,7 @@
     "scripts/tests/map/universal-geo-parser.test.js",
     "scripts/tests/vector/vector-studio-quality.test.js",
     "scripts/tests/vector/vector-ultra-osm.test.js",
-    "scripts/tests/vector/live-country-highlight.test.js"
+    "scripts/tests/vector/live-country-highlight.test.js",
+    "scripts/tests/vector/interactive-country-atlas.test.js"
   ]
 }

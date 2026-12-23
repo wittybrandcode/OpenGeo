@@ -57,7 +57,8 @@ class InputHandler {
     this.dragging = true;
     this._dragMoved = false;
     this._downPoint = { x: e.clientX, y: e.clientY };
-    this.isTilt = (e.button === 2) || (e.shiftKey && e.button === 0);
+    this._isRightButton = (e.button === 2);
+    this.isTilt = this._isRightButton || (e.shiftKey && e.button === 0);
     this.lastPointer = { x: e.clientX, y: e.clientY, t: Date.now() };
     this._tiltStartPoint = { x: e.clientX, y: e.clientY };
     this._tiltAxisLock = null;
@@ -195,18 +196,23 @@ class InputHandler {
 
   _onPointerUp(e) {
     if (!this.dragging) return;
-    const isCleanClick = !this._dragMoved && !this.isTilt && e && e.button === 0;
+    const isCleanClick = !this._dragMoved && !this._isRightButton && e && e.button === 0;
     if (!this.isTilt) {
       this._flushPan();
       if (!isCleanClick) this._startInertia();
     }
     this.dragging = false;
     this.isTilt = false;
+    this._isRightButton = false;
     this.lastPointer = null;
     this._downPoint = null;
     this.canvas.style.cursor = 'grab';
     if (isCleanClick && typeof this.onCanvasClick === 'function') {
-      this.onCanvasClick(this._getScreenPoint(e));
+      const clickPt = this._getScreenPoint(e);
+      clickPt.shiftKey = Boolean(e.shiftKey);
+      clickPt.ctrlKey = Boolean(e.ctrlKey);
+      clickPt.metaKey = Boolean(e.metaKey);
+      this.onCanvasClick(clickPt);
     }
   }
 
@@ -215,6 +221,7 @@ class InputHandler {
     if (!this.isTilt) this._flushPan();
     this.dragging = false;
     this._dragMoved = false;
+    this._isRightButton = false;
     this._downPoint = null;
     this.isTilt = false;
     this.lastPointer = null;

@@ -146,14 +146,14 @@ class VectorPreviewLayer {
     this._evictChunks(protectedChunkIds);
 
     ctx.save();
-    ctx.fillStyle = '#102033';
+    ctx.fillStyle = '#111416';
     ctx.fillRect(viewRect.minX, viewRect.minY, viewRect.maxX - viewRect.minX, viewRect.maxY - viewRect.minY);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    if (this.options.land) this._drawLayer(ctx, landFeatures, centerX, centerY, scale, simplifyStep, { fill: '#1c3850' }, viewWindow);
-    if (this.options.borders) this._drawLayer(ctx, borderFeatures, centerX, centerY, scale, simplifyStep, { stroke: '#a5c1d0', width: 0.8 }, viewWindow);
-    if (this.options.coastlines) this._drawLayer(ctx, coastlineFeatures, centerX, centerY, scale, simplifyStep, { stroke: 'rgba(128, 169, 188, 0.72)', width: 0.7 }, viewWindow);
+    if (this.options.land) this._drawLayer(ctx, landFeatures, centerX, centerY, scale, simplifyStep, { fill: '#1d2327' }, viewWindow);
+    if (this.options.borders) this._drawLayer(ctx, borderFeatures, centerX, centerY, scale, simplifyStep, { stroke: 'rgba(148, 163, 174, 0.42)', width: 0.85 }, viewWindow);
+    if (this.options.coastlines) this._drawLayer(ctx, coastlineFeatures, centerX, centerY, scale, simplifyStep, { stroke: 'rgba(16, 185, 129, 0.30)', width: 0.85 }, viewWindow);
 
     if (this.options.labels) for (let featureIndex = 0; featureIndex < landFeatures.length; featureIndex++) {
       const feature = landFeatures[featureIndex];
@@ -418,15 +418,15 @@ class VectorPreviewLayer {
         ctx.save();
         ctx.translate(label.x, label.y);
         ctx.rotate(counterRotateRad);
-        ctx.fillStyle = 'rgba(7, 17, 28, 0.7)';
+        ctx.fillStyle = 'rgba(8, 11, 13, 0.85)';
         ctx.fillText(label.name, 1, 1);
-        ctx.fillStyle = '#d7e8f2';
+        ctx.fillStyle = '#cbd5e1';
         ctx.fillText(label.name, 0, 0);
         ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(7, 17, 28, 0.7)';
+        ctx.fillStyle = 'rgba(8, 11, 13, 0.85)';
         ctx.fillText(label.name, label.x + 1, label.y + 1);
-        ctx.fillStyle = '#d7e8f2';
+        ctx.fillStyle = '#cbd5e1';
         ctx.fillText(label.name, label.x, label.y);
       }
     }

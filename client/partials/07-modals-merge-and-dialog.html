@@ -93,17 +93,14 @@
     </div>
   </div>
 
-  <!-- Global Apply / Execution Busy Overlay (blocks interaction during AE operations) -->
+  <!-- Global Apply / Execution Busy Overlay (logo-only: white while running, radiant green on complete) -->
   <div id="og-studio-busy-overlay" class="og-busy-overlay" role="alertdialog" aria-modal="true" aria-live="polite" aria-hidden="true" aria-labelledby="og-busy-title">
+    <canvas id="og-busy-pixel-canvas" class="og-pixel-backdrop" aria-hidden="true"></canvas>
     <div class="og-busy-content">
       <div class="og-busy-logo-wrap" aria-hidden="true">
         <img src="assets/logos/opengeo-logo.svg" alt="" class="og-busy-logo">
         <span class="og-busy-logo-sheen"></span>
       </div>
-      <div class="og-busy-title" id="og-busy-title">Applying in After Effects…</div>
-      <div class="og-busy-detail" id="og-busy-detail"></div>
-      <div class="og-busy-progress-track">
-        <div class="og-busy-progress-fill indeterminate" id="og-busy-progress-fill"></div>
-      </div>
+      <span class="og-sr-only" id="og-busy-title">Applying in After Effects…</span>
     </div>
   </div>

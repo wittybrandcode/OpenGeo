@@ -259,3 +259,112 @@
   background: var(--bg-hover);
   color: var(--text-primary);
 }
+
+/* Floating Offline Country Action Bar (0px sharp, Fill-Only zero-stroke) */
+.search-country-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-map-hud, 20) + 15);
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100% - 18px);
+  padding: 5px 6px 5px 10px;
+  background: rgba(24, 28, 30, 0.96);
+  border-radius: 0px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.58);
+}
+
+.search-country-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.search-country-bar-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+.search-country-bar-iso {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  padding: 2px 5px;
+  border-radius: 0px;
+  white-space: nowrap;
+}
+
+.search-country-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.search-country-btn {
+  border: none;
+  border-radius: 0px;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #272c30;
+  color: #e2e8f0;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.search-country-btn:hover:not(:disabled) {
+  background: #353b40;
+  color: #ffffff;
+}
+
+.search-country-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.search-country-btn-primary {
+  background: var(--btn-fill-primary, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
+}
+
+.search-country-btn-primary:hover:not(:disabled) {
+  background: var(--btn-fill-primary-hover, #24ca90);
+  color: var(--btn-fill-primary-text, #081510);
+}
+
+.search-country-btn-close {
+  width: 24px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
+}
+
+@media (max-width: 440px) {
+  .search-country-bar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    max-width: none;
+    padding: 5px 6px;
+  }
+  .search-country-bar-name {
+    max-width: 140px;
+  }
+}

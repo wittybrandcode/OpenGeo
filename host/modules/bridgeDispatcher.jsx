@@ -37,6 +37,8 @@ var opengeoBridgeHandlers = {
   'camera.update': { kind: 'json', run: function(args) { return opengeoUpdateCamera(args.compId, args.lat, args.lng, args.zoom, args.recordKeyframe === true, args.revision, args.pitch, args.bearing); } },
   'camera.applyMotionPreset': { kind: 'json', run: function(args) { return opengeoApplyCameraMotionPreset(args); } },
   'camera.readKeyframes': { kind: 'json', run: function(args) { return opengeoReadCameraKeyframes(args.compId); } },
+  'camera.getDof': { kind: 'json', run: function(args) { return opengeoGetCameraDof(args.compId); } },
+  'camera.setDof': { kind: 'json', run: function(args) { return opengeoSetCameraDof(args.compId, args); } },
   'metadata.get': { kind: 'json', run: function(args) { return opengeoGetCompMetadata(args.compId); } },
   'metadata.set': { kind: 'empty', run: function(args) { return typeof withUndoGroup === 'function' ? withUndoGroup('OpenGeo: Save Metadata', function() { return opengeoSetCompMetadata(args.compId, args.data); }) : opengeoSetCompMetadata(args.compId, args.data); } },
   'composition.build': { kind: 'json', run: function(args) { return opengeoBuildComposition(args.payloadFile ? opengeoReadPayloadFile(args.payloadFile) : args.payload); } },

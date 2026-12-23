@@ -9,10 +9,24 @@
 </head>
 <body>
   <div id="splash-screen" class="splash-screen">
+    <canvas id="splash-pixel-canvas" class="og-pixel-backdrop" aria-hidden="true"></canvas>
     <div class="splash-content">
-      <img src="assets/logos/opengeo-logo.svg" id="splash-logo" alt="OpenGeo Logo" class="splash-logo" title="Click to skip">
-      <div class="splash-text">
-        <span class="splash-brand">OpenGeo</span> <span class="splash-tagline">| Open the Map</span>
+      <div class="splash-brand-col">
+        <img src="assets/logos/opengeo-logo.svg" id="splash-logo" alt="OpenGeo Logo" class="splash-logo" title="Click to enter OpenGeo">
+        <div class="splash-footer-meta">
+          <span class="splash-version" id="splash-version">v1.0.0</span>
+          <a class="splash-repo-link" id="splash-repo-link" href="https://github.com/wittybrandcode/OpenGeo" target="_blank" rel="noopener noreferrer" title="Open OpenGeo GitHub repository" aria-label="Open OpenGeo GitHub repository">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+              <path d="M12 0.5C5.37 0.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.04-.02-2.04-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22 0 1.6-.01 2.9-.01 3.29 0 .32.22.7.83.58C20.57 22.3 24 17.8 24 12.5 24 5.87 18.63 0.5 12 0.5z"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+      <div class="splash-meta">
+        <div class="splash-text">
+          <span class="splash-brand">OpenGeo</span> <span class="splash-tagline">| Open the Map</span>
+        </div>
+        <div class="splash-enter-hint" id="splash-enter-hint">Click a region or anywhere to start</div>
       </div>
     </div>
   </div>
@@ -20,10 +34,14 @@
   <div id="app">
     <div class="toolbar">
       <!-- Dedicated Header Brand / Logo Container -->
-      <div class="header-brand" id="header-brand" title="OpenGeo Map Engine">
+      <div class="header-brand" id="header-brand" title="OpenGeo Map Engine — Click to open Welcome Screen">
         <span class="header-brand-logo" id="header-brand-logo" aria-hidden="true"><img src="assets/logos/opengeo-logo.svg" alt="OG" class="header-brand-img"></span>
         <span class="header-brand-title" id="header-brand-title">OpenGeo</span>
       </div>
+
+      <button type="button" class="toolbar-btn" id="splash-reopen-btn" title="Return to Welcome Screen" aria-label="Return to Welcome Screen">
+        <i data-lucide="globe"></i>
+      </button>
 
       <div class="toolbar-divider"></div>
 
@@ -54,7 +72,7 @@
       <button type="button" class="toolbar-btn" id="provider-settings-btn" title="OpenGeo Settings" aria-label="OpenGeo Settings">
         <i data-lucide="settings"></i>
       </button>
-      <button type="button" class="toolbar-btn preview-mode-btn" id="preview-mode-btn" title="Switch to offline vector preview" aria-label="Switch to offline vector preview" aria-pressed="false">
+      <button type="button" class="toolbar-btn preview-mode-btn active" id="preview-mode-btn" title="Switch to satellite tile preview" aria-label="Switch to satellite tile preview" aria-pressed="true">
         <i data-lucide="map"></i>
       </button>
       <button type="button" class="toolbar-btn" id="toolbar-vector-layers-btn" title="Vector Maps (Show all drawn vector layers)" aria-label="Vector Maps (Show all drawn vector layers)">
@@ -185,6 +203,19 @@
           </button>
         </div>
 
+        <!-- Camera Depth of Field (DOF) Quick Toggle & Popover Trigger -->
+        <div class="hud-control-pair" id="dof-control-group">
+          <button type="button" class="hud-reset-btn hud-dof-toggle-btn" id="dof-toggle-btn" title="Toggle After Effects Camera Depth of Field (DOF)" aria-label="Toggle Camera Depth of Field" aria-pressed="false">
+            <span class="hud-dof-label">DOF</span>
+          </button>
+          <button type="button" class="hud-reset-btn hud-dof-settings-btn" id="dof-settings-btn" title="Configure Camera Depth of Field (Aperture, Blur & Auto-Focus)" aria-label="Camera Depth of Field Settings" aria-expanded="false" aria-controls="map-dof-popover">
+            <svg class="hud-reset-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.9"/>
+              <path d="M14.31 8L20.05 17.94M9.69 8H21.17M7.38 12L13.12 2.06M9.69 16L3.95 6.06M14.31 16H2.83M16.62 12L10.88 21.94" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
         <button type="button" class="center-btn" id="center-btn" title="Center map on current view" aria-label="Center map on current view">
           <i data-lucide="locate-fixed"></i>
         </button>
@@ -201,6 +232,57 @@
       </div>
 
       <div class="map-attribution" id="map-attribution"></div>
+      <div class="map-vector-zoom-hint" id="map-vector-zoom-hint" style="display:none;" role="status" aria-live="polite">
+        <span class="map-vector-zoom-hint-text">Vector mode</span>
+        <button type="button" class="map-vector-zoom-hint-btn" id="map-vector-zoom-hint-btn" title="Switch preview to Satellite tiles for street detail">Switch to Satellite</button>
+      </div>
+      <div class="map-dof-popover" id="map-dof-popover" style="display:none;" role="dialog" aria-label="Camera Depth of Field Controls">
+        <div class="map-dof-header">
+          <span class="map-dof-title">CAMERA DEPTH OF FIELD</span>
+          <div class="map-dof-header-actions">
+            <button type="button" class="map-dof-enable-btn" id="dof-pop-enable-btn" title="Enable or disable Camera Depth of Field" aria-label="Enable or disable Camera Depth of Field" aria-pressed="false">OFF</button>
+            <button type="button" class="map-dof-close-btn" id="dof-pop-close-btn" title="Close (Esc)" aria-label="Close Depth of Field panel">×</button>
+          </div>
+        </div>
+        <div class="map-dof-presets" role="group" aria-label="Depth of Field Presets">
+          <button type="button" class="map-dof-preset-btn" data-dof-preset="subtle" title="Subtle broadcast depth (Aperture 32px, Blur 85%)">Subtle</button>
+          <button type="button" class="map-dof-preset-btn" data-dof-preset="cinema" title="Cinema depth (Aperture 65px, Blur 115%)">Cinema</button>
+          <button type="button" class="map-dof-preset-btn" data-dof-preset="tiltshift" title="Miniature Tilt-Shift depth (Aperture 135px, Blur 150%)">Tilt-Shift</button>
+        </div>
+        <div class="map-dof-control">
+          <div class="map-dof-row">
+            <label for="dof-aperture-slider">Aperture</label>
+            <span class="map-dof-val" id="dof-aperture-val">55 px</span>
+          </div>
+          <input type="range" class="map-dof-slider" id="dof-aperture-slider" min="0" max="300" step="1" value="55">
+        </div>
+        <div class="map-dof-control">
+          <div class="map-dof-row">
+            <label for="dof-blur-slider">Blur Level</label>
+            <span class="map-dof-val" id="dof-blur-val">100%</span>
+          </div>
+          <input type="range" class="map-dof-slider" id="dof-blur-slider" min="0" max="250" step="5" value="100">
+        </div>
+        <div class="map-dof-control">
+          <div class="map-dof-row">
+            <label for="dof-focus-offset-slider">Focus Shift</label>
+            <div class="map-dof-focus-meta">
+              <span class="map-dof-val" id="dof-focus-offset-val">0 px</span>
+              <button type="button" class="map-dof-reset-btn" id="dof-focus-reset-btn" title="Reset Focus Shift to 0 px">0</button>
+            </div>
+          </div>
+          <input type="range" class="map-dof-slider" id="dof-focus-offset-slider" min="-800" max="800" step="10" value="0">
+        </div>
+        <label class="map-dof-autofocus">
+          <input type="checkbox" id="dof-autofocus-chk" checked>
+          <span>Auto-Focus Map Center (locks sharp plane during 3D pitch &amp; flights)</span>
+        </label>
+        <div class="map-dof-pitch-tip" id="dof-pitch-tip" style="display:none;">
+          <span>3D Pitch is 0° — tilt camera to reveal optical depth</span>
+          <button type="button" class="map-dof-tilt-btn" id="dof-tilt-now-btn" title="Tilt map camera to 30° pitch to reveal 3D depth" aria-label="Tilt camera to 30 degrees">Tilt 30°</button>
+        </div>
+      </div>
+      <div class="search-country-bar" id="search-country-bar" style="display:none;" role="region" aria-label="Selected Country Actions"></div>
     </div>
 
     <div class="search-bar">
@@ -271,7 +353,7 @@
         </div>
 
         <div class="bottom-group bottom-group-style" id="group-styling" aria-label="Layers and styling">
-          <button type="button" class="bottom-btn bottom-style-btn" id="feature-layers-btn" title="Manage vector maps drawn in this composition" aria-label="Manage vector maps drawn in this composition">
+          <button type="button" class="bottom-btn bottom-style-btn style-layers" id="feature-layers-btn" title="Manage vector maps drawn in this composition" aria-label="Manage vector maps drawn in this composition">
             <i data-lucide="list-tree"></i>
             <span>Layers</span>
           </button>
@@ -291,7 +373,7 @@
       <!-- Right Zone: Complementary Camera Motion & Project Controls -->
       <div class="bottom-dock-zone bottom-dock-utilities">
         <div class="bottom-group bottom-group-motion" id="group-motion" aria-label="Camera motion and keyframes">
-          <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time" aria-label="Add or update one keyframe at the current AE time">
+          <button type="button" class="bottom-btn bottom-util-btn util-key" id="keyframe-add-btn" title="Add or update one keyframe at the current AE time" aria-label="Add or update one keyframe at the current AE time">
             <i data-lucide="diamond"></i>
             <span>Add Key</span>
           </button>
@@ -299,19 +381,6 @@
             <i data-lucide="circle"></i>
             <span id="keyframe-record-label">Record</span>
           </button>
-          <div class="easing-studio-group" id="easing-studio-group">
-            <select id="keyframe-easing-preset" class="easing-preset-select" title="Camera keyframe easing preset" aria-label="Camera keyframe easing preset">
-              <option value="CINEMATIC">Cinematic 75%</option>
-              <option value="EASY_EASE">Easy Ease</option>
-              <option value="EASE_IN">Ease In</option>
-              <option value="EASE_OUT">Ease Out</option>
-              <option value="LINEAR">Linear</option>
-            </select>
-            <button type="button" class="bottom-btn bottom-util-btn" id="keyframe-easing-apply-btn" title="Apply selected easing preset to all camera keyframes in After Effects" aria-label="Apply easing to keyframes">
-              <i data-lucide="spline"></i>
-              <span>Ease</span>
-            </button>
-          </div>
           <button type="button" class="bottom-btn bottom-util-btn cm-dock-btn" id="camera-motion-btn" title="Open Camera Motion Studio (Ready-made 5-DOF presets and A/B flights)" aria-label="Open Camera Motion Studio">
             <i data-lucide="clapperboard"></i>
             <span>Motion</span>
@@ -323,7 +392,7 @@
         </div>
 
         <div class="bottom-group bottom-group-project" id="group-project" aria-label="Project maps">
-          <button type="button" class="bottom-btn bottom-util-btn" id="project-maps-btn" title="Browse OpenGeo maps in this AE project" aria-label="Browse OpenGeo maps in this AE project">
+          <button type="button" class="bottom-btn bottom-util-btn util-maps" id="project-maps-btn" title="Browse OpenGeo maps in this AE project" aria-label="Browse OpenGeo maps in this AE project">
             <i data-lucide="layout-grid"></i>
             <span>Maps</span>
           </button>
@@ -1762,18 +1831,15 @@
     </div>
   </div>
 
-  <!-- Global Apply / Execution Busy Overlay (blocks interaction during AE operations) -->
+  <!-- Global Apply / Execution Busy Overlay (logo-only: white while running, radiant green on complete) -->
   <div id="og-studio-busy-overlay" class="og-busy-overlay" role="alertdialog" aria-modal="true" aria-live="polite" aria-hidden="true" aria-labelledby="og-busy-title">
+    <canvas id="og-busy-pixel-canvas" class="og-pixel-backdrop" aria-hidden="true"></canvas>
     <div class="og-busy-content">
       <div class="og-busy-logo-wrap" aria-hidden="true">
         <img src="assets/logos/opengeo-logo.svg" alt="" class="og-busy-logo">
         <span class="og-busy-logo-sheen"></span>
       </div>
-      <div class="og-busy-title" id="og-busy-title">Applying in After Effects…</div>
-      <div class="og-busy-detail" id="og-busy-detail"></div>
-      <div class="og-busy-progress-track">
-        <div class="og-busy-progress-fill indeterminate" id="og-busy-progress-fill"></div>
-      </div>
+      <span class="og-sr-only" id="og-busy-title">Applying in After Effects…</span>
     </div>
   </div>
 
@@ -2925,6 +2991,8 @@
   <script src="js/overlays/FeatureOverlayLayer.js?v=7"></script>
   <script src="js/overlays/SceneContextRenderer.js?v=1"></script>
   <script src="js/overlays/CountryHighlightLayer.js?v=2"></script>
+  <script src="js/core/CountryHitTester.js?v=1"></script>
+  <script src="js/ui/CountryActionBar.js?v=1"></script>
   <script src="js/tiles/MemoryCache.js?v=2"></script>
   <script src="js/tiles/TileTransport.js"></script>
   <script src="js/tiles/TileDownloader.js?v=4"></script>
@@ -2940,6 +3008,7 @@
   <script src="js/ui/OperationPresenter.js?v=3"></script>
   <script src="js/ui/DialogManager.js?v=3"></script>
   <script src="js/ui/SceneRefsPopover.js?v=1"></script>
+  <script src="js/ui/PixelWaveBackdrop.js?v=1"></script>
   <script src="js/ui/StudioBusyOverlay.js?v=1"></script>
   <script src="js/ui/ColorPaletteModal.js?v=1"></script>
   <script src="js/ui/LabelStudioModal.js?v=1"></script>
@@ -2969,6 +3038,7 @@
   <script src="js/ui/CameraMotionCanvasView.js?v=1"></script>
   <script src="js/ui/CameraMotionModal.js?v=1"></script>
   <script src="js/ui/LocationHudController.js?v=4"></script>
+  <script src="js/ui/CameraDofController.js?v=1"></script>
   <script src="js/core/AEBridge.js?v=3"></script>
   <script src="js/core/repository/ChunkedFileReader.js?v=1"></script>
   <script src="js/core/repository/GeometryMemoryCache.js?v=1"></script>

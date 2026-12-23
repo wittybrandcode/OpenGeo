@@ -1,12 +1,12 @@
 /* Bottom Bar — Two-Zone Fill-Only Dock (Features Left | Utilities Right) */
 .bottom-bar {
-  height: 38px;
+  height: 42px;
   background: var(--bg-toolbar);
   border-top: 1px solid #2b2b2b;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px;
+  padding: 0 10px;
   gap: 8px;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -38,17 +38,17 @@
 }
 
 .bottom-btn {
-  height: 26px;
+  height: 30px;
   border: none;
   background: var(--btn-fill-subtle, #202020);
   border-radius: 0px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 8px;
+  gap: 6px;
+  padding: 0 10px;
   font-family: var(--font-family);
-  font-size: var(--font-xs);
+  font-size: 10.5px;
   color: var(--text-secondary);
   transition: background 0.12s ease, color 0.12s ease;
   white-space: nowrap;
@@ -58,15 +58,15 @@
 .bottom-btn:hover { background: var(--btn-fill-hover, #333333); color: #ffffff; }
 
 .bottom-btn svg {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 
 /* Primary Core Map Feature Buttons (Highlighted Left Zone) */
 .bottom-feature-btn {
-  height: 26px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 11px;
   gap: 6px;
   background: #262626;
   color: #ededed;
@@ -75,58 +75,67 @@
 }
 
 .bottom-feature-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 17px;
+  height: 17px;
   stroke-width: 2.15;
 }
 
-.bottom-feature-btn.feat-geojson svg { color: #10b981; }
-.bottom-feature-btn.feat-geojson:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
-.bottom-feature-btn.feat-arc svg { color: #f59e0b; }
-.bottom-feature-btn.feat-arc:hover { background: #3d2c11; color: #fcd34d; }
-.bottom-feature-btn.feat-path svg { color: #38bdf8; }
-.bottom-feature-btn.feat-path:hover { background: #113245; color: #7dd3fc; }
-.bottom-feature-btn.feat-pin svg { color: #34d399; }
+.bottom-feature-btn.feat-geojson svg,
+.bottom-feature-btn.feat-arc svg,
+.bottom-feature-btn.feat-path svg,
+.bottom-feature-btn.feat-pin svg { color: #10b981; }
+.bottom-feature-btn.feat-geojson:hover,
+.bottom-feature-btn.feat-arc:hover,
+.bottom-feature-btn.feat-path:hover,
 .bottom-feature-btn.feat-pin:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
 
 /* Feature Management & Styling Studios */
 .bottom-style-btn {
-  height: 26px;
-  padding: 0 9px;
-  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  gap: 6px;
   background: #222222;
   color: #d4d8e0;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 500;
 }
 
 .bottom-style-btn svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 2;
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.1;
 }
 
-.bottom-style-btn:hover { background: var(--btn-fill-hover, #333333); color: #ffffff; }
+.bottom-style-btn:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
+.bottom-style-btn.style-layers svg,
 .bottom-style-btn.feat-labels svg { color: #34d399; }
 
 /* Complementary Camera Motion & Project Utility Buttons (Right Zone) */
 .bottom-util-btn {
-  height: 26px;
-  padding: 0 8px;
-  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  gap: 6px;
   background: #1f1f1f;
-  color: var(--btn-fill-muted-text, #a1a8b3);
-  font-size: 10px;
+  color: var(--btn-fill-muted-text, #c4cbd4);
+  font-size: 10.5px;
   font-weight: 500;
 }
 
-.bottom-util-btn svg { width: 13px; height: 13px; }
-.bottom-util-btn:hover { background: var(--btn-fill-hover, #333333); color: #ededed; }
+.bottom-util-btn svg { width: 16px; height: 16px; stroke-width: 2.1; }
+.bottom-util-btn:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
+.bottom-util-btn.util-key svg { color: #6ee7b7; }
+.bottom-util-btn.keyframe-record-btn svg { color: #f87171; }
+.bottom-util-btn.keyframe-record-btn:hover { background: var(--btn-fill-danger, #3f1d20); color: #fca5a5; }
+.bottom-util-btn.cm-dock-btn { background: #142d24; color: #d1fae5; font-weight: 600; }
+.bottom-util-btn.cm-dock-btn svg { color: #10b981; }
+.bottom-util-btn.cm-dock-btn:hover { background: var(--btn-fill-selected, #143d2f); color: #6ee7b7; }
+.bottom-util-btn.bottom-util-danger svg { color: #ef4444; }
 .bottom-util-danger:hover { background: var(--btn-fill-danger, #3f1d20); color: var(--btn-fill-danger-text, #fca5a5); }
+.bottom-util-btn.util-maps svg { color: #34d399; }
 
 .create-map-btn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   justify-content: center;
   color: var(--btn-fill-primary-text, #081510);
@@ -135,7 +144,7 @@
   border-radius: 0px;
 }
 .create-map-btn:hover { color: var(--btn-fill-primary-text, #081510); background: var(--btn-fill-primary-hover, #24ca90); }
-.create-map-btn svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.create-map-btn svg { width: 17px; height: 17px; stroke-width: 2.5; }
 
 .keyframe-record-btn.active {
   color: #fca5a5;
@@ -188,18 +197,18 @@
 .quality-radio-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: 5px;
+  padding: 2px 8px;
   border-radius: 0px;
   cursor: pointer;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 500;
   color: var(--text-secondary);
   transition: all 0.14s ease;
   user-select: none;
   position: relative;
   line-height: 1;
-  height: 18px;
+  height: 22px;
 }
 
 .quality-radio-btn input[type="radio"] {
@@ -252,14 +261,14 @@
 /* Sovereign primary Finalize button */
 .bottom-btn.sovereign-finalize-btn,
 .sovereign-finalize-btn {
-  height: 24px;
+  height: 28px;
   background: var(--btn-fill-primary, #10b981);
   color: var(--btn-fill-primary-text, #081510);
   border: none;
   border-radius: 0px;
-  padding: 0 11px 0 9px;
+  padding: 0 13px 0 10px;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0.3px;
   display: inline-flex;
   align-items: center;
@@ -280,53 +289,13 @@
 }
 
 .sovereign-finalize-btn .finalize-icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   color: #121212;
 }
 
 .sovereign-finalize-btn span {
   font-weight: 700;
-}
-
-.easing-studio-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.easing-preset-select {
-  height: 26px;
-  font-size: 10px;
-  padding: 0 20px 0 6px;
-  background: var(--input-fill-bg, #131313);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 5px center;
-  background-size: 11px 11px;
-  -webkit-appearance: none;
-  appearance: none;
-  color: var(--text-primary);
-  border: none;
-  border-radius: 0px;
-  outline: none;
-  cursor: pointer;
-  color-scheme: dark;
-  transition: background-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.easing-preset-select:hover {
-  background-color: var(--input-fill-hover, #181818);
-}
-
-.easing-preset-select:focus {
-  background-color: var(--input-fill-focus, #151f1b);
-  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
-}
-
-.easing-preset-select option {
-  background: var(--bg-panel, #181818);
-  color: var(--text-primary, #ededed);
 }
 
 /* Preflight tile estimate badge for Finalize */

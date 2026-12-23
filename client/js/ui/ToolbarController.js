@@ -330,25 +330,6 @@ class ToolbarController {
     });
     this._listen(document.getElementById('keyframe-add-btn'), 'click', () => this._addKeyframe());
     this._listen(document.getElementById('keyframe-record-btn'), 'click', () => this._setKeyframeRecording(!app.isKeyframeRecording));
-    const easingSelect = document.getElementById('keyframe-easing-preset');
-    if (easingSelect) {
-      try {
-        if (typeof localStorage !== 'undefined') {
-          const savedPreset = localStorage.getItem('opengeo_easing_preset');
-          if (savedPreset && Array.from(easingSelect.options).some(opt => opt.value === savedPreset)) {
-            easingSelect.value = savedPreset;
-          }
-        }
-      } catch (_presetErr) {}
-      this._listen(easingSelect, 'change', () => {
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('opengeo_easing_preset', easingSelect.value);
-          }
-        } catch (_savePresetErr) {}
-      });
-    }
-    this._listen(document.getElementById('keyframe-easing-apply-btn'), 'click', () => this._applyKeyframeEasing());
     this._listen(document.getElementById('pin-btn'), 'click', () => this._addSpatialPin());
     this._listen(document.getElementById('clear-markers-btn'), 'click', () => this._clearMapAnimation());
   }

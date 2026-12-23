@@ -2,7 +2,7 @@
 .feature-layers-panel {
   position: absolute;
   z-index: var(--z-drawer, 1200);
-  top: 64px;
+  top: 76px;
   right: 8px;
   bottom: 62px;
   width: min(340px, calc(100% - 16px));

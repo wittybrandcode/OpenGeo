@@ -2,12 +2,22 @@
 class PreviewController {
   constructor(app, initialMode) {
     this.app = app;
-    this.mode = initialMode === 'vector' ? 'vector' : 'raster';
+    this.mode = initialMode === 'raster' ? 'raster' : 'vector';
     this._renderFrameId = null;
     this._pendingRenderTiles = null;
   }
 
+  _updateZoomHint() {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const hint = document.getElementById('map-vector-zoom-hint');
+    if (!hint) return;
+    const zoom = this.app && this.app.viewport ? Number(this.app.viewport.zoom) : 0;
+    const show = this.mode === 'vector' && Number.isFinite(zoom) && zoom >= 9;
+    hint.style.display = show ? 'flex' : 'none';
+  }
+
   triggerTileUpdate() {
+    this._updateZoomHint();
     if (this.mode === 'vector') {
       this.scheduleRender();
       return;
@@ -16,6 +26,7 @@ class PreviewController {
   }
 
   render(tiles) {
+    this._updateZoomHint();
     if (this.mode === 'vector') {
       const overlays = [this.app.vectorPreviewLayer, this.app.geoJSONLayer, this.app.featureOverlayLayer, this.app.countryHighlightLayer, this.app.markerLayer].filter(Boolean);
       this.app.mapRenderer.renderVector(overlays);
@@ -74,8 +85,9 @@ class PreviewController {
       }
     }
     this.triggerTileUpdate();
+    this._updateZoomHint();
     if (!options.silent) globalEventBus.emit('ui:status', {
-      message: nextMode === 'vector' ? 'Offline Vector Preview — no tile downloads.' : 'Satellite Preview enabled.',
+      message: nextMode === 'vector' ? 'Offline Vector Atlas — 0 tile quota used.' : 'Satellite Preview enabled.',
       isError: false
     });
     return true;

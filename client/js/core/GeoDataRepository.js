@@ -171,6 +171,10 @@ class GeoDataRepository {
 
   unloadDataset(filename) {
     if (!filename) return false;
+    if (filename === 'vectors/country-outlines-10m.json') {
+      this._outlineByIdMap = null;
+      this._outlineByIdSource = null;
+    }
     this.cacheMeta.delete(filename);
     return this.cache.delete(filename);
   }
@@ -209,11 +213,16 @@ class GeoDataRepository {
     const iso3 = index.countries[code] ? code : (index.iso2ToIso3 && index.iso2ToIso3[code]);
     const country = iso3 && index.countries[iso3];
     if (!country) return null;
-    const byId = {};
-    for (let featureIndex = 0; featureIndex < outlines.features.length; featureIndex++) {
-      const feature = outlines.features[featureIndex];
-      if (feature && feature.id) byId[feature.id] = feature;
+    if (this._outlineByIdSource !== outlines || !this._outlineByIdMap) {
+      const map = Object.create(null);
+      for (let featureIndex = 0; featureIndex < outlines.features.length; featureIndex++) {
+        const feature = outlines.features[featureIndex];
+        if (feature && feature.id) map[feature.id] = feature;
+      }
+      this._outlineByIdSource = outlines;
+      this._outlineByIdMap = map;
     }
+    const byId = this._outlineByIdMap;
     const features = [];
     const ids = Array.isArray(country.outlineIds) ? country.outlineIds : [];
     for (let idIndex = 0; idIndex < ids.length; idIndex++) {

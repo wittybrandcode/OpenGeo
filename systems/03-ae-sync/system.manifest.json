@@ -43,6 +43,8 @@
     "commands": [
       "camera.getActive",
       "camera.update",
+      "camera.getDof",
+      "camera.setDof",
       "metadata.get",
       "metadata.set",
       "composition.build",

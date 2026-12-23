@@ -48,6 +48,7 @@
         "AEBridge",
         "DialogManager",
         "SceneRefsPopover",
+        "PixelWaveBackdrop",
         "StudioBusyOverlay",
         "ColorPaletteModal",
         "LabelStudioModal",
@@ -111,6 +112,7 @@
           "js/ui/OperationPresenter.js",
           "js/ui/DialogManager.js",
           "js/ui/SceneRefsPopover.js",
+          "js/ui/PixelWaveBackdrop.js",
           "js/ui/StudioBusyOverlay.js",
           "js/ui/ColorPaletteModal.js",
           "js/ui/LabelStudioModal.js",
@@ -166,6 +168,7 @@
         "MapRenderer",
         "InputHandler",
         "LocationHudController",
+        "CameraDofController",
         "PreviewController"
       ],
       "client": {
@@ -187,7 +190,8 @@
           "js/map/TileGrid.js",
           "js/map/MapRenderer.js",
           "js/ui/InputHandler.js",
-          "js/ui/LocationHudController.js"
+          "js/ui/LocationHudController.js",
+          "js/ui/CameraDofController.js"
         ]
       },
       "host": {
@@ -205,6 +209,7 @@
         "scripts/tests/geometry/pure-math.test.js",
         "scripts/tests/map/viewport-resize.test.js",
         "scripts/tests/map/pitch-3d.test.js",
+        "scripts/tests/map/camera-dof.test.js",
         "scripts/tests/map/navigation-drift.test.js"
       ]
     },
@@ -325,6 +330,8 @@
         "commands": [
           "camera.getActive",
           "camera.update",
+          "camera.getDof",
+          "camera.setDof",
           "metadata.get",
           "metadata.set",
           "composition.build",
@@ -453,6 +460,8 @@
         "VectorPreviewLayer",
         "MarkerLayer",
         "CountryHighlightLayer",
+        "CountryHitTester",
+        "CountryActionBar",
         "GeographyIdentityResolver",
         "UniversalGeoParser",
         "SearchPanel",
@@ -479,6 +488,8 @@
           "js/core/repository/ChunkedFileReader.js",
           "js/core/repository/GeometryMemoryCache.js",
           "js/core/GeoDataRepository.js",
+          "js/core/CountryHitTester.js",
+          "js/ui/CountryActionBar.js",
           "js/core/OsmBoundaryService.js",
           "js/core/CartographyPolicy.js",
           "js/core/GeoJSONPayloadBuilder.js",
@@ -502,7 +513,8 @@
         "scripts/tests/map/universal-geo-parser.test.js",
         "scripts/tests/vector/vector-studio-quality.test.js",
         "scripts/tests/vector/vector-ultra-osm.test.js",
-        "scripts/tests/vector/live-country-highlight.test.js"
+        "scripts/tests/vector/live-country-highlight.test.js",
+        "scripts/tests/vector/interactive-country-atlas.test.js"
       ]
     },
     {

@@ -35,9 +35,6 @@
     gap: 4px;
     padding: 4px;
   }
-  #keyframe-easing-preset {
-    max-width: 110px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -83,10 +80,6 @@
   }
   .bottom-btn {
     padding: 0 5px;
-  }
-  .bottom-bar #keyframe-easing-preset {
-    max-width: 74px;
-    font-size: 9px;
   }
   .finalize-split-group .finalize-btn {
     padding: 0 6px 0 6px;

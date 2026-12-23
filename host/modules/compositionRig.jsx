@@ -381,11 +381,169 @@ function opengeoInstallMapPivotExpressions(mapPivot, containingCompName, mapcomp
   opengeoTransformProp(mapPivot, 'ADBE Position', 'Position').setValue([compWidth / 2, compHeight / 2, 0]);
 }
 
+function opengeoGetCameraDof(compId) {
+  var fallback = {
+    hasComp: false,
+    hasCamera: false,
+    enabled: false,
+    aperture: 55,
+    blurLevel: 100,
+    autoFocus: true,
+    focusOffset: 0,
+    focusDistance: 1874
+  };
+  try {
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+    if (!comp || !opengeoIsValidObject(comp)) return JSON.stringify(fallback);
+    var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
+    if (!cameraLayer || !opengeoIsValidObject(cameraLayer)) {
+      return JSON.stringify({
+        hasComp: true,
+        compId: comp.id,
+        hasCamera: false,
+        enabled: false,
+        aperture: 55,
+        blurLevel: 100,
+        autoFocus: true,
+        focusOffset: 0,
+        focusDistance: 1874
+      });
+    }
+    var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+    var dofProp = opengeoProp(camOpts, 'ADBE Camera Depth of Field', 'Depth of Field');
+    var apertureProp = opengeoProp(camOpts, 'ADBE Camera Aperture', 'Aperture');
+    var blurProp = opengeoProp(camOpts, 'ADBE Camera Blur Level', 'Blur Level');
+    var focusProp = opengeoProp(camOpts, 'ADBE Camera Focus Distance', 'Focus Distance');
+
+    var enabled = Boolean(dofProp && Number(dofProp.value) === 1);
+    var apertureVal = apertureProp && isFinite(Number(apertureProp.value)) ? Number(apertureProp.value) : 55;
+    var blurVal = blurProp && isFinite(Number(blurProp.value)) ? Number(blurProp.value) : 100;
+    var focusDistance = focusProp && isFinite(Number(focusProp.value)) ? Number(focusProp.value) : 1874;
+    var autoFocus = false;
+    var focusOffset = 0;
+
+    if (focusProp && focusProp.expression && String(focusProp.expression).indexOf('OPENGEO_AUTO_FOCUS') !== -1) {
+      autoFocus = true;
+      var match = /\/\*OFF:(-?\d+(?:\.\d+)?)\*\//.exec(String(focusProp.expression));
+      if (match && isFinite(Number(match[1]))) {
+        focusOffset = Math.round(Number(match[1]) * 10) / 10;
+      }
+    }
+
+    return JSON.stringify({
+      hasComp: true,
+      compId: comp.id,
+      hasCamera: true,
+      enabled: enabled,
+      aperture: Math.round(apertureVal * 10) / 10,
+      blurLevel: Math.round(blurVal * 10) / 10,
+      autoFocus: autoFocus,
+      focusOffset: focusOffset,
+      focusDistance: Math.round(focusDistance * 10) / 10
+    });
+  } catch (err) {
+    return 'error: [DOF_READ_FAILED] ' + err.toString();
+  }
+}
+
+function opengeoSetCameraDof(compId, opts) {
+  var run = function() {
+    var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+    if (!comp || !opengeoIsValidObject(comp)) {
+      return 'error: [NO_ACTIVE_COMP] No active OpenGeo map composition found. Create or open a map first.';
+    }
+    var controller = typeof findOpenGeoControllerLayer === 'function' ? findOpenGeoControllerLayer(comp) : null;
+    var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
+    var newlyCreated = false;
+    if (!cameraLayer && comp.layers && typeof comp.layers.addCamera === 'function') {
+      try {
+        cameraLayer = comp.layers.addCamera('OpenGeo Camera', [comp.width / 2, comp.height / 2]);
+        cameraLayer.comment = 'opengeo:camera';
+        cameraLayer.moveToBeginning();
+        try { cameraLayer.shy = false; cameraLayer.label = 14; } catch (lblErr) {}
+        newlyCreated = true;
+      } catch (addErr) {
+        return 'error: [CAMERA_CREATE_FAILED] ' + addErr.toString();
+      }
+    }
+    if (!cameraLayer || !opengeoIsValidObject(cameraLayer)) {
+      return 'error: [NO_CAMERA_LAYER] OpenGeo Camera layer is unavailable in this composition.';
+    }
+    if (newlyCreated && controller && opengeoIsValidObject(controller)) {
+      try {
+        var orbitLayer = typeof opengeoEnsureCameraOrbitNull === 'function'
+          ? opengeoEnsureCameraOrbitNull(comp, controller, comp.width, comp.height)
+          : null;
+        if (typeof opengeoInstallCameraExpressions === 'function') {
+          opengeoInstallCameraExpressions(cameraLayer, orbitLayer, controller, comp.width, comp.height);
+        }
+      } catch (rigErr) {}
+    }
+
+    var safeOpts = opts || {};
+    var enabled = Boolean(safeOpts.enabled);
+    var aperture = Math.max(0, Math.min(500, isFinite(Number(safeOpts.aperture)) ? Number(safeOpts.aperture) : 55));
+    var blurLevel = Math.max(0, Math.min(300, isFinite(Number(safeOpts.blurLevel)) ? Number(safeOpts.blurLevel) : 100));
+    var autoFocus = !(safeOpts.autoFocus === false);
+    var focusOffset = Math.max(-3000, Math.min(3000, isFinite(Number(safeOpts.focusOffset)) ? Number(safeOpts.focusOffset) : 0));
+
+    var camOpts = opengeoProp(cameraLayer, 'ADBE Camera Options Group', 'Camera Options');
+    if (!camOpts) {
+      return 'error: [NO_CAMERA_OPTIONS] Camera Options group is unavailable.';
+    }
+
+    var dofProp = opengeoProp(camOpts, 'ADBE Camera Depth of Field', 'Depth of Field');
+    var apertureProp = opengeoProp(camOpts, 'ADBE Camera Aperture', 'Aperture');
+    var blurProp = opengeoProp(camOpts, 'ADBE Camera Blur Level', 'Blur Level');
+    var focusProp = opengeoProp(camOpts, 'ADBE Camera Focus Distance', 'Focus Distance');
+    var camZoomProp = opengeoProp(camOpts, 'ADBE Camera Zoom', 'Zoom');
+    var dZoom = camZoomProp && isFinite(Number(camZoomProp.value)) ? Number(camZoomProp.value) : 1874;
+
+    if (dofProp) dofProp.setValue(enabled ? 1 : 0);
+    if (apertureProp) apertureProp.setValue(aperture);
+    if (blurProp) blurProp.setValue(blurLevel);
+
+    var resolvedFocusDist = Math.max(10, dZoom + focusOffset);
+    if (focusProp) {
+      if (autoFocus) {
+        focusProp.expression =
+          '// OPENGEO_AUTO_FOCUS /*OFF:' + focusOffset + '*/\n' +
+          'var d = value;\n' +
+          'try { d = cameraOption.zoom.value; } catch(e1) {\n' +
+          '  try { d = cameraOption.zoom; } catch(e2) {}\n' +
+          '}\n' +
+          'Math.max(10, d + (' + focusOffset + '));\n';
+      } else {
+        try { focusProp.expression = ''; } catch (clearExpErr) {}
+        focusProp.setValue(resolvedFocusDist);
+      }
+    }
+
+    return JSON.stringify({
+      ok: true,
+      hasComp: true,
+      compId: comp.id,
+      hasCamera: true,
+      enabled: enabled,
+      aperture: Math.round(aperture * 10) / 10,
+      blurLevel: Math.round(blurLevel * 10) / 10,
+      autoFocus: autoFocus,
+      focusOffset: Math.round(focusOffset * 10) / 10,
+      focusDistance: Math.round(resolvedFocusDist * 10) / 10
+    });
+  };
+  return typeof withUndoGroup === 'function'
+    ? withUndoGroup('OpenGeo: Camera Depth of Field', run)
+    : run();
+}
+
 // Register rig helpers on $._opengeo namespace
 $._opengeo.rig = {
   ensureMapController: opengeoEnsureMapController,
   synchronizeControllerCamera: opengeoSynchronizeControllerCamera,
   escapeExpressionString: opengeoEscapeExpressionString,
   installCameraExpressions: opengeoInstallCameraExpressions,
-  installMapPivotExpressions: opengeoInstallMapPivotExpressions
+  installMapPivotExpressions: opengeoInstallMapPivotExpressions,
+  getCameraDof: opengeoGetCameraDof,
+  setCameraDof: opengeoSetCameraDof
 };

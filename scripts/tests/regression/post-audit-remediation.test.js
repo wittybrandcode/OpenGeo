@@ -1593,18 +1593,24 @@ async function test(name, fn) {
       const pm2 = new ProviderManager(pmConfig, mockStorage, null, { vaultPath: vaultFile });
       assert.strictEqual(pm2.userSettings.keys.mapboxSatellite, 'pk.secret_legacy_token_999', 'Fresh ProviderManager must decrypt API key from vault');
 
-      // 4. Phase 4C: AESyncEngine visibility-aware adaptive polling
+      // 4. Phase 4C: AESyncEngine visibility-aware adaptive polling (anti-busy-cursor tuned)
       const AESyncEngine = loadBrowserClass('client/js/ae/AESyncEngine.js', 'AESyncEngine', {});
-      const syncEng = new AESyncEngine({ invoke: async () => ({}) }, { composition: {}, mapState: {} });
+      const syncEng = new AESyncEngine({ invoke: async () => ({}) }, { composition: { compId: '101' }, mapState: {} });
       syncEng._lastActivityAt = Date.now();
-      assert.strictEqual(syncEng._getNextPollDelay(), 500, 'Active visible panel polls at 500ms base interval');
+      assert.strictEqual(syncEng._getNextPollDelay(), 1200, 'Active visible panel with comp polls at 1200ms base interval');
+      syncEng.isKeyframeRecording = true;
+      assert.strictEqual(syncEng._getNextPollDelay(), 650, 'Recording panel polls at 650ms');
+      syncEng.isKeyframeRecording = false;
       syncEng._lastActivityAt = Date.now() - 12000;
-      assert.strictEqual(syncEng._getNextPollDelay(), 800, 'Idle visible panel relaxes to 800ms calm interval');
+      assert.strictEqual(syncEng._getNextPollDelay(), 2500, 'Idle visible panel relaxes to 2500ms calm interval');
+      syncEng.setSplashVisible(true);
+      assert.strictEqual(syncEng._getNextPollDelay(), 4000, 'Splash screen relaxes polling to 4000ms');
+      syncEng.setSplashVisible(false);
       syncEng._isPanelBlurred = true;
-      assert.strictEqual(syncEng._getNextPollDelay(), 1500, 'Blurred panel relaxes to 1500ms background interval');
+      assert.strictEqual(syncEng._getNextPollDelay(), 4000, 'Blurred panel relaxes to 4000ms background interval');
       syncEng._isPanelBlurred = false;
       syncEng._isPanelHidden = true;
-      assert.strictEqual(syncEng._getNextPollDelay(), 1500, 'Hidden panel relaxes to 1500ms background interval');
+      assert.strictEqual(syncEng._getNextPollDelay(), 4000, 'Hidden panel relaxes to 4000ms background interval');
       syncEng.dispose();
     } finally {
       StoragePathService.setActiveProjectPath(prevProj);
@@ -3556,13 +3562,12 @@ async function test(name, fn) {
     const overlay = new ctx.window.StudioBusyOverlay();
     assert.strictEqual(overlay.isVisible(), false);
 
-    // Nested ref-counting + keydown capture lock
+    // Nested ref-counting + keydown capture lock (logo-only overlay keeps accessible sr-only title)
     overlay.show({ title: 'Applying Route Arc…', detail: 'Algiers → Paris' });
     assert.strictEqual(overlay.isVisible(), true);
     assert.strictEqual(busyClasses.has('visible'), true);
     assert.strictEqual(attrs['aria-hidden'], 'false');
     assert.strictEqual(fakeTitle.textContent, 'Applying Route Arc…');
-    assert.strictEqual(fakeDetail.textContent, 'Algiers → Paris');
     assert.strictEqual(keyListeners.length, 1, 'Overlay must attach capture keydown guard');
 
     let prevented = false;
@@ -3571,8 +3576,6 @@ async function test(name, fn) {
     assert.strictEqual(prevented && stopped, true, 'Keydown capture guard must block keyboard shortcuts while busy');
 
     overlay.show({ title: 'Nested op', progress: 45 });
-    assert.strictEqual(fakeFill.style.width, '45%');
-    assert.strictEqual(fillClasses.has('indeterminate'), false);
     overlay.hide();
     assert.strictEqual(overlay.isVisible(), true, 'Nested hide must keep overlay open until depth reaches 0');
     overlay.hide();
@@ -3581,13 +3584,21 @@ async function test(name, fn) {
     assert.strictEqual(attrs['aria-hidden'], 'true');
     assert.strictEqual(keyListeners.length, 0, 'Overlay hide must release capture keydown guard');
 
+    // markDone toggles radiant green state and resets cleanly on hide
+    overlay.show({ title: 'Working' });
+    overlay.markDone();
+    assert.strictEqual(busyClasses.has('og-busy-done'), true, 'markDone must add og-busy-done class');
+    assert.strictEqual(fakeTitle.textContent, 'Done');
+    overlay.hide();
+    assert.strictEqual(busyClasses.has('og-busy-done'), false, 'hide must clear og-busy-done class');
+
     // run() unlocks cleanly even when task throws
     let threw = false;
     try {
       await overlay.run({ title: 'Failing AE Op', detail: 'Test' }, async ({ update }) => {
         assert.strictEqual(overlay.isVisible(), true);
-        update({ progress: 75 });
-        assert.strictEqual(fakeFill.style.width, '75%');
+        update({ title: 'Updated Op' });
+        assert.strictEqual(fakeTitle.textContent, 'Updated Op');
         throw new Error('SIMULATED_AE_FAIL');
       });
     } catch (err) {
@@ -3597,12 +3608,12 @@ async function test(name, fn) {
     assert.strictEqual(overlay.isVisible(), false, 'run() finally block must always unlock overlay on error');
     assert.strictEqual(keyListeners.length, 0);
 
-    // Verify markup, CSS sheen, and all 4 Studio Apply modals wire systemContext.busy
+    // Verify markup, CSS sheen, white→green transition, and all 4 Studio Apply modals wire systemContext.busy
     const compiledHtml = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
     const feedbackCss = fs.readFileSync(path.join(root, 'client/css/modules/12-feedback.css'), 'utf8');
     assert.strictEqual(compiledHtml.includes('id="og-studio-busy-overlay"'), true, 'Compiled index.html must include #og-studio-busy-overlay');
     assert.strictEqual(compiledHtml.includes('class="og-busy-logo-sheen"'), true, 'Compiled index.html must include white logo sheen layer');
-    assert.strictEqual(feedbackCss.includes('@keyframes ogBusySheen') && feedbackCss.includes('og-busy-progress-fill'), true, '12-feedback.css must define logo sheen and progress animations');
+    assert.strictEqual(feedbackCss.includes('@keyframes ogBusySheen') && feedbackCss.includes('og-busy-done'), true, '12-feedback.css must define logo sheen and green completion state');
 
     for (const rel of [
       'client/js/ui/GeoJSONImportModal.js',

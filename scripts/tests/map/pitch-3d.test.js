@@ -219,7 +219,7 @@ assert(compositionRigCode.includes('opengeoEnsureCameraOrbitNull') && compositio
 assert(hudControllerCode.includes('rotateZ') && hudControllerCode.includes('updateBearing'), 'LocationHudController applies rotateZ transforms and bearing readout');
 assert(bridgeDispatcherCode.includes("'trajectory.syncEasing'"), 'bridgeDispatcher exposes trajectory.syncEasing endpoint');
 assert(trajectoryScannerCode.includes("type === 'CINEMATIC'"), 'trajectoryScanner supports CINEMATIC 75% keyframe easing preset');
-assert(html.includes('id="keyframe-easing-preset"') && html.includes('id="keyframe-easing-apply-btn"'), 'index.html exposes Keyframe Easing Studio selector and Apply button');
+assert(html.includes('id="camera-motion-btn"') && !html.includes('id="keyframe-easing-preset"') && !html.includes('id="keyframe-easing-apply-btn"'), 'index.html exposes Camera Motion Studio button and removes legacy easing dropdown/button');
 
 // ----------------------------------------------------
 // 7. Damped 3D Orbit Brake, Axis Lock & Shortest-Path Bearing Unwrap

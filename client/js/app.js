@@ -6,7 +6,7 @@ class App {
     this.operationLogger = typeof OperationLogger !== 'undefined' ? new OperationLogger(globalEventBus) : null;
     this._suppressViewportEffects = false;
     this.isKeyframeRecording = false;
-    this.previewMode = localStorage.getItem('opengeo_preview_mode') === 'vector' ? 'vector' : 'raster';
+    this.previewMode = localStorage.getItem('opengeo_preview_mode') === 'raster' ? 'raster' : 'vector';
     
     // Initialize New Core Foundation Services
     this.geoDataRepository = typeof GeoDataRepository !== 'undefined' ? new GeoDataRepository() : null;
@@ -89,8 +89,12 @@ class App {
     
     // Initialize Overlays
     this.markerLayer = new MarkerLayer(this.viewport);
+    this.countryHitTester = typeof CountryHitTester !== 'undefined'
+      ? new CountryHitTester(this.geoDataRepository) : null;
     this.countryHighlightLayer = typeof CountryHighlightLayer !== 'undefined'
       ? new CountryHighlightLayer(this.viewport, this.geoDataRepository) : null;
+    this.countryActionBar = typeof CountryActionBar !== 'undefined'
+      ? new CountryActionBar(this) : null;
     this.geoJSONValidator = typeof GeoJSONValidator !== 'undefined' ? new GeoJSONValidator() : null;
     this.geoJSONLayer = new GeoJSONLayer(this.viewport, this.geoJSONValidator);
     this.featureOverlayLayer = new FeatureOverlayLayer(this.viewport, this.featureRegistry, this.featureTypeRegistry);
@@ -98,6 +102,7 @@ class App {
     this.operationPresenter = new OperationPresenter(globalEventBus, this.lifecycle);
     this.toolbarController = new ToolbarController(this);
     this.locationHudController = typeof LocationHudController !== 'undefined' ? new LocationHudController(this) : null;
+    this.cameraDofController = typeof CameraDofController !== 'undefined' ? new CameraDofController(this) : null;
     this.coordinator = new ApplicationCoordinator(this);
     
     this._setupUI();
@@ -134,33 +139,82 @@ class App {
         }
         return;
       }
-      if (!this.featureOverlayLayer || typeof this.featureOverlayLayer.hitTest !== 'function') return;
-      const hit = this.featureOverlayLayer.hitTest(canvasPt.x, canvasPt.y);
-      if (hit) {
-        this.featureOverlayLayer.setSelectedFeatureId(hit.id);
-        globalEventBus.emit('ui:status', { message: `Selected layer: ${hit.name}`, isError: false });
-        if (this.layersPanel && typeof this.layersPanel.highlightRow === 'function') {
-          this.layersPanel.highlightRow(hit.id);
+      if (this.featureOverlayLayer && typeof this.featureOverlayLayer.hitTest === 'function') {
+        const hit = this.featureOverlayLayer.hitTest(canvasPt.x, canvasPt.y);
+        if (hit) {
+          this.featureOverlayLayer.setSelectedFeatureId(hit.id);
+          globalEventBus.emit('ui:status', { message: `Selected layer: ${hit.name}`, isError: false });
+          if (this.layersPanel && typeof this.layersPanel.highlightRow === 'function') {
+            this.layersPanel.highlightRow(hit.id);
+          }
+          return;
+        } else if (this.featureOverlayLayer.selectedFeatureId) {
+          this.featureOverlayLayer.setSelectedFeatureId(null);
         }
-      } else if (this.featureOverlayLayer.selectedFeatureId) {
-        this.featureOverlayLayer.setSelectedFeatureId(null);
+      }
+      if (this.countryHitTester && this.countryHighlightLayer && typeof this.countryHitTester.hitTestScreenPoint === 'function') {
+        const additive = Boolean(pt && (pt.shiftKey || pt.ctrlKey || pt.metaKey));
+        const countryHit = this.countryHitTester.hitTestScreenPoint(pt.x, pt.y, this.viewport);
+        if (countryHit && countryHit.iso3) {
+          const selected = this.countryHighlightLayer.selectCountry(countryHit.iso3, { additive });
+          if (this.countryActionBar) this.countryActionBar.update(selected);
+          const displayName = countryHit.nameAr && countryHit.name && countryHit.nameAr !== countryHit.name
+            ? `${countryHit.nameAr} ${countryHit.name}`
+            : (countryHit.nameAr || countryHit.name || countryHit.iso3);
+          const statusMsg = selected.length > 1
+            ? `${selected.length} countries selected (Shift/Ctrl+Click to toggle)`
+            : `Selected: ${displayName} (Shift/Ctrl+Click for multi-select)`;
+          globalEventBus.emit('ui:status', { message: statusMsg, isError: false });
+          if (this.previewController) this.previewController.scheduleRender();
+          return;
+        }
+        if (!additive && typeof this.countryHighlightLayer.getSelectedCountries === 'function' && this.countryHighlightLayer.getSelectedCountries().length > 0) {
+          this.countryHighlightLayer.clearSelection();
+          if (this.countryActionBar) this.countryActionBar.update([]);
+          if (this.previewController) this.previewController.scheduleRender();
+        }
       }
     };
     this.inputHandler.onCanvasHover = (pt) => {
       const canvasPt = resolveCanvasPoint(pt);
       if (this.geoJSONImportModal && this.geoJSONImportModal.isOpen && this.geoJSONLayer && typeof this.geoJSONLayer.hitTest === 'function') {
+        if (this.countryHighlightLayer && typeof this.countryHighlightLayer.clearHover === 'function' && this.countryHighlightLayer.clearHover()) {
+          if (this.previewController) this.previewController.scheduleRender();
+        }
         const geoHit = this.geoJSONLayer.hitTest(canvasPt.x, canvasPt.y);
         canvas.style.cursor = geoHit ? 'pointer' : 'grab';
         if (typeof this.geoJSONImportModal.highlightFromMap === 'function') {
           this.geoJSONImportModal.highlightFromMap(geoHit ? geoHit.index : -1);
         }
-      } else if (canvas.style.cursor === 'pointer') {
+        return;
+      }
+      if (this.countryHitTester && this.countryHighlightLayer && typeof this.countryHitTester.hitTestScreenPoint === 'function') {
+        const overFeature = this.featureOverlayLayer && typeof this.featureOverlayLayer.hitTest === 'function'
+          ? this.featureOverlayLayer.hitTest(canvasPt.x, canvasPt.y)
+          : null;
+        if (overFeature) {
+          if (typeof this.countryHighlightLayer.clearHover === 'function' && this.countryHighlightLayer.clearHover()) {
+            if (this.previewController) this.previewController.scheduleRender();
+          }
+          canvas.style.cursor = 'pointer';
+          return;
+        }
+        const countryHit = this.countryHitTester.hitTestScreenPoint(pt.x, pt.y, this.viewport);
+        const changed = this.countryHighlightLayer.setHover(countryHit ? countryHit.iso3 : null);
+        canvas.style.cursor = countryHit ? 'pointer' : 'grab';
+        if (changed && this.previewController) this.previewController.scheduleRender();
+        return;
+      }
+      if (canvas.style.cursor === 'pointer') {
         canvas.style.cursor = 'grab';
       }
     };
     this.inputHandler.onCanvasLeave = () => {
       if (this.geoJSONImportModal && this.geoJSONImportModal.isOpen && typeof this.geoJSONImportModal.highlightFromMap === 'function') {
         this.geoJSONImportModal.highlightFromMap(-1);
+      }
+      if (this.countryHighlightLayer && typeof this.countryHighlightLayer.clearHover === 'function' && this.countryHighlightLayer.clearHover()) {
+        if (this.previewController) this.previewController.scheduleRender();
       }
     };
     this.searchPanel = new SearchPanel('search-input', 'search-results', this.viewport, this.geographyIdentityResolver, this);
@@ -193,6 +247,15 @@ class App {
     
     this._triggerTileUpdate();
     if (this.locationHudController) this.locationHudController.bind();
+    if (this.cameraDofController) this.cameraDofController.bind();
+    if (this.countryActionBar) this.countryActionBar.bind();
+    const vectorZoomHintBtn = document.getElementById('map-vector-zoom-hint-btn');
+    if (vectorZoomHintBtn) {
+      this._listen(vectorZoomHintBtn, 'click', () => this.setPreviewMode('raster'));
+    }
+    if (this.previewMode === 'vector' && this.countryHitTester) {
+      this.countryHitTester.ensureLoaded();
+    }
     if (this.colorPaletteModal) this.colorPaletteModal.bind();
     if (this.labelStudioModal) this.labelStudioModal.bind();
     if (this.colorPaletteService && typeof this.colorPaletteService.onChange === 'function') {
@@ -215,33 +278,209 @@ class App {
       lucide.createIcons();
     }
     
-    // --- Splash Screen Logic ---
+    // --- Splash Screen Logic (Hybrid Interactive World Map Launch + Re-openable) ---
     const splash = document.getElementById('splash-screen');
     if (splash) {
-      const hideSplash = () => {
+      const splashCanvas = document.getElementById('splash-pixel-canvas');
+      const hintEl = document.getElementById('splash-enter-hint');
+      const splashCard = splash.querySelector('.splash-content');
+      const splashVersionEl = document.getElementById('splash-version');
+      const splashRepoLink = document.getElementById('splash-repo-link');
+      if (splashVersionEl && this.config && this.config.version) {
+        splashVersionEl.textContent = `v${this.config.version}`;
+      }
+      if (splashRepoLink) {
+        this._listen(splashRepoLink, 'click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const url = 'https://github.com/wittybrandcode/OpenGeo';
+          try {
+            if (typeof CSInterface !== 'undefined') {
+              const cs = new CSInterface();
+              if (typeof cs.openURLInDefaultBrowser === 'function') {
+                cs.openURLInDefaultBrowser(url);
+                return;
+              }
+            }
+          } catch (_err) {}
+          globalEventBus.emit('ui:status', { message: `Repository: ${url}`, isError: false });
+        });
+      }
+
+      let hoverRafId = null;
+      let lastHoverEvt = null;
+      let splashClosed = false;
+      let onCompChangedUnsub = null;
+
+      const syncDefaultHint = () => {
+        if (!hintEl) return;
+        hintEl.classList.remove('is-targeting');
+        if (this.activeCompId) {
+          hintEl.classList.add('is-resume');
+          hintEl.textContent = 'Active map detected · Click to resume';
+        } else {
+          hintEl.classList.remove('is-resume');
+          hintEl.textContent = 'Click a region or anywhere to start';
+        }
+      };
+
+      const startSplashBackdrop = () => {
+        if (this.syncEngine && typeof this.syncEngine.setSplashVisible === 'function') {
+          this.syncEngine.setSplashVisible(true);
+        }
+        if (this.countryHitTester && typeof this.countryHitTester.ensureLoaded === 'function') {
+          this.countryHitTester.ensureLoaded();
+        }
+        if (splashCanvas && typeof PixelWaveBackdrop !== 'undefined') {
+          if (this._splashBackdrop && typeof this._splashBackdrop.dispose === 'function') {
+            this._splashBackdrop.dispose();
+          }
+          this._splashBackdrop = new PixelWaveBackdrop(splashCanvas);
+          this._splashBackdrop.start();
+        }
+        if (typeof onCompChangedUnsub === 'function') onCompChangedUnsub();
+        onCompChangedUnsub = typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function'
+          ? globalEventBus.on('sync:compChanged', () => { if (!splashClosed) syncDefaultHint(); })
+          : null;
+      };
+
+      this.showSplash = () => {
+        splashClosed = false;
+        splash.classList.remove('splash-hidden');
+        splash.setAttribute('aria-hidden', 'false');
+        syncDefaultHint();
+        startSplashBackdrop();
+      };
+
+      const hideSplash = (evt) => {
+        if (splashClosed) return;
+        splashClosed = true;
+        if (hoverRafId !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(hoverRafId);
+          hoverRafId = null;
+        }
         if (this._splashAutoHideTimer) {
           clearTimeout(this._splashAutoHideTimer);
           this._splashAutoHideTimer = null;
+        }
+
+        // Jump to clicked country/region ONLY when no active AE OpenGeo composition is open
+        const isMapClick = evt && evt.type === 'click' && (!splashCard || !splashCard.contains(evt.target));
+        if (isMapClick && !this.activeCompId && this._splashBackdrop && typeof this._splashBackdrop.clientPointToWorld === 'function') {
+          const hit = this._splashBackdrop.clientPointToWorld(evt.clientX, evt.clientY);
+          if (hit && hit.isLand) {
+            const country = this.countryHitTester && this.countryHitTester.isReady()
+              ? this.countryHitTester.hitTestWorldPoint(hit.wx, hit.wy)
+              : null;
+            if (country && country.iso3 && this.countryHighlightLayer) {
+              const selected = this.countryHighlightLayer.selectCountry(country.iso3, { additive: false });
+              if (this.countryActionBar) this.countryActionBar.update(selected);
+              this.countryHighlightLayer.zoomToSelection(90);
+              const clampedZ = Math.max(3.2, Math.min(6.2, this.viewport.zoom));
+              if (Math.abs(clampedZ - this.viewport.zoom) > 0.01) this.viewport.setZoom(clampedZ);
+              globalEventBus.emit('ui:status', { message: `Opened at ${country.name || country.iso3}`, isError: false });
+            } else {
+              this.viewport.setCenter(hit.lat, hit.lng);
+              this.viewport.setZoom(4.2);
+              const regionName = this._resolveSplashRegion(hit.lat, hit.lng);
+              globalEventBus.emit('ui:status', { message: `Opened at ${regionName}`, isError: false });
+            }
+          }
+        }
+
+        if (typeof onCompChangedUnsub === 'function') {
+          onCompChangedUnsub();
+          onCompChangedUnsub = null;
+        }
+        if (this._splashBackdrop && typeof this._splashBackdrop.dispose === 'function') {
+          this._splashBackdrop.dispose();
+          this._splashBackdrop = null;
         }
         if (!splash.classList.contains('splash-hidden')) {
           splash.classList.add('splash-hidden');
           splash.setAttribute('aria-hidden', 'true');
         }
+        if (this.syncEngine && typeof this.syncEngine.setSplashVisible === 'function') {
+          this.syncEngine.setSplashVisible(false);
+        }
+        this._triggerTileUpdate();
       };
+
+      const onSplashMove = (e) => {
+        if (splashClosed || !this._splashBackdrop) return;
+        lastHoverEvt = e;
+        if (hoverRafId !== null) return;
+        const flushHover = () => {
+          hoverRafId = null;
+          if (splashClosed || !lastHoverEvt || !this._splashBackdrop) return;
+          if (this.activeCompId || (splashCard && splashCard.contains(lastHoverEvt.target))) {
+            this._splashBackdrop.clearHoverPoint();
+            syncDefaultHint();
+            return;
+          }
+          const hit = this._splashBackdrop.clientPointToWorld(lastHoverEvt.clientX, lastHoverEvt.clientY);
+          if (hit && hit.isLand) {
+            this._splashBackdrop.setHoverPoint(hit.x, hit.y);
+            if (hintEl) {
+              const region = this._resolveSplashRegion(hit.lat, hit.lng);
+              const country = this.countryHitTester && this.countryHitTester.isReady()
+                ? this.countryHitTester.hitTestWorldPoint(hit.wx, hit.wy)
+                : null;
+              const countryLabel = country && (country.name || country.iso3);
+              hintEl.classList.remove('is-resume');
+              hintEl.classList.add('is-targeting');
+              hintEl.textContent = countryLabel
+                ? `${region} · ${countryLabel} — Click to open`
+                : `${region} — Click to open`;
+            }
+          } else {
+            this._splashBackdrop.clearHoverPoint();
+            syncDefaultHint();
+          }
+        };
+        hoverRafId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(flushHover) : setTimeout(flushHover, 16);
+      };
+
+      this._listen(splash, 'pointermove', onSplashMove);
+      this._listen(splash, 'pointerleave', () => {
+        if (this._splashBackdrop) this._splashBackdrop.clearHoverPoint();
+        syncDefaultHint();
+      });
       this._listen(splash, 'click', hideSplash);
       this._listen(document, 'keydown', (e) => {
         if (!splash.classList.contains('splash-hidden') && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
           hideSplash();
         }
       });
-      this._splashAutoHideTimer = setTimeout(hideSplash, 900);
+
+      const splashReopenBtn = document.getElementById('splash-reopen-btn');
+      if (splashReopenBtn) this._listen(splashReopenBtn, 'click', () => this.showSplash());
+      const headerBrandEl = document.getElementById('header-brand');
+      if (headerBrandEl) this._listen(headerBrandEl, 'click', () => this.showSplash());
+
+      syncDefaultHint();
+      startSplashBackdrop();
     }
 
     if (typeof window !== 'undefined') {
       this._listen(window, 'beforeunload', () => this.dispose());
     }
     
-    globalEventBus.emit('ui:status', { message: 'Real Earth satellite map ready', isError: false });
+    globalEventBus.emit('ui:status', {
+      message: this.previewMode === 'vector'
+        ? 'Offline Vector Atlas ready — 0 tile quota used'
+        : 'Real Earth satellite map ready',
+      isError: false
+    });
+  }
+
+  _resolveSplashRegion(lat, lng) {
+    if (lng < -30) return lat >= 12 ? 'North America' : 'South America';
+    if (lng >= 110 && lat < -8) return 'Oceania';
+    if (lat >= 35 && lng >= -15 && lng < 45) return 'Europe';
+    if (lat >= 12 && lat < 42 && lng >= 32 && lng < 65) return 'Middle East';
+    if (lat < 36 && lng >= -20 && lng < 55) return 'Africa';
+    return 'Asia';
   }
 
   _setupUI() {
@@ -278,6 +517,10 @@ class App {
       clearTimeout(this._splashAutoHideTimer);
       this._splashAutoHideTimer = null;
     }
+    if (this._splashBackdrop && typeof this._splashBackdrop.dispose === 'function') {
+      this._splashBackdrop.dispose();
+      this._splashBackdrop = null;
+    }
     if (this._resizeObserver) this._resizeObserver.disconnect();
     if (this.inputHandler) this.inputHandler.dispose();
     if (this.searchPanel) this.searchPanel.dispose();
@@ -294,6 +537,8 @@ class App {
     if (this.projectMapsPanel) this.projectMapsPanel.dispose();
     if (this.dialog) this.dialog.dispose();
     if (this.markerLayer) this.markerLayer.dispose();
+    if (this.countryActionBar && typeof this.countryActionBar.dispose === 'function') this.countryActionBar.dispose();
+    if (this.countryHitTester && typeof this.countryHitTester.dispose === 'function') this.countryHitTester.dispose();
     if (this.countryHighlightLayer && typeof this.countryHighlightLayer.clearHighlight === 'function') this.countryHighlightLayer.clearHighlight();
     if (this.geoJSONLayer) this.geoJSONLayer.dispose();
     if (this.vectorPreviewLayer) this.vectorPreviewLayer.dispose();
@@ -314,6 +559,7 @@ class App {
     if (this.colorPaletteService && typeof this.colorPaletteService.dispose === 'function') this.colorPaletteService.dispose();
     if (this.sceneRefsPopover && typeof this.sceneRefsPopover.dispose === 'function') this.sceneRefsPopover.dispose();
     if (this.locationHudController) this.locationHudController.dispose();
+    if (this.cameraDofController && typeof this.cameraDofController.dispose === 'function') this.cameraDofController.dispose();
     if (this.operationPresenter && typeof this.operationPresenter.dispose === 'function') this.operationPresenter.dispose();
     if (this.numericStepper && typeof this.numericStepper.dispose === 'function') this.numericStepper.dispose();
     if (this.tooltipManager && typeof this.tooltipManager.dispose === 'function') this.tooltipManager.dispose();
