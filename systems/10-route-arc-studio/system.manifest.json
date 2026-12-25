@@ -35,7 +35,8 @@
   "host": {
     "includes": [
       "modules/route/routeEndpointsHost.jsx",
-      "modules/route/routeRigHost.jsx"
+      "modules/route/routeRigHost.jsx",
+      "modules/route/routeLivePatchHost.jsx"
     ],
     "commands": [
       "route.patchLive",

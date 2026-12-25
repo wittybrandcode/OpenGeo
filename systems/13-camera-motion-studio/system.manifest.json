@@ -44,7 +44,8 @@
     "networkXhr": []
   },
   "tests": [
-    "systems/13-camera-motion-studio/tests/camera-motion-studio.isolation.test.js"
+    "systems/13-camera-motion-studio/tests/camera-motion-studio.isolation.test.js",
+    "scripts/tests/camera-motion/camera-motion.test.js"
   ]
 }
 

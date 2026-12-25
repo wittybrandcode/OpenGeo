@@ -30,23 +30,14 @@
 
 /* Topbar */
 .og-studio-topbar {
-  height: 34px;
-  min-height: 34px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: var(--bg-toolbar, #1f1f1f);
-  border-bottom: 1px solid var(--border-color, #363636);
-  flex-shrink: 0;
+  height: 36px; min-height: 36px; padding: 0 8px 0 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--bg-toolbar, #1f1f1f); border-bottom: 1px solid var(--border-color, #363636);
+  flex-shrink: 0; overflow: hidden;
 }
 
 .og-studio-title-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; overflow: hidden;
 }
 
 .og-studio-badge {
@@ -69,31 +60,19 @@
 }
 
 .og-studio-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-primary, #ededed);
-  margin: 0;
-  white-space: nowrap;
+  font-size: 11.5px; font-weight: 600; color: var(--text-primary, #ededed);
+  margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 .og-studio-metrics {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 7px;
-  border-radius: 0px;
-  font-size: 10px;
-  font-family: var(--font-family-mono, monospace);
-  color: var(--btn-fill-selected-text, #6ee7b7);
-  background: var(--btn-fill-selected, #143d2f);
-  border: none;
-  white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 7px;
+  border-radius: 0px; font-size: 10px; font-family: var(--font-family-mono, monospace);
+  color: var(--btn-fill-selected-text, #6ee7b7); background: var(--btn-fill-selected, #143d2f);
+  border: none; white-space: nowrap; flex-shrink: 0;
 }
 
 .og-studio-switcher {
-  height: 24px;
-  max-width: 165px;
-  padding: 0 22px 0 7px;
+  height: 26px; max-width: 165px; padding: 0 22px 0 7px; flex-shrink: 0;
   font-size: 10.5px;
   border-radius: 0px;
   color: var(--text-primary, #ededed);
@@ -126,27 +105,21 @@
 }
 
 .og-studio-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
+.og-studio-topbar-actions::-webkit-scrollbar { display: none; }
 
 .og-studio-topbar-btn {
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 0px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--btn-fill-text, #ededed);
-  background: var(--btn-fill-bg, #272727);
-  border: none;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s ease, color 0.12s ease;
+  height: 26px; padding: 0 9px; border-radius: 0px; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600;
+  color: var(--btn-fill-text, #ededed); background: var(--btn-fill-bg, #272727);
+  border: none; cursor: pointer; white-space: nowrap; transition: background 0.12s ease, color 0.12s ease;
+}
+.og-studio-topbar .og-studio-tiny-btn { height: 26px; flex-shrink: 0; }
+@media (max-width: 780px) {
+  .og-studio-metrics { display: none; }
+  .og-studio-topbar-btn { padding: 0 7px; }
 }
 
 .og-studio-topbar-btn:hover {
@@ -196,17 +169,11 @@
 }
 
 .og-studio-close-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 0px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--btn-fill-subtle, #202020);
-  border: none;
-  color: var(--btn-fill-muted-text, #a1a8b3);
-  cursor: pointer;
+  width: 26px; height: 26px; padding: 0; border-radius: 0px; flex-shrink: 0;
+  position: sticky; right: 0; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--btn-fill-subtle, #202020); border: none;
+  color: var(--btn-fill-muted-text, #a1a8b3); cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
@@ -457,6 +424,8 @@
 .og-studio-toolbar-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 3px;
   padding: 3px;
   background: rgba(20, 20, 20, 0.92);
@@ -852,6 +821,16 @@
   animation: ogLiveSyncPulse 0.65s ease-in-out infinite;
 }
 
+.og-studio-live-toggle.rebuild-needed {
+  background: #3b2a12;
+  color: #fbbf24;
+}
+
+.og-studio-live-toggle.rebuild-needed .og-studio-live-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.75);
+}
+
 @keyframes ogLiveSyncPulse {
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(1.45); opacity: 0.6; }
@@ -868,6 +847,18 @@
   .og-studio-tabbar-hint,
   .og-studio-tabbar-brand {
     display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .og-studio-tabbar-btn > span:not(.og-studio-tabbar-badge),
+  .og-studio-pal-btn > span:not(.og-pal-mini-swatches),
+  .og-studio-lbl-btn > span {
+    display: none;
+  }
+  .og-studio-pal-btn,
+  .og-studio-lbl-btn {
+    padding: 0 6px;
   }
 }
 

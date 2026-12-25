@@ -55,8 +55,17 @@ class OperationLogger {
     } catch (ignoreCepPath) {
       /* CEP interface unavailable, fallback to process.env */
     }
-    const appData = typeof process !== 'undefined' && process.env && process.env.APPDATA;
-    return appData ? this.path.join(appData, 'OpenGeo', 'logs') : null;
+    const env = typeof process !== 'undefined' && process && process.env ? process.env : {};
+    if (env.APPDATA) return this.path.join(env.APPDATA, 'OpenGeo', 'logs');
+    try {
+      const osMod = typeof NodeRuntime !== 'undefined' && typeof NodeRuntime.get === 'function' ? NodeRuntime.get('os') : null;
+      const home = osMod && typeof osMod.homedir === 'function' ? osMod.homedir() : null;
+      if (home) {
+        if (process.platform === 'darwin') return this.path.join(home, 'Library', 'Application Support', 'OpenGeo', 'logs');
+        return this.path.join(env.XDG_DATA_HOME || this.path.join(home, '.local', 'share'), 'OpenGeo', 'logs');
+      }
+    } catch (_osErr) {}
+    return null;
   }
 
   _subscribe() {

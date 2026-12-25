@@ -309,6 +309,7 @@
       this._applyFilters({ preserveScroll: true });
       this._updateStats();
       this._syncMapPreview();
+      if (count > 0 && typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
       if (this._elements.mapHoverBadge) {
         this._elements.mapHoverBadge.textContent = `Box Select added ${count} component${count === 1 ? '' : 's'}`;
       }
@@ -597,14 +598,21 @@
           placedBoxes.push(box);
         }
 
+        const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+        const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+        const plateBg = palT.plateBg || '#0b0f17';
+        const plateText = palT.plateText || '#ffffff';
+        const safeBrd = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+          ? ColorPaletteCatalog.resolveContrastingAccent(item.fillColor || palT.primary || '#10b981', plateBg, plateText)
+          : (item.fillColor || '#10b981');
         const pillW = Math.round(textW + 12);
         const pillH = 18;
-        ctx.fillStyle = isHovered ? 'rgba(245, 158, 11, 0.92)' : 'rgba(11, 16, 24, 0.84)';
+        ctx.fillStyle = isHovered ? 'rgba(245, 158, 11, 0.92)' : plateBg;
         ctx.fillRect(Math.round(pt.x - pillW / 2), Math.round(pt.y - pillH / 2), pillW, pillH);
-        ctx.strokeStyle = isHovered ? '#fbbf24' : (item.fillColor || '#10b981');
+        ctx.strokeStyle = isHovered ? '#fbbf24' : safeBrd;
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(pt.x - pillW / 2) + 0.5, Math.round(pt.y - pillH / 2) + 0.5, pillW - 1, pillH - 1);
-        ctx.fillStyle = isHovered ? '#0a0f18' : '#ffffff';
+        ctx.fillStyle = isHovered ? '#0a0f18' : plateText;
         ctx.fillText(text, pt.x, pt.y + 0.5);
       };
 

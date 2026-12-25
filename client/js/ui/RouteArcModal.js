@@ -100,7 +100,7 @@
         standUpright: false,
         color: t.secondary || '#f59e0b',
         strokeWidth: Number.isFinite(dna.routeStrokeWidth) ? dna.routeStrokeWidth : 4.5,
-        lineStyle: 'solid',
+        lineStyle: 'solid', strokeCap: 'round', strokeJoin: 'round',
         gradientStroke: true,
         casingEnabled: Boolean(dna.casingEnabled),
         glowEnabled: dna.glowEnabled !== undefined ? Boolean(dna.glowEnabled) : true,
@@ -289,6 +289,7 @@
               const lng = role === 'start' ? this.state.startLng : this.state.endLng;
               this._trySuggestLocationName(role, lat, lng);
             }
+            if (typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ debounceMs: 80 });
           }
           this._scheduleMapRender();
           return;
@@ -518,33 +519,14 @@
 
     _canLivePatchExistingRoute(existingItem) {
       if (!existingItem || !existingItem.hostPresent || !this._loadedEditSnapshot) return false;
-      const a = this._loadedEditSnapshot;
-      const b = this.state;
-      const sameNum = (x, y) => Math.abs((Number(x) || 0) - (Number(y) || 0)) < 1e-5;
-      return (
-        sameNum(a.startLat, b.startLat) &&
-        sameNum(a.startLng, b.startLng) &&
-        sameNum(a.endLat, b.endLat) &&
-        sameNum(a.endLng, b.endLng) &&
-        String(a.arcMode || '') === String(b.arcMode || '') &&
-        String(a.lineStyle || '') === String(b.lineStyle || '') &&
-        Boolean(a.groundShadow) === Boolean(b.groundShadow) &&
-        Boolean(a.taperEnabled) === Boolean(b.taperEnabled) &&
-        Boolean(a.trackPathNull) === Boolean(b.trackPathNull) &&
-        Boolean(a.animateReveal) === Boolean(b.animateReveal) &&
-        Boolean(a.gradientStroke) === Boolean(b.gradientStroke) &&
-        Boolean(a.casingEnabled) === Boolean(b.casingEnabled) &&
-        Boolean(a.glowEnabled) === Boolean(b.glowEnabled) &&
-        Boolean(a.showDistanceCounter) === Boolean(b.showDistanceCounter) &&
-        Boolean(a.autoArchHeight) === Boolean(b.autoArchHeight) &&
-        String(a.headStyle || 'none') === String(b.headStyle || 'none') &&
-        String(a.labelStyle || 'plain') === String(b.labelStyle || 'plain') &&
-        String(a.startLabelPosition || 'auto') === String(b.startLabelPosition || 'auto') &&
-        String(a.endLabelPosition || 'auto') === String(b.endLabelPosition || 'auto') &&
-        String(a.distanceUnit || 'km') === String(b.distanceUnit || 'km') &&
-        String(a.startDiscStyle || '') === String(b.startDiscStyle || '') &&
-        String(a.endDiscStyle || '') === String(b.endDiscStyle || '')
-      );
+      const a = this._loadedEditSnapshot, b = this.state;
+      const needsTracker = (s) => Boolean(s.trackPathNull || (s.headStyle && s.headStyle !== 'none') || s.showDistanceCounter);
+      if ((String(a.arcMode || '') === 'arch3d') !== (String(b.arcMode || '') === 'arch3d')) return false;
+      if ((String(a.labelStyle || 'plain') === 'plain') !== (String(b.labelStyle || 'plain') === 'plain')) return false;
+      if (needsTracker(b) && !needsTracker(a)) return false;
+      if ((!a.showStartDisc && b.showStartDisc) || (!a.showEndDisc && b.showEndDisc)) return false;
+      if ((!a.showStartLabel && b.showStartLabel) || (!a.showEndLabel && b.showEndLabel)) return false;
+      return true;
     }
 
     getCamera() {
@@ -641,18 +623,18 @@
     }
 
     _scheduleLivePatch(opts = {}) {
-      const app = this.app;
-      const fid = this._editingFeatureId;
-      const lp = app && app.systemContext && app.systemContext.livePatch;
+      const app = this.app, fid = this._editingFeatureId, lp = app && app.systemContext && app.systemContext.livePatch;
       if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId) return;
-      if (this._fanTargets.length > 0 || this._waypoints.length > 0) return;
-      const existing = this._findRouteFeature(fid);
-      if (!this._canLivePatchExistingRoute(existing) || !app.featureManager || typeof app.featureManager.patchRouteLive !== 'function') return;
+      if (this._fanTargets.length > 0 || this._waypoints.length > 0) { if (lp.setRebuildNeeded) lp.setRebuildNeeded(`route:${fid}`, true); return; }
+      const canPatch = this._canLivePatchExistingRoute(this._findRouteFeature(fid));
+      if (lp.setRebuildNeeded) lp.setRebuildNeeded(`route:${fid}`, !canPatch);
+      if (!canPatch || !app.featureManager || typeof app.featureManager.patchRouteLive !== 'function') return;
       lp.schedule(`route:${fid}`, async () => {
         if (this._editingFeatureId !== fid || !this._canLivePatchExistingRoute(this._findRouteFeature(fid))) return false;
         const baseOpts = Object.assign({}, this.state, { referenceZoom: app && app.mapState ? app.mapState.compZoom : 4 });
-        const ok = await app.featureManager.patchRouteLive(fid, baseOpts);
-        if (ok) this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        const diffOpts = typeof this._computeRoutePatchDiff === 'function' ? this._computeRoutePatchDiff(this._loadedEditSnapshot, this.state) : {};
+        const ok = await app.featureManager.patchRouteLive(fid, baseOpts, diffOpts);
+        if (ok) { this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state)); if (lp.setRebuildNeeded) lp.setRebuildNeeded(`route:${fid}`, false); }
         return ok;
       }, opts);
     }
@@ -680,6 +662,7 @@
       this._renderExtraNodesUI();
       this._updateMetricsAndFooter();
       this._scheduleMapRender();
+      if (!this._draggingEndpoint) this._scheduleLivePatch({ debounceMs: 220 });
     }
 
     _addFanTarget(lat, lng, name) {
@@ -691,6 +674,7 @@
       this._renderExtraNodesUI();
       this._updateMetricsAndFooter();
       this._scheduleMapRender();
+      if (!this._draggingEndpoint) this._scheduleLivePatch({ debounceMs: 220 });
     }
 
     _assignEndpoint(role, lat, lng, options = {}) {
@@ -724,6 +708,7 @@
       }
       this._updateMetricsAndFooter();
       this._scheduleMapRender();
+      if (!this._draggingEndpoint) this._scheduleLivePatch({ debounceMs: 220 });
     }
 
     _trySuggestLocationName(role, lat, lng) {
@@ -739,8 +724,9 @@
         }
         if (typeof searchCtx.resolveOfflineCountry === 'function') {
           const c = searchCtx.resolveOfflineCountry(lat, lng);
-          if (c && (c.name || c.NAME)) {
-            this._applySuggestedName(role, c.name || c.NAME);
+          const cName = typeof c === 'string' ? c : (c && (c.name || c.NAME));
+          if (cName) {
+            this._applySuggestedName(role, cName);
           }
         }
       } catch (_e) {}
@@ -774,6 +760,7 @@
       }
       this._syncDomFromState();
       this._scheduleMapRender();
+      this._scheduleLivePatch({ immediate: true });
     }
 
     async _handleSubmit() {
@@ -836,7 +823,8 @@
         const existingItem = isEdit ? this._findRouteFeature(this._editingFeatureId) : null;
         const useLivePatch = isEdit && this._canLivePatchExistingRoute(existingItem) && app && app.featureManager && typeof app.featureManager.patchRouteLive === 'function';
         if (useLivePatch) {
-          await app.featureManager.patchRouteLive(this._editingFeatureId, baseOpts);
+          const diffOpts = typeof this._computeRoutePatchDiff === 'function' ? this._computeRoutePatchDiff(this._loadedEditSnapshot, this.state) : {};
+          await app.featureManager.patchRouteLive(this._editingFeatureId, baseOpts, diffOpts);
           if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: `Applied "${payload.displayName}" live in AE!`, type: 'success' });
         } else if (app && app.activeCompId && app.featureManager) {
           await app.featureManager.drawPayloadInAE(payload, 'route');
@@ -847,6 +835,7 @@
         }
         this._editingFeatureId = payload.featureId;
         this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        if (lp && lp.setRebuildNeeded) lp.setRebuildNeeded(`route:${payload.featureId}`, false);
         refreshAfterApply();
       };
       try {

@@ -74,7 +74,7 @@
         guideLineEnabled: true,
         color: t.secondary || '#f59e0b',
         strokeWidth: Number.isFinite(dna.routeStrokeWidth) ? dna.routeStrokeWidth : 6,
-        lineStyle: 'double-road',
+        lineStyle: 'double-road', strokeCap: 'round', strokeJoin: 'round',
         casingEnabled: dna.casingEnabled !== undefined ? Boolean(dna.casingEnabled) : true,
         glowEnabled: Boolean(dna.glowEnabled),
         gradientStroke: false,
@@ -569,6 +569,7 @@
       this._updateUndoRedoButtons();
       if (!opts.skipListRebuild) this._renderStopList();
       this._refreshSummaryAndCanvas();
+      if (!opts.skipListRebuild && typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ debounceMs: 220 });
     }
 
     // ------------------------------------------------------------------
@@ -583,7 +584,7 @@
       if (typeof GeoPathMath === 'undefined') return null;
       this._cachedGeometry = GeoPathMath.buildPathGeometry(this.state.nodes, {
         smoothing: this.state.smoothing,
-        maxPoints: 3500
+        maxVertices: 3500
       });
       return this._cachedGeometry;
     }
@@ -602,14 +603,24 @@
         this._toast('Add at least 2 points before snapping to roads.', 'warning');
         return;
       }
+      if (this._snapAbortController) {
+        try { this._snapAbortController.abort(); } catch (_abErr) {}
+      }
+      const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this._snapAbortController = abortCtrl;
+      const targetFid = this.editingFeatureId || null;
       if (btn) {
         btn.disabled = true;
         btn.classList.add('is-loading');
       }
       try {
         const res = await svc.snapPathToRoads(this.state.nodes, {
-          profile: this.state.routingProfile || 'driving'
+          profile: this.state.routingProfile || 'driving',
+          signal: abortCtrl ? abortCtrl.signal : undefined
         });
+        if (!this.isOpen || (this.editingFeatureId || null) !== targetFid || (abortCtrl && abortCtrl.signal.aborted)) {
+          return;
+        }
         if (!res || !res.ok || !Array.isArray(res.nodes) || res.nodes.length < 2) {
           this._toast((res && res.error) || 'Road snap unavailable offline — keeping straight/smoothed path.', 'warning');
           return;
@@ -636,6 +647,10 @@
     // ------------------------------------------------------------------
     _handleImportFile(file) {
       if (!file || typeof FileReader === 'undefined' || typeof GeoPathMath === 'undefined') return;
+      if (Number(file.size) > 10 * 1024 * 1024) {
+        this._toast('Path file exceeds the 10 MB safety limit.', 'error');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         try {
@@ -711,58 +726,74 @@
     // ------------------------------------------------------------------
     // Smart Submit (Live Patch vs Full Rebuild)
     // ------------------------------------------------------------------
+    _extractStops(nodes) {
+      if (!Array.isArray(nodes)) return [];
+      return nodes.filter((n, i) => i === 0 || i === nodes.length - 1 || Boolean(n && n.isStop));
+    }
+
+    _computePathPatchDiff(a, b) {
+      if (!a || !b) return {};
+      const sameHandle = (h1, h2) => (!h1 && !h2) || (Boolean(h1 && h2) && Math.abs((Number(h1[0]) || 0) - (Number(h2[0]) || 0)) < 1e-3 && Math.abs((Number(h1[1]) || 0) - (Number(h2[1]) || 0)) < 1e-3);
+      let geometryChanged = Math.abs((Number(a.smoothing) || 0) - (Number(b.smoothing) || 0)) >= 1e-4 || !Array.isArray(a.nodes) || !Array.isArray(b.nodes) || a.nodes.length !== b.nodes.length;
+      if (!geometryChanged) {
+        for (let i = 0; i < a.nodes.length; i++) {
+          const n1 = a.nodes[i], n2 = b.nodes[i];
+          if (Math.abs((Number(n1.lat) || 0) - (Number(n2.lat) || 0)) > 1e-5 || Math.abs((Number(n1.lng) || 0) - (Number(n2.lng) || 0)) > 1e-5 ||
+            String(n1.handleMode || 'auto') !== String(n2.handleMode || 'auto') || !sameHandle(n1.inHandle, n2.inHandle) || !sameHandle(n1.outHandle, n2.outHandle) ||
+            Number(n1.labelOffsetX || 0) !== Number(n2.labelOffsetX || 0) || Number(n1.labelOffsetY || 0) !== Number(n2.labelOffsetY || 0)) { geometryChanged = true; break; }
+        }
+      }
+      const sa = this._extractStops(a.nodes), sb = this._extractStops(b.nodes);
+      const discStyleChangedFlags = sb.map((st, i) => Boolean(sa[i] && String(sa[i].discStyle || '') !== String(st.discStyle || '')));
+      const pauseChanged = sa.length === sb.length && sb.some((st, i) => Math.abs((Number(sa[i].pauseSec) || 0) - (Number(st.pauseSec) || 0)) > 1e-4);
+      const timingChanged = geometryChanged || pauseChanged || Boolean(a.animateReveal) !== Boolean(b.animateReveal) ||
+        Boolean(a.animateStops) !== Boolean(b.animateStops) || Boolean(a.dwellAtStops) !== Boolean(b.dwellAtStops) ||
+        Math.abs((Number(a.revealDuration) || 0) - (Number(b.revealDuration) || 0)) > 1e-4 ||
+        String(a.easing || '') !== String(b.easing || '') || String(a.trailMode || '') !== String(b.trailMode || '');
+      return {
+        geometryChanged, timingChanged, discStyleChangedFlags,
+        vehicleStyleChanged: String(a.vehicleStyle || 'none') !== String(b.vehicleStyle || 'none'),
+        orientationModeChanged: String(a.orientationMode || 'top-down') !== String(b.orientationMode || 'top-down')
+      };
+    }
+
     _canLivePatch(existingItem) {
       if (!existingItem || !existingItem.hostPresent || !this._loadedEditSnapshot) return false;
-      const a = this._loadedEditSnapshot;
-      const b = this.state;
-      if (!Array.isArray(a.nodes) || !Array.isArray(b.nodes) || a.nodes.length !== b.nodes.length) return false;
-      const sameHandle = (h1, h2) => {
-        if (!h1 && !h2) return true;
-        if (!h1 || !h2) return false;
-        return Math.abs((Number(h1[0]) || 0) - (Number(h2[0]) || 0)) < 1e-3 &&
-          Math.abs((Number(h1[1]) || 0) - (Number(h2[1]) || 0)) < 1e-3;
-      };
-      for (let i = 0; i < a.nodes.length; i++) {
-        if (Math.abs((Number(a.nodes[i].lat) || 0) - (Number(b.nodes[i].lat) || 0)) > 1e-5) return false;
-        if (Math.abs((Number(a.nodes[i].lng) || 0) - (Number(b.nodes[i].lng) || 0)) > 1e-5) return false;
-        if (Boolean(a.nodes[i].isStop) !== Boolean(b.nodes[i].isStop)) return false;
-        if (String(a.nodes[i].pointType || '') !== String(b.nodes[i].pointType || '')) return false;
-        if (String(a.nodes[i].discStyle || '') !== String(b.nodes[i].discStyle || '')) return false;
-        if (Math.abs((Number(a.nodes[i].pauseSec) || 0) - (Number(b.nodes[i].pauseSec) || 0)) > 1e-4) return false;
-        if (String(a.nodes[i].handleMode || 'auto') !== String(b.nodes[i].handleMode || 'auto')) return false;
-        if (!sameHandle(a.nodes[i].inHandle, b.nodes[i].inHandle)) return false;
-        if (!sameHandle(a.nodes[i].outHandle, b.nodes[i].outHandle)) return false;
+      const a = this._loadedEditSnapshot, b = this.state;
+      const stopsA = this._extractStops(a.nodes), stopsB = this._extractStops(b.nodes);
+      if (stopsA.length !== stopsB.length) return false;
+      for (let i = 0; i < stopsA.length; i++) {
+        if (stopsA[i].showDisc === false && stopsB[i].showDisc !== false) return false;
+        if (stopsA[i].showLabel === false && stopsB[i].showLabel !== false) return false;
       }
-      return (
-        Math.abs((Number(a.smoothing) || 0) - (Number(b.smoothing) || 0)) < 1e-4 &&
-        String(a.lineStyle || '') === String(b.lineStyle || '') &&
-        Boolean(a.guideLineEnabled) === Boolean(b.guideLineEnabled) &&
-        Boolean(a.casingEnabled) === Boolean(b.casingEnabled) &&
-        Boolean(a.glowEnabled) === Boolean(b.glowEnabled) &&
-        Boolean(a.gradientStroke) === Boolean(b.gradientStroke) &&
-        String(a.vehicleStyle || '') === String(b.vehicleStyle || '') &&
-        String(a.orientationMode || '') === String(b.orientationMode || '') &&
-        Boolean(a.trackPathNull) === Boolean(b.trackPathNull) &&
-        Boolean(a.showDistanceCounter) === Boolean(b.showDistanceCounter) &&
-        String(a.labelStyle || '') === String(b.labelStyle || '') &&
-        Boolean(a.animateReveal) === Boolean(b.animateReveal) &&
-        Boolean(a.dwellAtStops) === Boolean(b.dwellAtStops)
-      );
+      if ((String(a.labelStyle || 'pill') === 'plain') !== (String(b.labelStyle || 'pill') === 'plain')) return false;
+      const hasVehicleLayer = this._loadedHasVehicleLayer !== undefined ? this._loadedHasVehicleLayer : (String(a.vehicleStyle || 'none') !== 'none');
+      if (!hasVehicleLayer && (String(b.vehicleStyle || 'none') !== 'none')) return false;
+      const needsTracker = (s) => Boolean(s.trackPathNull !== false || (s.vehicleStyle && s.vehicleStyle !== 'none') || s.showDistanceCounter);
+      const hasTrackerLayer = this._loadedHasTrackerLayer !== undefined ? this._loadedHasTrackerLayer : needsTracker(a);
+      if (needsTracker(b) && !hasTrackerLayer) return false;
+      return true;
     }
 
     _scheduleLivePatch(opts = {}) {
-      const app = this.app;
-      const fid = this.editingFeatureId;
-      const lp = app && app.systemContext && app.systemContext.livePatch;
-      const fm = app && app.featureManager;
-      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !fm || typeof fm.patchPathLive !== 'function') return;
-      if (typeof GeoPathMath === 'undefined' || !this._canLivePatch(this._findPathFeature(fid))) return;
+      const app = this.app, fid = this.editingFeatureId;
+      const lp = app && app.systemContext && app.systemContext.livePatch, fm = app && app.featureManager;
+      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !fm || typeof fm.patchPathLive !== 'function' || typeof GeoPathMath === 'undefined') return;
+      const canPatch = this._canLivePatch(this._findPathFeature(fid));
+      if (lp.setRebuildNeeded) lp.setRebuildNeeded(`path:${fid}`, !canPatch);
+      if (!canPatch) return;
       lp.schedule(`path:${fid}`, async () => {
         if (this.editingFeatureId !== fid || !this._canLivePatch(this._findPathFeature(fid))) return false;
         const refZoom = (app.mapState && Number.isFinite(app.mapState.compZoom)) ? app.mapState.compZoom : 5;
         const payload = GeoPathMath.buildPathPayload(Object.assign({}, this.state, { featureId: fid, referenceZoom: refZoom }));
-        const ok = await fm.patchPathLive(fid, payload);
-        if (ok) this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+        const diffOpts = this._computePathPatchDiff(this._loadedEditSnapshot, this.state);
+        const ok = await fm.patchPathLive(fid, payload, diffOpts);
+        if (ok) {
+          if (this._loadedHasVehicleLayer === undefined) this._loadedHasVehicleLayer = String(this._loadedEditSnapshot.vehicleStyle || 'none') !== 'none';
+          if (this._loadedHasTrackerLayer === undefined) this._loadedHasTrackerLayer = Boolean(this._loadedEditSnapshot.trackPathNull !== false || (this._loadedEditSnapshot.vehicleStyle && this._loadedEditSnapshot.vehicleStyle !== 'none') || this._loadedEditSnapshot.showDistanceCounter);
+          this._loadedEditSnapshot = JSON.parse(JSON.stringify(this.state));
+          if (lp.setRebuildNeeded) lp.setRebuildNeeded(`path:${fid}`, false);
+        }
         return ok;
       }, opts);
     }
@@ -801,10 +832,15 @@
       };
       const execSubmit = async () => {
         if (isLivePatch) {
-          if (await fm.patchPathLive(featureId, payload)) { refreshAfterApply(); this._toast('Applied Ground Path changes live in AE!', 'success'); return; }
+          const diffOpts = this._computePathPatchDiff(this._loadedEditSnapshot, this.state);
+          if (await fm.patchPathLive(featureId, payload, diffOpts)) {
+            if (lp && lp.setRebuildNeeded) lp.setRebuildNeeded(`path:${featureId}`, false);
+            refreshAfterApply(); this._toast('Applied Ground Path changes live in AE!', 'success'); return;
+          }
         }
         if (fm && typeof fm.drawPayloadInAE === 'function' && this.app && this.app.activeCompId) {
           await fm.drawPayloadInAE(payload, 'path');
+          if (lp && lp.setRebuildNeeded) lp.setRebuildNeeded(`path:${featureId}`, false);
           this._toast(`Applied "${payload.displayName}" in AE!`, 'success');
         } else if (fm && typeof fm.registerPreview === 'function') {
           await fm.registerPreview(payload, 'path');

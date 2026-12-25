@@ -406,7 +406,7 @@ class ThumbnailProcessor {
       lng: vp ? vp.centerLng : 0,
       compZoom: (app.mapState && typeof app.mapState.getCompZoom === 'function')
         ? app.mapState.getCompZoom()
-        : (vp ? vp.zoom : 2),
+        : (app.mapState && Number.isFinite(app.mapState.compZoom) ? app.mapState.compZoom : (vp ? vp.zoom : 2)),
       pitch: (app.mapState && typeof app.mapState.getPitch === 'function') ? app.mapState.getPitch() : 0,
       bearing: (app.mapState && typeof app.mapState.getBearing === 'function') ? app.mapState.getBearing() : 0
     };

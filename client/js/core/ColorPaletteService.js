@@ -139,6 +139,7 @@
 
     _findRaw(id) {
       const key = String(id || '');
+      if (this._compScopedOverride && this._compScopedOverride.id === key) return this._compScopedOverride;
       return this._builtIns.find((p) => p.id === key) || this._customs.find((p) => p.id === key) || null;
     }
 
@@ -167,7 +168,7 @@
     }
 
     getActive() {
-      const hit = this._findRaw(this._activeId) || this._builtIns[0] || null;
+      const hit = this._compScopedOverride || this._findRaw(this._activeId) || this._builtIns[0] || null;
       return this._clone(hit);
     }
 
@@ -228,17 +229,34 @@
     setActive(id, opts = {}) {
       const hit = this._findRaw(id);
       if (!hit) return null;
-      const changed = this._activeId !== hit.id;
+      const hadOverride = Boolean(this._compScopedOverride && this._compScopedOverride !== hit);
+      if (hit !== this._compScopedOverride) this._compScopedOverride = null;
+      const changed = this._activeId !== hit.id || hadOverride;
       this._activeId = hit.id;
       if (!opts.skipPersist) this._persistActiveId();
       if (changed || opts.forceEmit) this._emitChange(opts.reason || 'select');
       return this._clone(hit);
     }
 
+    isEphemeralDraft() {
+      return Boolean(this._compScopedOverride);
+    }
+
+    setEphemeralDraft(rawPalette, opts = {}) {
+      if (!this._catalog || !rawPalette) return null;
+      const norm = this._catalog.normalizePalette(rawPalette, { builtIn: false });
+      if (!norm) return null;
+      this._compScopedOverride = norm;
+      this._activeId = norm.id;
+      this._emitChange(opts.reason || 'draft');
+      return this._clone(norm);
+    }
+
     saveCustom(rawPalette, opts = {}) {
       if (!this._catalog) return null;
       const norm = this._catalog.normalizePalette(rawPalette, { builtIn: false });
       if (!norm) return null;
+      this._compScopedOverride = null;
 
       // Never overwrite a built-in palette ID; fork into custom-* namespace if colliding
       if (this._builtIns.some((p) => p.id === norm.id)) {
@@ -383,17 +401,21 @@
     }
 
     restoreForComposition(paletteMeta) {
-      if (!paletteMeta) return null;
+      if (!paletteMeta) {
+        const defId = (this._catalog && this._catalog.DEFAULT_PALETTE_ID) || 'broadcast-news';
+        return this.setActive(defId, { reason: 'composition-restore', skipPersist: true });
+      }
       const id = typeof paletteMeta === 'string' ? paletteMeta : paletteMeta.id;
-      if (id && this._findRaw(id)) {
-        return this.setActive(id, { reason: 'composition-restore' });
+      const known = id ? (this._builtIns.find((p) => p.id === id) || this._customs.find((p) => p.id === id)) : null;
+      if (known && (typeof paletteMeta === 'string' || !paletteMeta.tokens)) {
+        return this.setActive(known.id, { reason: 'composition-restore', skipPersist: true });
       }
       if (paletteMeta && typeof paletteMeta === 'object' && paletteMeta.tokens) {
-        try {
-          return this.saveCustom(paletteMeta, { activate: true, reason: 'composition-restore' });
-        } catch (_capErr) {
-          return null;
+        // Check if tokens match known preset/custom verbatim; otherwise load as comp-scoped override without polluting global localStorage
+        if (known && JSON.stringify(known.tokens) === JSON.stringify(paletteMeta.tokens)) {
+          return this.setActive(known.id, { reason: 'composition-restore', skipPersist: true });
         }
+        return this.setEphemeralDraft(paletteMeta, { reason: 'composition-restore' });
       }
       return null;
     }
@@ -423,15 +445,23 @@
       const strokeRgba = toRgba(t.stroke, '#ffffff');
       const plateBgRgba = toRgba(t.plateBg, '#0b0f17');
       const plateTextRgba = toRgba(t.plateText, '#ffffff');
+      const safeAccentHex = (this._catalog && typeof this._catalog.resolveContrastingAccent === 'function')
+        ? this._catalog.resolveContrastingAccent(t.primary, t.plateBg, t.plateText)
+        : t.primary;
+      const safeAccentRgba = toRgba(safeAccentHex, t.plateText || '#10b981');
       const fm = app.featureManager;
       const dna = pal.styleDna || this.getStyleDna();
       const applyDna = scope.styleDna !== false;
-      if (app.activeCompId && app.aeBridge) {
+      const targetCompId = app.activeCompId || null;
+      const isCompStillActive = () => !targetCompId || String(app.activeCompId || '') === String(targetCompId);
+      if (targetCompId && app.aeBridge) {
         await this.syncAEController(app, pal, { syncMapGrade: scope.mapStyle === true });
       }
-      if (app.activeCompId && typeof fm.reconcileHost === 'function' && app.featureRegistry.list().length === 0) {
+      if (!isCompStillActive()) return { updated: 0, skipped: 0, failed: 0, aborted: true };
+      if (targetCompId && typeof fm.reconcileHost === 'function' && app.featureRegistry.list().length === 0) {
         try { await fm.reconcileHost(); } catch (_recErr) {}
       }
+      if (!isCompStillActive()) return { updated: 0, skipped: 0, failed: 0, aborted: true };
       const items = app.featureRegistry.list();
       let updated = 0;
       let skipped = 0;
@@ -439,6 +469,7 @@
       let pinIdx = 0;
 
       for (let i = 0; i < items.length; i++) {
+        if (!isCompStillActive()) break;
         const item = items[i];
         if (!item || item.colorLocked === true) { skipped++; continue; }
 
@@ -448,10 +479,16 @@
               ? fm.updateFeatureStyle.bind(fm)
               : (typeof fm.updateStyle === 'function' ? fm.updateStyle.bind(fm) : null);
             if (styleUpdater) {
-              const stPatch = { fillColor: primaryRgba, strokeColor: strokeRgba, labelColor: plateTextRgba.slice(0, 3) };
+              const stPatch = {
+                fillColor: primaryRgba, strokeColor: strokeRgba,
+                labelColor: plateTextRgba.slice(0, 3),
+                plateBg: plateBgRgba, plateText: plateTextRgba, accentColor: safeAccentRgba
+              };
               if (applyDna && dna) {
                 stPatch.fillOpacity = dna.regionFillOpacity;
                 stPatch.strokeWidth = dna.regionStrokeWidth;
+                if (dna.regionStrokeAlign) stPatch.strokeAlign = dna.regionStrokeAlign;
+                if (dna.regionStrokeJoin) stPatch.strokeJoin = dna.regionStrokeJoin;
               }
               await styleUpdater(item.id, stPatch);
               updated++;
@@ -461,11 +498,19 @@
           } else if (item.type === 'geojson' && scope.regions !== false) {
             if (item.previewPayload && Array.isArray(item.previewPayload.layers) && typeof fm.patchGeoJSONStylesLive === 'function') {
               const nextPayload = JSON.parse(JSON.stringify(item.previewPayload));
-              if (applyDna && dna) nextPayload.strokeWidth = dna.regionStrokeWidth;
+              const hasChoropleth = Boolean(nextPayload.studioState && nextPayload.studioState.choropleth && nextPayload.studioState.choropleth.enabled);
+              const choroStops = (pal.choropleth && Array.isArray(pal.choropleth.stops) && pal.choropleth.stops.length) ? pal.choropleth.stops : swatches;
+              if (applyDna && dna) {
+                nextPayload.strokeWidth = dna.regionStrokeWidth;
+                if (dna.regionStrokeAlign) nextPayload.strokeAlign = dna.regionStrokeAlign;
+                if (dna.regionStrokeJoin) nextPayload.strokeJoin = dna.regionStrokeJoin;
+              }
               for (let li = 0; li < nextPayload.layers.length; li++) {
                 const l = nextPayload.layers[li];
-                const isBloc = String(l.id || '').indexOf('geojson-bloc') === 0;
-                const lColor = isBloc ? primaryRgba : toRgba(swatches[li % swatches.length], t.primary);
+                const lid = String(l.id || '');
+                const isBloc = lid.indexOf('geojson-bloc') === 0 || lid.indexOf('continent-bloc') === 0;
+                const rampList = hasChoropleth ? choroStops : swatches;
+                const lColor = isBloc ? primaryRgba : toRgba(rampList[li % rampList.length], t.primary);
                 if (applyDna && dna) l.strokeWidth = dna.regionStrokeWidth;
                 if (l.isClosed !== false) {
                   l.fillColor = lColor.slice();
@@ -473,8 +518,12 @@
                 }
                 l.strokeColor = l.isClosed === false ? lColor.slice() : strokeRgba.slice();
                 if (l.perFeatureStyle === true && Array.isArray(l.features)) {
+                  const totalF = Math.max(1, l.features.length - 1);
                   for (let fi = 0; fi < l.features.length; fi++) {
-                    const fColor = toRgba(swatches[fi % swatches.length], t.primary);
+                    const rampIdx = hasChoropleth
+                      ? Math.min(rampList.length - 1, Math.round((fi / totalF) * (rampList.length - 1)))
+                      : (fi % rampList.length);
+                    const fColor = toRgba(rampList[rampIdx], t.primary);
                     l.features[fi].fillColor = fColor.slice();
                     if (l.isClosed === false) {
                       l.features[fi].strokeColor = fColor.slice();
@@ -485,17 +534,51 @@
                   }
                 }
               }
+              nextPayload.plateBg = plateBgRgba.slice();
+              nextPayload.plateText = plateTextRgba.slice();
+              if (nextPayload.studioState && typeof nextPayload.studioState === 'object') {
+                nextPayload.studioState.blocColor = t.primary;
+                nextPayload.studioState.strokeColor = t.stroke;
+                if (applyDna && dna) nextPayload.studioState.fillOpacity = dna.regionFillOpacity;
+                if (typeof fm.saveGeoJSONStudioSource === 'function') {
+                  try {
+                    const existingSrc = typeof fm.loadGeoJSONStudioSource === 'function' ? await fm.loadGeoJSONStudioSource(item.id) : null;
+                    if (existingSrc && existingSrc.studioState) {
+                      existingSrc.studioState = Object.assign({}, existingSrc.studioState, {
+                        blocColor: t.primary, strokeColor: t.stroke
+                      });
+                      await fm.saveGeoJSONStudioSource(item.id, existingSrc);
+                    }
+                  } catch (_sidecarErr) {}
+                }
+              }
               if (Array.isArray(nextPayload.labels)) {
                 for (let lb = 0; lb < nextPayload.labels.length; lb++) {
                   if (nextPayload.labels[lb]) nextPayload.labels[lb].color = plateTextRgba.slice(0, 3);
                 }
               }
-              if (await fm.patchGeoJSONStylesLive(item.id, nextPayload, { labelColor: plateTextRgba.slice(0, 3) })) updated++;
+              if (await fm.patchGeoJSONStylesLive(item.id, nextPayload, {
+                labelColor: plateTextRgba.slice(0, 3),
+                plateBg: plateBgRgba,
+                plateText: plateTextRgba,
+                accentColor: safeAccentRgba,
+                strokeAlign: (applyDna && dna && dna.regionStrokeAlign) ? dna.regionStrokeAlign : undefined,
+                strokeJoin: (applyDna && dna && dna.regionStrokeJoin) ? dna.regionStrokeJoin : undefined
+              })) updated++;
               else skipped++;
-            } else if (item.hostPresent && app.activeCompId && app.aeBridge) {
-              const gjStyle = { fillColor: primaryRgba, strokeColor: strokeRgba, labelColor: plateTextRgba.slice(0, 3) };
-              if (applyDna && dna) { gjStyle.fillOpacity = dna.regionFillOpacity; gjStyle.strokeWidth = dna.regionStrokeWidth; }
-              await app.aeBridge.invoke('feature.updateStyle', { compId: app.activeCompId, featureId: item.id, style: gjStyle });
+            } else if (item.hostPresent && isCompStillActive() && targetCompId && app.aeBridge) {
+              const gjStyle = {
+                fillColor: primaryRgba, strokeColor: strokeRgba,
+                labelColor: plateTextRgba.slice(0, 3),
+                plateBg: plateBgRgba, plateText: plateTextRgba, accentColor: safeAccentRgba
+              };
+              if (applyDna && dna) {
+                gjStyle.fillOpacity = dna.regionFillOpacity;
+                gjStyle.strokeWidth = dna.regionStrokeWidth;
+                if (dna.regionStrokeAlign) gjStyle.strokeAlign = dna.regionStrokeAlign;
+                if (dna.regionStrokeJoin) gjStyle.strokeJoin = dna.regionStrokeJoin;
+              }
+              await app.aeBridge.invoke('feature.updateStyle', { compId: targetCompId, featureId: item.id, style: gjStyle });
               updated++;
             } else {
               skipped++;
@@ -513,16 +596,12 @@
               });
               if (applyDna && dna) {
                 nextRoute.strokeWidth = dna.routeStrokeWidth;
-                nextRoute.labelStyle = dna.labelStyle;
-                nextRoute.labelCornerRadius = dna.labelCornerRadius;
-                nextRoute.labelRounded = dna.labelCornerRadius > 0;
-                nextRoute.labelBgOpacity = dna.labelBgOpacity;
                 nextRoute.glowEnabled = Boolean(dna.glowEnabled);
                 nextRoute.casingEnabled = Boolean(dna.casingEnabled);
               }
               if (await fm.patchRouteLive(item.id, nextRoute)) updated++;
               else skipped++;
-            } else if (item.hostPresent && app.activeCompId && app.aeBridge) {
+            } else if (item.hostPresent && isCompStillActive() && targetCompId && app.aeBridge) {
               const rPatch = {
                 strokeColor: secondaryRgba,
                 startDiscColor: originRgba,
@@ -534,10 +613,8 @@
               };
               if (applyDna && dna) {
                 rPatch.strokeWidth = dna.routeStrokeWidth;
-                rPatch.labelCornerRadius = dna.labelCornerRadius;
-                rPatch.labelBgOpacity = dna.labelBgOpacity;
               }
-              await app.aeBridge.invoke('route.patchLive', { compId: app.activeCompId, featureId: item.id, patch: rPatch });
+              await app.aeBridge.invoke('route.patchLive', { compId: targetCompId, featureId: item.id, patch: rPatch });
               updated++;
             } else {
               skipped++;
@@ -547,14 +624,11 @@
               const nextState = JSON.parse(JSON.stringify(item.previewPayload.pathState));
               nextState.color = t.secondary;
               nextState.vehicleColor = t.actor;
+              nextState.rimStrokeColor = strokeRgba;
               nextState.plateBg = plateBgRgba;
               nextState.plateText = plateTextRgba;
               if (applyDna && dna) {
                 nextState.strokeWidth = dna.routeStrokeWidth;
-                nextState.labelStyle = dna.labelStyle;
-                nextState.labelCornerRadius = dna.labelCornerRadius;
-                nextState.labelRounded = dna.labelCornerRadius > 0;
-                nextState.labelBgOpacity = dna.labelBgOpacity;
                 nextState.glowEnabled = Boolean(dna.glowEnabled);
                 nextState.casingEnabled = Boolean(dna.casingEnabled);
               }
@@ -567,12 +641,13 @@
               if (nextPayload) {
                 nextPayload.plateBg = plateBgRgba;
                 nextPayload.plateText = plateTextRgba;
+                nextPayload.rimStrokeColor = strokeRgba;
                 if (await fm.patchPathLive(item.id, nextPayload)) updated++;
                 else skipped++;
               } else {
                 skipped++;
               }
-            } else if (item.hostPresent && app.activeCompId && app.aeBridge) {
+            } else if (item.hostPresent && isCompStillActive() && targetCompId && app.aeBridge) {
               const pPatch = {
                 strokeColor: secondaryRgba,
                 vehicleColor: actorRgba,
@@ -585,26 +660,24 @@
               };
               if (applyDna && dna) {
                 pPatch.strokeWidth = dna.routeStrokeWidth;
-                pPatch.labelCornerRadius = dna.labelCornerRadius;
-                pPatch.labelBgOpacity = dna.labelBgOpacity;
               }
-              await app.aeBridge.invoke('path.patchLive', { compId: app.activeCompId, featureId: item.id, patch: pPatch });
+              await app.aeBridge.invoke('path.patchLive', { compId: targetCompId, featureId: item.id, patch: pPatch });
               updated++;
             } else {
               skipped++;
             }
           } else if (item.type === 'pin' && scope.pins !== false) {
-            const nextPinHex = pinIdx === 0 ? t.primary : swatches[pinIdx % swatches.length];
+            const nextPinHex = t.primary;
             pinIdx++;
             const patch = { color: nextPinHex, strokeColor: t.stroke, plateBg: t.plateBg, plateText: t.plateText };
             let pinUpdated = false;
-            if (item.hostPresent && app.activeCompId && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
-              await app.spatialPin.patchPinLive(app.activeCompId, item.id, patch);
+            if (item.hostPresent && isCompStillActive() && targetCompId && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
+              await app.spatialPin.patchPinLive(targetCompId, item.id, patch);
               pinUpdated = true;
             } else if (!item.hostPresent) {
               pinUpdated = true;
             }
-            if (typeof fm.registerPin === 'function') {
+            if (isCompStillActive() && typeof fm.registerPin === 'function') {
               fm.registerPin({
                 featureId: item.id,
                 name: item.name,
@@ -626,7 +699,7 @@
         }
       }
 
-      // Optional Map Style & Grade application (when user opts in via checkbox)
+      // Optional Map Tile Source switch (AE Map Grade was already applied atomically inside syncAEController)
       if (scope.mapStyle === true && pal.mapStyle) {
         const targetSrc = pal.mapStyle.tileSource;
         if (targetSrc && typeof document !== 'undefined') {
@@ -636,12 +709,12 @@
             sel.dispatchEvent(new Event('change', { bubbles: true }));
           }
         }
-        if (app.activeCompId && app.aeBridge) {
-          await this.applyMapGradeToAE(app, pal);
-        }
       }
 
-      if (updated > 0 && app.systemContext && app.systemContext.camera && typeof app.systemContext.camera.schedulePreviewRender === 'function') {
+      if (isCompStillActive() && app.compositionController && typeof app.compositionController.scheduleSave === 'function') {
+        app.compositionController.scheduleSave();
+      }
+      if (app.systemContext && app.systemContext.camera && typeof app.systemContext.camera.schedulePreviewRender === 'function') {
         app.systemContext.camera.schedulePreviewRender();
       }
       return { updated, skipped, failed, paletteId: pal.id };

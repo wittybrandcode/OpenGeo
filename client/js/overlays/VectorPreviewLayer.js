@@ -145,15 +145,27 @@ class VectorPreviewLayer {
     const coastlineFeatures = this._getRenderableFeatures(detail, 'coastlines', viewWindow);
     this._evictChunks(protectedChunkIds);
 
+    let isLightTheme = false;
+    let accentStroke = 'rgba(16, 185, 129, 0.30)';
+    try {
+      const appRef = typeof window !== 'undefined' ? (window.app || window.openGeoApp) : null;
+      const palSvc = appRef && (appRef.colorPaletteService || (appRef.systemContext && appRef.systemContext.palette));
+      const activePal = palSvc && typeof palSvc.getActive === 'function' ? palSvc.getActive() : null;
+      if (activePal && activePal.tone === 'light') isLightTheme = true;
+      if (activePal && activePal.tokens && activePal.tokens.primary && !isLightTheme) {
+        accentStroke = activePal.tokens.primary + '4d';
+      }
+    } catch (_ePal) {}
+
     ctx.save();
-    ctx.fillStyle = '#111416';
+    ctx.fillStyle = isLightTheme ? '#e8ecef' : '#111416';
     ctx.fillRect(viewRect.minX, viewRect.minY, viewRect.maxX - viewRect.minX, viewRect.maxY - viewRect.minY);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    if (this.options.land) this._drawLayer(ctx, landFeatures, centerX, centerY, scale, simplifyStep, { fill: '#1d2327' }, viewWindow);
-    if (this.options.borders) this._drawLayer(ctx, borderFeatures, centerX, centerY, scale, simplifyStep, { stroke: 'rgba(148, 163, 174, 0.42)', width: 0.85 }, viewWindow);
-    if (this.options.coastlines) this._drawLayer(ctx, coastlineFeatures, centerX, centerY, scale, simplifyStep, { stroke: 'rgba(16, 185, 129, 0.30)', width: 0.85 }, viewWindow);
+    if (this.options.land) this._drawLayer(ctx, landFeatures, centerX, centerY, scale, simplifyStep, { fill: isLightTheme ? '#f6f7f5' : '#1d2327' }, viewWindow);
+    if (this.options.borders) this._drawLayer(ctx, borderFeatures, centerX, centerY, scale, simplifyStep, { stroke: isLightTheme ? 'rgba(51, 65, 85, 0.42)' : 'rgba(148, 163, 174, 0.42)', width: 0.85 }, viewWindow);
+    if (this.options.coastlines) this._drawLayer(ctx, coastlineFeatures, centerX, centerY, scale, simplifyStep, { stroke: isLightTheme ? 'rgba(15, 23, 42, 0.36)' : accentStroke, width: 0.85 }, viewWindow);
 
     if (this.options.labels) for (let featureIndex = 0; featureIndex < landFeatures.length; featureIndex++) {
       const feature = landFeatures[featureIndex];

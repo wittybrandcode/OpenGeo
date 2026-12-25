@@ -10,15 +10,15 @@
 2. [Repository Layout & Generated vs. Source-of-Truth Files](#2-repository-layout--generated-vs-source-of-truth-files)
 3. [The 3-Ring Vertical Systems Architecture (All 14 Systems)](#3-the-3-ring-vertical-systems-architecture-all-14-systems)
 4. [Ring 0 Dependency Injection: `SystemContext` (13 Frozen Facades)](#4-ring-0-dependency-injection-systemcontext-13-frozen-facades)
-5. [Event Bus Contract (`43` Typed Events)](#5-event-bus-contract-43-typed-events)
+5. [Event Bus Contract (`45` Typed Events)](#5-event-bus-contract-45-typed-events)
 6. [Finite State Machines (`SyncStateMachine` & `FinalizeStateMachine`)](#6-finite-state-machines-syncstatemachine--finalizestatemachine)
-7. [After Effects Host Engine (`31` ES3 Modules & `opengeo:*` Layer Protocol)](#7-after-effects-host-engine-31-es3-modules--opengeo-layer-protocol)
-8. [Bridge Protocol v2 (`40` Commands, Payload Handoff & Error Codes)](#8-bridge-protocol-v2-40-commands-payload-handoff--error-codes)
+7. [After Effects Host Engine (`33` ES3 Modules & `opengeo:*` Layer Protocol)](#7-after-effects-host-engine-33-es3-modules--opengeo-layer-protocol)
+8. [Bridge Protocol v2 (`42` Commands, Payload Handoff & Error Codes)](#8-bridge-protocol-v2-42-commands-payload-handoff--error-codes)
 9. [Coordinate Math, 3D Camera Rig & 4K MegaTile Pipeline](#9-coordinate-math-3d-camera-rig--4k-megatile-pipeline)
 10. [Pro Color & Theme Engine v2 + Centralized Label & Callout Engine](#10-pro-color--theme-engine-v2--centralized-label--callout-engine)
 11. [Non-Negotiable Mechanical Guardrails (Boundaries, Security, Performance, ES3)](#11-non-negotiable-mechanical-guardrails-boundaries-security-performance-es3)
 12. [AI Developer Cookbooks (Step-by-Step Recipes)](#12-ai-developer-cookbooks-step-by-step-recipes)
-13. [Master QA Matrix (`25` Suites) & Mandatory Release Pipeline](#13-master-qa-matrix-25-suites--mandatory-release-pipeline)
+13. [Master QA Matrix (`34` Suites) & Mandatory Release Pipeline](#13-master-qa-matrix-34-suites--mandatory-release-pipeline)
 14. [Strategic Roadmap & Future Extension Opportunities](#14-strategic-roadmap--future-extension-opportunities)
 
 ---
@@ -27,7 +27,7 @@
 
 OpenGeo is a zero-framework, studio-grade geospatial and map animation engine for Adobe After Effects. It executes across **two cooperating runtimes**:
 1. **Client Panel (`client/`):** Adobe CEP Chromium browser with `--enable-nodejs` enabled (`NodeRuntime.js`), vanilla ES6+ JavaScript modules loaded in deterministic topological order, Canvas 2D interactive viewports, and off-thread Web Workers (`MegaTileStitcher`) for `1024px`/`2048px` tile assembly.
-2. **Host Engine (`host/`):** After Effects single-threaded **ExtendScript (ES3)** scripting engine, executing `31` modular `.jsx` files loaded via `#include` in `host/index.jsx` and invoked via **Bridge Protocol v2** (`AEBridge.js` ↔ `opengeoDispatch()`).
+2. **Host Engine (`host/`):** After Effects single-threaded **ExtendScript (ES3)** scripting engine, executing `33` modular `.jsx` files loaded via `#include` in `host/index.jsx` and invoked via **Bridge Protocol v2** (`AEBridge.js` ↔ `opengeoDispatch()`).
 
 ```mermaid
 flowchart LR
@@ -65,12 +65,12 @@ flowchart LR
 | Metric | Value | Source of Verification |
 | :--- | :---: | :--- |
 | Vertical Systems (`systems/*`) | **14** (`1` Ring-0 · `6` Ring-1 · `7` Ring-2 isolated) | `scripts/audit-boundaries.js` |
-| Client JS / CSS / HTML Partials | **136** scripts · **22** CSS modules · **11** partials | `scripts/assemble-systems.js` |
-| Host ExtendScript Modules | **31** `.jsx` files under `host/modules/**` | `host/index.jsx` |
-| Bridge Protocol v2 Commands | **40** uniquely owned commands | `host/modules/bridgeDispatcher.jsx` |
-| Typed EventBus Contracts | **43** validated events | `client/js/events/EventContracts.js` |
-| Automated QA Suites / Regression Tests | **25** suites · **52** deep regression specs | `scripts/run-all-tests.js` |
-| SHA-256 Baseline Tracked Files | **646** files | `config/BASELINE_MANIFEST.json` |
+| Client JS / CSS / HTML Partials | **144** `<script>` tags · **22** CSS modules · **11** partials | `scripts/assemble-systems.js` |
+| Host ExtendScript Modules | **33** `.jsx` files under `host/modules/**` | `host/index.jsx` |
+| Bridge Protocol v2 Commands | **42** uniquely owned commands | `host/modules/bridgeDispatcher.jsx` |
+| Typed EventBus Contracts | **45** validated events | `client/js/events/EventContracts.js` |
+| Automated QA Suites | **34** master suites (all systems + behavioral regressions) | `scripts/run-all-tests.js` |
+| SHA-256 Baseline Tracked Files | **665** files | `config/BASELINE_MANIFEST.json` |
 
 ---
 
@@ -137,23 +137,23 @@ To prevent Ring 2 systems from coupling to `OpenGeoApp` internals (`B-02`), `cli
 
 | Facade | Purpose & Primary Methods |
 | :--- | :--- |
-| `bridge` | `invoke(cmd, args)`, `invokeWithPayloadFile(cmd, payload)` |
-| `dialog` | `confirm(...)`, `alert(...)`, `prompt(...)`, `toast(msg, type)` |
-| `comp` | Active comp metadata, `getActiveCompId()`, `scheduleMetadataSave()` |
-| `camera` | Read/write viewport `lat`, `lng`, `zoom`, `pitch`, `bearing`, `flyTo(...)` |
-| `features` | `list()`, `get(id)`, `register(...)`, `updateFeatureStyle(...)`, `setColorLocked(id, bool)`, `deleteFeature(id)` |
-| `search` | Geocoding queries & atlas lookup forwarding |
+| `bridge` | `invoke(cmd, args, opts)`, `invokeWithPayloadFile(cmd, payload, opts)` |
+| `dialog` | `confirm(...)`, `prompt(...)`, `toast(msg, type)`, `status(msg, isError)` |
+| `comp` | `getActiveId()`, `getSize()`, `getScaleRatio()`, `scheduleSave()` |
+| `camera` | `getState()`, `getViewport()`, `setCenter()`, `setZoom()`, `getTileUrls()` |
+| `features` | `list()`, `get(id)`, `draw(...)`, `delete(id)`, `buildGeoJSONPreviewPayload(...)` |
+| `search` | `parseGeoInput()`, `searchLocalPlaces()`, `findNearestCity()`, `resolveOfflineCountry()`, `listCountries()` |
 | `studios` | `open(name, featureId)` — polymorphic studio opener without Ring 2 peer imports |
 | `scene` | `getPrefs()`, `setPrefs()`, `getSummary()`, `renderBackdrop()`, `findSnapNode()`, `renderSnapIndicator()`, `hitTestFeature()`, `getSceneBounds()`, `getActiveSceneGeoPrimitives()`, `togglePopover()`, `closePopover()` |
-| `workspace` | `registerTab()`, `openTab()`, `switchTab()`, `getActiveTabId()`, `syncCameraFrom()`, `getSharedCamera()`, `jumpToFeature()`, `renderTabStrip()`, `refreshTabStrips()` |
-| `busy` | `show(title, subtitle, progress)`, `update(subtitle, progress)`, `hide()` |
-| `livePatch` | `isEnabled()`, `isSyncing()`, `toggle()`, `enqueue(key, fn)`, `onChange(fn)` |
+| `workspace` | `registerTab()`, `openTab()`, `switchTab()`, `getActiveTabId()`, `syncCameraFrom()`, `getSharedCamera()`, `jumpToFeature()`, `closeAll()`, `refreshTabStrips()` |
+| `busy` | `show(opts)`, `update(opts)`, `hide()`, `run(opts, fn)` |
+| `livePatch` | `isEnabled()`, `setEnabled()`, `toggle()`, `isSyncing()`, `schedule(key, fn, opts)`, `cancel(key)`, `cancelAll()`, `setRebuildNeeded(key, bool)`, `isRebuildNeeded(key)`, `clearAllRebuildNeeded()`, `onChange(fn)` |
 | `palette` | `getActive()`, `getTokens()`, `getStyleDna()`, `getSwatches()`, `getChoropleth()`, `setActive()`, `saveCustom()`, `duplicate()`, `deleteCustom()`, `exportJson()`, `importJson()`, `onChange()`, `openManager()` |
 | `labels` | `getAll()`, `getProfile(categoryId)`, `updateProfile(categoryId, patch)`, `isSyncWithTheme()`, `onChange()`, `openStudio(categoryId)` |
 
 ---
 
-## 5. Event Bus Contract (`43` Typed Events)
+## 5. Event Bus Contract (`45` Typed Events)
 
 Every cross-module `globalEventBus.emit(...)` and `.on(...)` event MUST be registered in `client/js/events/EventContracts.js` (mechanically verified by `scripts/audit-events.js`).
 

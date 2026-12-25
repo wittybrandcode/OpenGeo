@@ -183,7 +183,7 @@ assert(vectorHostCode.includes('Auto-Orient Label to Camera'), 'vectorHost imple
 
 const spatialPinCode = (fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinGeometryHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(projectRoot, 'host/modules/spatialPinHost.jsx')), 'pin/spatialPinPatchHost.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(projectRoot, 'host/modules/spatialPinHost.jsx'), 'utf8'));
 assert(spatialPinCode.includes('options.autoOrient !== false'), 'spatialPinHost defaults Auto-Orient to Camera to enabled');
-assert(spatialPinCode.includes('-(alt !== 0 ? alt : 2)'), 'spatialPinHost offsets pin to Z = -2 to eliminate Z-fighting on 3D ground plane');
+assert(spatialPinCode.includes('OPENGEO_Z_TIERS.SPATIAL_PIN') && spatialPinCode.includes('var zOff = -('), 'spatialPinHost offsets pin via OPENGEO_Z_TIERS.SPATIAL_PIN to eliminate Z-fighting on 3D ground plane');
 
 assert(metadataSyncCode.includes('opengeo:feature:'), 'metadataSync auto-upgrades existing vector features in open comps to 3D');
 

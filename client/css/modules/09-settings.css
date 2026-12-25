@@ -373,6 +373,17 @@
   border-radius: 0px;
 }
 
+.comp-dim-duration-group .comp-unit {
+  position: static;
+  padding: 0 7px 0 4px;
+  flex-shrink: 0;
+}
+
+.comp-dim-duration-group .og-num-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
 .comp-dim-input {
   width: 100%;
   height: 24px;

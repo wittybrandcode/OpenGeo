@@ -248,9 +248,17 @@
         this.scheduleRender();
         return;
       }
-      const span = Math.max(0.12, b.maxLat - b.minLat, b.maxLng - b.minLng);
+      const directLngSpan = Math.abs(b.maxLng - b.minLng);
+      let cLng = (b.minLng + b.maxLng) / 2;
+      let lngSpan = directLngSpan;
+      if (directLngSpan > 180 && b.minLng >= -180 && b.maxLng <= 180) {
+        lngSpan = 360 - directLngSpan;
+        cLng = b.maxLng + lngSpan / 2;
+        if (cLng > 180) cLng -= 360;
+      }
+      const span = Math.max(0.12, b.maxLat - b.minLat, lngSpan);
       this.viewport.centerLat = Math.max(-80, Math.min(80, (b.minLat + b.maxLat) / 2));
-      this.viewport.centerLng = (b.minLng + b.maxLng) / 2;
+      this.viewport.centerLng = cLng;
       this.viewport.zoom = Math.max(1.2, Math.min(14, Math.log2(180 / span)));
       this.viewport.syncMapState();
       this.scheduleTileRequests();
@@ -302,7 +310,7 @@
 
       const scene = this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
       if (scene && typeof scene.renderBackdrop === 'function') {
-        const res = scene.renderBackdrop(ctx, this.viewport, { excludeFeatureId: null });
+        const res = scene.renderBackdrop(ctx, this.viewport, { excludeFeatureId: this.modal._editingFeatureId || null });
         this._ghostNodes = (res && res.snapNodes) || [];
         this._sceneHitTargets = (res && res.hitTargets) || [];
       } else {
@@ -358,51 +366,77 @@
       }
 
       const py = pt.y - altLift;
-      // Outer pulse ring
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 1.75;
-      ctx.beginPath();
-      ctx.arc(pt.x, py, 14, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      const optGEl = typeof document !== 'undefined' ? document.getElementById('pin-opt-graphic') : null;
+      const optLEl = typeof document !== 'undefined' ? document.getElementById('pin-opt-label') : null;
+      const showGraphic = optGEl ? optGEl.checked : (s.attachGraphic !== false);
+      const showLabel = optLEl ? optLEl.checked : (s.attachLabel !== false);
 
-      // Teardrop pin marker
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(pt.x, py);
-      ctx.lineTo(pt.x - 10, py - 15);
-      ctx.arc(pt.x, py - 21, 11, Math.PI * 0.85, Math.PI * 0.15, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (showGraphic) {
+        // Outer pulse ring
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.arc(pt.x, py, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
 
-      let dotColor = '#ffffff';
-      const hexMatch = /^#?([0-9a-f]{6})$/i.exec(String(col || ''));
-      if (hexMatch) {
-        const n = parseInt(hexMatch[1], 16);
-        const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-        if (lum > 0.85) dotColor = '#181b22';
+        if (s.iconStyle === 'classic-dot') {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(pt.x, py, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Teardrop pin marker
+          ctx.fillStyle = col;
+          const palForPin = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.palette;
+          const ptForPin = palForPin && typeof palForPin.getTokens === 'function' ? palForPin.getTokens() : {};
+          const getLum = (hex) => {
+            const hm = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+            if (!hm) return 0.3;
+            const n = parseInt(hm[1], 16);
+            return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+          };
+          const pinLum = getLum(col);
+          const rimCol = ptForPin.stroke && Math.abs(getLum(ptForPin.stroke) - pinLum) >= 0.22
+            ? ptForPin.stroke : (pinLum > 0.72 ? '#141820' : '#ffffff');
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, py);
+          ctx.lineTo(pt.x - 10, py - 15);
+          ctx.arc(pt.x, py - 21, 11, Math.PI * 0.85, Math.PI * 0.15, false);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = pinLum > 0.72 ? '#0a0a0a' : '#ffffff';
+          ctx.beginPath();
+          ctx.arc(pt.x, py - 21, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-      ctx.fillStyle = dotColor;
-      ctx.beginPath();
-      ctx.arc(pt.x, py - 21, 4, 0, Math.PI * 2);
-      ctx.fill();
 
-      // Label preview pill (respects active palette plateBg & plateText)
-      if (s.name && typeof ctx.fillText === 'function') {
+      // Label preview pill (respects active palette plateBg, plateText & contrast guard)
+      if (showLabel && s.name && typeof ctx.fillText === 'function') {
         const pal = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.palette;
         const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+        const pBg = t.plateBg || '#0b0f17';
+        const pTxt = t.plateText || '#ffffff';
+        const pBorder = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+          ? ColorPaletteCatalog.resolveContrastingAccent(col, pBg, pTxt)
+          : col;
         ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         const tw = (typeof ctx.measureText === 'function' ? ctx.measureText(s.name).width : s.name.length * 6.5) + 14;
-        ctx.fillStyle = t.plateBg || 'rgba(11, 15, 23, 0.92)';
-        ctx.strokeStyle = col;
+        ctx.fillStyle = pBg;
+        ctx.strokeStyle = pBorder;
         ctx.lineWidth = 1.25;
         ctx.fillRect(pt.x - tw / 2, py - 54, tw, 20);
         ctx.strokeRect(pt.x - tw / 2, py - 54, tw, 20);
-        ctx.fillStyle = t.plateText || '#ffffff';
+        ctx.fillStyle = pTxt;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(s.name, pt.x, py - 44);

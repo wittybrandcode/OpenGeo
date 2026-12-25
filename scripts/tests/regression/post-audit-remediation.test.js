@@ -810,8 +810,8 @@ async function test(name, fn) {
     assert.strictEqual(createdTexts.length, 2);
     assert.strictEqual(createdTexts[0].parent, fakeCtrl, 'Text layer remains cleanly parented to controller');
     assert.strictEqual(createdTexts[0].props['ADBE Anchor Point'].expression.includes('sourceRectAtTime'), true, 'Text Anchor Point must center via sourceRectAtTime');
-    assert.strictEqual(createdTexts[0].props['ADBE Position'].expression.includes('2200 * s + lox, 400 * s + loy, -1'), true, 'Algiers label must use its exact relative offset from controller anchor');
-    assert.strictEqual(createdTexts[1].props['ADBE Position'].expression.includes('-500 * s + lox, 1100 * s + loy, -1'), true, 'Oran label must use its own distinct relative offset from controller anchor');
+    assert.strictEqual(createdTexts[0].props['ADBE Position'].expression.includes('2200 * s + lox, 400 * s + loy, -5'), true, 'Algiers label must use its exact relative offset from controller anchor on LABEL_REGION tier');
+    assert.strictEqual(createdTexts[1].props['ADBE Position'].expression.includes('-500 * s + lox, 1100 * s + loy, -5'), true, 'Oran label must use its own distinct relative offset from controller anchor on LABEL_REGION tier');
     assert.notStrictEqual(createdTexts[0].props['ADBE Position'].expression, createdTexts[1].props['ADBE Position'].expression, 'Separate feature labels must never stack at [0,0,0]');
 
     // FeatureOverlayLayer renders payload.labels centered on screen when showLabel !== false
@@ -2052,8 +2052,13 @@ async function test(name, fn) {
     assert.strictEqual(modal._canLivePatchExistingRoute(recovered), true,
       'Editing curvature/tilt/color must use non-destructive live patch');
     modal.state.startLat = 35.0;
+    assert.strictEqual(modal._canLivePatchExistingRoute(recovered), true,
+      'Changing endpoint coordinates now hot-swaps geometry in-place without rebuilding layers');
+    assert.strictEqual(modal._computeRoutePatchDiff(modal._loadedEditSnapshot, modal.state).geometryChanged, true,
+      'Changing endpoint coordinates must flag geometryChanged=true');
+    modal.state.arcMode = modal._loadedEditSnapshot.arcMode === 'arch3d' ? 'line' : 'arch3d';
     assert.strictEqual(modal._canLivePatchExistingRoute(recovered), false,
-      'Changing endpoint coordinates must trigger full geometry rebuild');
+      'Switching incompatible 3D arch <-> 2D planar rig must trigger full rebuild');
     modal.dispose();
 
     const htmlSrc = fs.readFileSync(path.join(root, 'client/index.html'), 'utf8');
@@ -2574,9 +2579,9 @@ async function test(name, fn) {
     assert.strictEqual(pathHostSrc.includes('veh.parent = tracker;'), true, 'Vehicle graphic must parent to VEHICLE TRACKER');
     // Verify zero-compensation reset immediately follows veh.parent = tracker
     const parentPos = pathHostSrc.indexOf('veh.parent = tracker;');
-    const afterParent = pathHostSrc.slice(parentPos, parentPos + 700);
+    const afterParent = pathHostSrc.slice(parentPos, parentPos + 950);
     assert.strictEqual(afterParent.includes("'Orientation').setValue([0, 0, 0])"), true, 'Vehicle parenting must reset Orientation to [0,0,0]');
-    assert.strictEqual(afterParent.includes("'Position').setValue([0, 0, -0.5])"), true, 'Vehicle parenting must reset Position to [0,0,-0.5]');
+    assert.strictEqual(afterParent.includes("'Position').setValue([0, 0, vehLocalZ])"), true, 'Vehicle parenting must reset Position to [0,0,vehLocalZ]');
 
     // Execute pathHost.jsx in ES3 VM & verify Look-Ahead Orientation (top-down) + Side-Flip Scale expressions!
     const vectorHostSrcForPath = (fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorExpressions.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorPayloadValidator.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(path.dirname(path.join(root, 'host/modules/vectorHost.jsx')), 'vector/vectorFeatureLifecycle.jsx'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'host/modules/vectorHost.jsx'), 'utf8'));
@@ -2988,6 +2993,7 @@ async function test(name, fn) {
     // 3. Manifest-driven security audit derives exact fetch/XHR capabilities from system.manifest.json
     const secRes = auditSecurity();
     assert.deepStrictEqual(secRes.fetchOwners, [
+      'client/js/core/AdminBoundaryService.js',
       'client/js/core/routing/RoadRoutingService.js',
       'client/js/map/UniversalGeoParser.js',
       'client/js/ui/LocationHudController.js'
@@ -3763,7 +3769,7 @@ async function test(name, fn) {
     assert.strictEqual(palCtx.module.exports.ColorPaletteService, palCtx.window.ColorPaletteService, 'B-06: ColorPaletteService dual export');
 
     const svc = new palCtx.window.ColorPaletteService({ storage: fakeStore, events: fakeBus });
-    assert.strictEqual(svc.list().length, 12, 'Catalog must ship 12 built-in curated themes');
+    assert.strictEqual(svc.list().length, 14, 'Catalog must ship 14 built-in curated themes (including Pure Editorial B&W & Noir B&W)');
     assert.strictEqual(svc.getActiveId(), 'broadcast-news');
 
     // Switch to Editorial Atlas (Light tone)
@@ -4040,7 +4046,7 @@ async function test(name, fn) {
     assert.strictEqual(LC.MOTION_IDS.length, 6, 'Must define exactly 6 motion presets');
     assert.strictEqual(LC.containsRtlText('الجزائر'), true, 'containsRtlText must detect Arabic script');
     assert.strictEqual(LC.containsRtlText('ALGERIA'), false, 'containsRtlText must return false for Latin script');
-    assert.strictEqual(Object.keys(LC.THEME_PAIRINGS).length, 12, 'Must ship curated label pairings for all 12 built-in themes');
+    assert.strictEqual(Object.keys(LC.THEME_PAIRINGS).length, 14, 'Must ship curated label pairings for all 14 built-in themes');
 
     // 2. Independent per-category state, Theme Studio auto-pairing & JSON roundtrip
     const memStore = { _m: {}, getItem(k) { return this._m[k] || null; }, setItem(k, v) { this._m[k] = String(v); } };
@@ -4279,7 +4285,7 @@ async function test(name, fn) {
       return out;
     };
     const jsxFiles = walkJsx(path.join(root, 'host/modules'));
-    assert.strictEqual(jsxFiles.length, 31, 'Expected 31 ExtendScript modules under host/modules');
+    assert.strictEqual(jsxFiles.length, 33, 'Expected 33 ExtendScript modules under host/modules');
     for (const f of jsxFiles) {
       const src = fs.readFileSync(f, 'utf8');
       const rel = path.relative(root, f).replace(/\\/g, '/');

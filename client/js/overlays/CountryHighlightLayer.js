@@ -387,18 +387,44 @@ class CountryHighlightLayer {
 
     ctx.save();
 
+    let palPrimary = '#10b981';
+    let palStroke = '#ffffff';
+    let palPlateBg = 'rgba(17, 20, 22, 0.92)';
+    let palPlateText = '#ffffff';
+    let palBadgeBorder = '#10b981';
+    try {
+      const appRef = typeof window !== 'undefined' ? (window.app || window.openGeoApp) : null;
+      const palSvc = appRef && (appRef.colorPaletteService || (appRef.systemContext && appRef.systemContext.palette));
+      const activePal = palSvc && typeof palSvc.getActive === 'function' ? palSvc.getActive() : null;
+      if (activePal && activePal.tokens) {
+        palPrimary = activePal.tokens.primary || palPrimary;
+        palStroke = activePal.tokens.stroke || palStroke;
+        palPlateBg = activePal.tokens.plateBg || palPlateBg;
+        palPlateText = activePal.tokens.plateText || palPlateText;
+        palBadgeBorder = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+          ? ColorPaletteCatalog.resolveContrastingAccent(palPrimary, palPlateBg, palPlateText)
+          : palPrimary;
+      }
+    } catch (_eHlPal) {}
+    const hexToAlpha = (hex, a) => {
+      const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+      if (!m) return `rgba(16, 185, 129, ${a})`;
+      const n = parseInt(m[1], 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+    };
+
     // 1. Render hovered country first (unless already selected)
     if (this.hoverHighlight && !this.selectedHighlights.has(this.hoverHighlight.iso3) &&
         (!this.activeHighlight || this.activeHighlight.iso3 !== this.hoverHighlight.iso3)) {
       this._renderEntry(ctx, this.hoverHighlight, scale, center, baseWorld, {
-        fill: 'rgba(16, 185, 129, 0.16)',
-        stroke: '#34d399',
+        fill: hexToAlpha(palPrimary, 0.18),
+        stroke: palBadgeBorder,
         lineWidth: 1.5,
-        shadowColor: '#10b981',
+        shadowColor: palPrimary,
         shadowBlur: 0,
-        badgeBg: 'rgba(17, 20, 22, 0.90)',
-        badgeBorder: 'rgba(52, 211, 153, 0.65)',
-        badgeText: '#e2e8f0'
+        badgeBg: palPlateBg,
+        badgeBorder: palBadgeBorder,
+        badgeText: palPlateText
       });
     }
 
@@ -409,14 +435,14 @@ class CountryHighlightLayer {
 
     for (let i = 0; i < selectedEntries.length; i++) {
       this._renderEntry(ctx, selectedEntries[i], scale, center, baseWorld, {
-        fill: 'rgba(16, 185, 129, 0.34)',
-        stroke: '#ffffff',
+        fill: hexToAlpha(palPrimary, 0.34),
+        stroke: palStroke,
         lineWidth: 2.0,
-        shadowColor: '#10b981',
+        shadowColor: palPrimary,
         shadowBlur: 7,
-        badgeBg: 'rgba(17, 20, 22, 0.92)',
-        badgeBorder: '#10b981',
-        badgeText: '#ffffff'
+        badgeBg: palPlateBg,
+        badgeBorder: palBadgeBorder,
+        badgeText: palPlateText
       });
     }
 

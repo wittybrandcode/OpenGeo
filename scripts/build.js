@@ -39,6 +39,8 @@ const INCLUDES = [
 // Patterns to exclude
 const EXCLUDES = [
   '.debug',
+  '.env',
+  '.agents',
   '.DS_Store',
   'Thumbs.db',
   'desktop.ini',
@@ -52,14 +54,17 @@ const EXCLUDES = [
   'client/index.template.html'
 ];
 
+const EXCLUDE_EXT_PATTERN = /\.(map|p12|pfx|key|pem|log|test\.js)$/i;
+
 function shouldExclude(sourcePath) {
   const relativePath = path.relative(ROOT, sourcePath).replace(/\\/g, '/');
+  const baseName = path.basename(sourcePath);
+  if (EXCLUDE_EXT_PATTERN.test(baseName)) return true;
   for (const exclude of EXCLUDES) {
     if (relativePath === exclude || relativePath.startsWith(exclude + '/')) {
       return true;
     }
-    // Also exclude generic file names anywhere in the tree if they match
-    if (path.basename(sourcePath) === exclude) {
+    if (baseName === exclude) {
       return true;
     }
   }

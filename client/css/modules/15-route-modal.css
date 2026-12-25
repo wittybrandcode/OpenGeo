@@ -5,14 +5,14 @@
    ========================================================================== */
 
 .route-studio-badge {
-  background: rgba(245, 158, 11, 0.16);
+  background: var(--btn-fill-selected, #143d2f);
   border: none;
-  color: #f59e0b;
+  color: var(--btn-fill-selected-text, #6ee7b7);
 }
 
 .route-studio-metrics {
-  color: #fbbf24;
-  background: rgba(245, 158, 11, 0.12);
+  color: var(--btn-fill-selected-text, #6ee7b7);
+  background: var(--btn-fill-selected, #143d2f);
   border: none;
 }
 

@@ -505,17 +505,34 @@
 
         let targetUrl = null;
 
-        // Bounded Fetch environment with automatic redirect following and timeout
+        // Bounded Fetch environment with manual redirect validation per hop (prevents blind SSRF)
         if (typeof fetch !== 'undefined') {
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
           const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
           try {
-            const response = await fetch(urlCheck.url, {
-              method: 'HEAD',
-              redirect: 'follow',
-              signal: controller ? controller.signal : undefined
-            });
-            targetUrl = response && response.url ? response.url : null;
+            let currentUrl = urlCheck.url;
+            for (let hop = 0; hop < 4; hop++) {
+              const response = await fetch(currentUrl, {
+                method: 'HEAD',
+                redirect: 'manual',
+                signal: controller ? controller.signal : undefined
+              });
+              const loc = response && response.headers && typeof response.headers.get === 'function'
+                ? response.headers.get('location') : null;
+              if (loc && response.status >= 300 && response.status < 400) {
+                let nextUrl = null;
+                try { nextUrl = new URL(loc, currentUrl).href; } catch (_uE) { break; }
+                const hopCheck = netPolicy && typeof netPolicy.validateHttpsUrl === 'function'
+                  ? netPolicy.validateHttpsUrl(nextUrl)
+                  : { ok: /^https:\/\/[^\s]+$/i.test(nextUrl), url: nextUrl };
+                if (!hopCheck.ok) { targetUrl = null; break; }
+                currentUrl = hopCheck.url;
+                targetUrl = currentUrl;
+                continue;
+              }
+              targetUrl = (response && response.url) ? response.url : currentUrl;
+              break;
+            }
           } finally {
             if (timer) clearTimeout(timer);
           }
@@ -523,7 +540,7 @@
 
         if (targetUrl) {
           const finalCheck = netPolicy && typeof netPolicy.validateFinalUrl === 'function'
-            ? netPolicy.validateFinalUrl(targetUrl)
+            ? (netPolicy.validateFinalUrl.length === 1 ? netPolicy.validateFinalUrl(targetUrl) : netPolicy.validateFinalUrl(urlCheck.url, targetUrl))
             : { ok: /^https:\/\/[^\s]+$/i.test(targetUrl), url: targetUrl };
           if (!finalCheck.ok) return null;
 

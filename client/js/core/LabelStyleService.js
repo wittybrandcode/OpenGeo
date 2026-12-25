@@ -168,16 +168,20 @@
     _resolvePaletteColors(app) {
       const pal = this._paletteService || (app && app.colorPaletteService) || (app && app.systemContext && app.systemContext.palette);
       const t = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
-      const toRgba = (hex, fbHex) => (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.hexToRgb01Alpha === 'function')
-        ? ColorPaletteCatalog.hexToRgb01Alpha(hex, 1, fbHex)
+      const cat = (pal && pal._catalog) || (typeof ColorPaletteCatalog !== 'undefined' ? ColorPaletteCatalog : null);
+      const toRgba = (hex, fbHex) => (cat && typeof cat.hexToRgb01Alpha === 'function')
+        ? cat.hexToRgb01Alpha(hex, 1, fbHex)
         : [1, 1, 1, 1];
+      const safeContrast = (hex, fbHex) => (cat && typeof cat.resolveContrastingAccent === 'function')
+        ? cat.resolveContrastingAccent(hex || fbHex, t.plateBg || '#0b0f17', t.plateText || '#ffffff')
+        : (hex || fbHex);
       return {
-        primary: toRgba(t.primary, '#10b981'),
-        secondary: toRgba(t.secondary, '#f59e0b'),
-        origin: toRgba(t.origin, '#10b981'),
-        destination: toRgba(t.destination, '#ef4444'),
-        waypoint: toRgba(t.waypoint, '#38bdf8'),
-        stroke: toRgba(t.stroke, '#ffffff'),
+        primary: toRgba(safeContrast(t.primary, '#10b981'), '#10b981'),
+        secondary: toRgba(safeContrast(t.secondary, '#f59e0b'), '#f59e0b'),
+        origin: toRgba(safeContrast(t.origin, '#10b981'), '#10b981'),
+        destination: toRgba(safeContrast(t.destination, '#ef4444'), '#ef4444'),
+        waypoint: toRgba(safeContrast(t.waypoint, '#38bdf8'), '#38bdf8'),
+        stroke: toRgba(safeContrast(t.stroke, '#ffffff'), '#ffffff'),
         plateBg: toRgba(t.plateBg, '#0b0f17'),
         plateText: toRgba(t.plateText, '#ffffff')
       };

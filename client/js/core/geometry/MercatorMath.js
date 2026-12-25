@@ -167,12 +167,12 @@ class MercatorMath {
     let x, y;
     if (z2 > z1 + 0.2) {
       const s1 = Math.pow(2, z1);
-      const factor = (s1 / curScale) * (1 - uZoom);
+      const factor = Math.max(0, Math.min(1, (s1 / curScale) * (1 - uZoom)));
       x = w2.x - dx * factor;
       y = w2.y - dy * factor;
     } else if (z2 < z1 - 0.2) {
       const s2 = Math.pow(2, z2);
-      const factor = (s2 / curScale) * uZoom;
+      const factor = Math.max(0, Math.min(1, (s2 / curScale) * uZoom));
       x = w1.x + dx * factor;
       y = w1.y + dy * factor;
     } else {

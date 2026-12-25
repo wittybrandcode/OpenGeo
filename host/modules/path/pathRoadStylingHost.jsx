@@ -5,12 +5,17 @@ function opengeoPathApplyRoadStyling(primaryShape, payload) {
     var contents = primaryShape.property('ADBE Root Vectors Group') || primaryShape.property('Contents') || primaryShape.property(2);
     if (!contents) return;
     var stroke = contents.property('ADBE Vector Graphic - Stroke');
+    var sEng = ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) ? $._opengeo.vector.styleEngine : null;
+    var capCode = (sEng && typeof sEng.resolveLineCapCode === 'function') ? sEng.resolveLineCapCode(payload.strokeCap) : 2;
+    var joinCode = (sEng && typeof sEng.resolveLineJoinCode === 'function') ? sEng.resolveLineJoinCode(payload.strokeJoin) : 2;
     if (stroke) {
       try {
         var cap = stroke.property('ADBE Vector Stroke Line Cap');
-        if (cap) cap.setValue(2);
+        if (cap) cap.setValue(capCode);
         var join = stroke.property('ADBE Vector Stroke Line Join');
-        if (join) join.setValue(2);
+        if (join) join.setValue(joinCode);
+        var ml = stroke.property('ADBE Vector Stroke Miter Limit');
+        if (ml) ml.setValue(2.5);
       } catch (capErr) {}
 
       var lineStyle = String(payload.lineStyle || 'solid');
@@ -20,8 +25,8 @@ function opengeoPathApplyRoadStyling(primaryShape, payload) {
           if (dashes) {
             var dashVal = lineStyle === 'dotted' ? 2 : 16;
             var gapVal = lineStyle === 'dotted' ? 10 : 11;
-            var dProp = dashes.addProperty('ADBE Vector Stroke Dash 1');
-            var gProp = dashes.addProperty('ADBE Vector Stroke Gap 1');
+            var dProp = dashes.property('ADBE Vector Stroke Dash 1') || dashes.addProperty('ADBE Vector Stroke Dash 1');
+            var gProp = dashes.property('ADBE Vector Stroke Gap 1') || dashes.addProperty('ADBE Vector Stroke Gap 1');
             if (dProp) {
               dProp.setValue(dashVal);
               dProp.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? (' + dashVal + ' / Math.abs(s)) : ' + dashVal + '; } catch(e) { value; }';
@@ -41,8 +46,12 @@ function opengeoPathApplyRoadStyling(primaryShape, payload) {
         var lane = contents.addProperty('ADBE Vector Graphic - Stroke');
         if (lane) {
           lane.name = 'Road Center Lane';
+          try { if (stroke && typeof lane.moveTo === 'function') lane.moveTo(stroke.propertyIndex); } catch (eMvL) {}
           var lCol = lane.property('ADBE Vector Stroke Color') || lane.property(3);
-          if (lCol) lCol.setValue([0.98, 0.99, 1.0, 1]);
+          if (lCol) {
+            lCol.setValue([0.98, 0.99, 1.0, 1]);
+            lCol.expression = 'try { var c = effect("Stroke Color")(1).value; try { if (effect("Follow Theme Palette")(1).value == 1) c = thisComp.layer("OpenGeo Theme Controller").effect("Theme Secondary")(1).value; } catch(eT) {} var lum = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; lum > 0.72 ? [0.06, 0.06, 0.08, 1] : [0.98, 0.99, 1.0, 1]; } catch(e) { [0.98, 0.99, 1.0, 1]; }';
+          }
           var lOp = lane.property('ADBE Vector Stroke Opacity') || lane.property(4);
           if (lOp) lOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? Math.min(80, effect("Stroke Opacity")(1).value) : 0; } catch(e) { value; }';
           var lW = lane.property('ADBE Vector Stroke Width') || lane.property(5);
@@ -62,23 +71,30 @@ function opengeoPathApplyRoadStyling(primaryShape, payload) {
       } catch (laneErr) {}
     }
 
-    // Dark road casing behind primary stroke
+    // Adaptive contrast road casing behind primary stroke
     if (payload.casingEnabled === true || String(payload.lineStyle || '') === 'double-road') {
       try {
         var casing = contents.addProperty('ADBE Vector Graphic - Stroke');
         if (casing) {
           casing.name = 'Road Casing';
           var cCol = casing.property('ADBE Vector Stroke Color') || casing.property(3);
-          if (cCol) cCol.setValue([0.04, 0.06, 0.11, 1]);
+          if (cCol) {
+            cCol.setValue([0.04, 0.06, 0.11, 1]);
+            cCol.expression = typeof opengeoThemeContrastCasingExpr === 'function'
+              ? opengeoThemeContrastCasingExpr('Theme Secondary', 'Stroke Color')
+              : 'try { var c = effect("Stroke Color")(1).value; (0.299*c[0]+0.587*c[1]+0.114*c[2]) < 0.22 ? [0.94,0.95,0.97,1] : [0.04,0.06,0.11,1]; } catch(e) { [0.04,0.06,0.11,1]; }';
+          }
           var cOp = casing.property('ADBE Vector Stroke Opacity') || casing.property(4);
           if (cOp) cOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? Math.min(90, effect("Stroke Opacity")(1).value) : 0; } catch(e) { value; }';
           var cW = casing.property('ADBE Vector Stroke Width') || casing.property(5);
           if (cW) cW.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? (effect("Stroke Width")(1).value * 1.75 + 2.5) / Math.abs(s) : 0; } catch(e) { value; }';
           try {
             var cCap = casing.property('ADBE Vector Stroke Line Cap');
-            if (cCap) cCap.setValue(2);
+            if (cCap) cCap.setValue(capCode);
             var cJoin = casing.property('ADBE Vector Stroke Line Join');
-            if (cJoin) cJoin.setValue(2);
+            if (cJoin) cJoin.setValue(joinCode);
+            var cMl = casing.property('ADBE Vector Stroke Miter Limit');
+            if (cMl) cMl.setValue(2.5);
           } catch (cCapErr) {}
         }
       } catch (casErr) {}
@@ -93,8 +109,16 @@ function opengeoPathApplyRoadStyling(primaryShape, payload) {
           var sCol = (stops.length > 0 && (Object.prototype.toString.call(stops[0].discColor) === '[object Array]')) ? stops[0].discColor : [0.06, 0.72, 0.5, 1];
           var lastStop = stops.length > 1 ? stops[stops.length - 1] : null;
           var eCol = (lastStop && Object.prototype.toString.call(lastStop.discColor) === '[object Array]') ? lastStop.discColor : [0.96, 0.62, 0.04, 1];
-          if (ramp.property(2)) ramp.property(2).setValue([sCol[0], sCol[1], sCol[2], 1]);
-          if (ramp.property(4)) ramp.property(4).setValue([eCol[0], eCol[1], eCol[2], 1]);
+          if (ramp.property(1)) ramp.property(1).expression = 'try { var r = sourceRectAtTime(time, false); [r.left, r.top + r.height * 0.5]; } catch(e) { value; }';
+          if (ramp.property(3)) ramp.property(3).expression = 'try { var r = sourceRectAtTime(time, false); [r.left + r.width, r.top + r.height * 0.5]; } catch(e) { value; }';
+          if (ramp.property(2)) {
+            ramp.property(2).setValue([sCol[0], sCol[1], sCol[2], 1]);
+            if (typeof opengeoThemeColorExpr === 'function') ramp.property(2).expression = opengeoThemeColorExpr('Theme Origin', 'Stroke Color');
+          }
+          if (ramp.property(4)) {
+            ramp.property(4).setValue([eCol[0], eCol[1], eCol[2], 1]);
+            if (typeof opengeoThemeColorExpr === 'function') ramp.property(4).expression = opengeoThemeColorExpr('Theme Destination', 'Stroke Color');
+          }
         }
       } catch (rampErr) {}
     }
@@ -166,7 +190,8 @@ function opengeoPathCreateGuideLayer(outerComp, mapLayerName, primaryShape, payl
       } catch (gdErr) {}
     }
 
-    opengeoVectorBindToMap(guide, mapLayerName);
+    var guideZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.PATH_GUIDE) ? OPENGEO_Z_TIERS.PATH_GUIDE : 1.5;
+    opengeoVectorBindToMap(guide, mapLayerName, null, guideZ);
     opengeoTransformProp(guide, 'ADBE Opacity', 'Opacity').expression =
       'try { thisComp.layer("' + safePrimaryName + '").effect("Visible")(1).value == 1 ? 100 : 0; } catch(e) { value; }';
     return 1;
@@ -228,7 +253,12 @@ function opengeoPathSetupTimingAndMarkers(primaryShape, payload, outerComp) {
   try {
     var pFx = primaryShape.property('ADBE Effect Parade');
     if (pFx) {
-      opengeoVectorAddCheckbox(pFx, 'Use IN/OUT Markers', payload.animateReveal === true && !hasPauses);
+      var uEff = pFx.property('Use IN/OUT Markers');
+      if (uEff && uEff.property(1)) {
+        uEff.property(1).setValue((payload.animateReveal === true && !hasPauses) ? 1 : 0);
+      } else {
+        opengeoVectorAddCheckbox(pFx, 'Use IN/OUT Markers', payload.animateReveal === true && !hasPauses);
+      }
     }
     if (payload.animateReveal === true && pFx) {
       var tStartFx = pFx.property('Trim Start');

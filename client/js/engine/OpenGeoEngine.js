@@ -158,14 +158,22 @@ var OpenGeo = (function () {
     var results = [];
     var done = 0;
     var total = tiles.length;
-    var promises = tiles.map(function (tile) {
+    var nextIdx = 0;
+    var probeWorkers = Math.max(1, Math.min(24, total));
+    var workers = [];
+    function runWorker() {
+      if (nextIdx >= total) return Promise.resolve();
+      var tile = tiles[nextIdx++];
       return self.downloadSingle(tile).then(function (r) {
         done++;
         results.push(r);
         if (onProgress) onProgress(done, total, r);
-        return r;
+        return runWorker();
       });
-    });
+    }
+    for (var w = 0; w < probeWorkers; w++) {
+      workers.push(runWorker());
+    }
     var finishBatch = function () {
       self._activeBatches = Math.max(0, (self._activeBatches || 1) - 1);
       if (self._activeBatches === 0) {
@@ -180,7 +188,7 @@ var OpenGeo = (function () {
         self._protectedPaths.clear();
       }
     };
-    return Promise.all(promises).then(function () {
+    return Promise.all(workers).then(function () {
       finishBatch();
       return results;
     }, function (err) {

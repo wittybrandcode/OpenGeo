@@ -135,6 +135,104 @@ input[type="radio"] {
   width: auto;
 }
 
+/* Universal Fill-Only Range Slider Input + (-/+) Stepper Wrapper */
+.og-range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.og-range-wrap.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.og-range-wrap > input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 48px;
+  width: 100%;
+  margin: 0;
+}
+
+.og-range-stepper {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+  height: 22px;
+  background: var(--input-fill-bg, #131313);
+  border: none;
+  border-radius: 0px;
+  overflow: hidden;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.og-range-stepper:hover {
+  background: var(--input-fill-hover, #181818);
+}
+
+.og-range-stepper:focus-within {
+  background: var(--input-fill-focus, #151f1b);
+  box-shadow: inset 0 -2px 0 var(--accent-default, #10b981);
+}
+
+.og-range-btn {
+  width: 20px;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0px;
+  background: var(--input-stepper-bg, #242424);
+  color: var(--text-secondary, #9ca3af);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  transition: background 0.1s ease, color 0.1s ease;
+}
+
+.og-range-btn:hover:not(:disabled) {
+  background: var(--input-stepper-hover, #333333);
+  color: #ffffff;
+}
+
+.og-range-btn:active:not(:disabled) {
+  background: var(--input-stepper-active, #10b981);
+  color: var(--btn-fill-primary-text, #081510);
+}
+
+.og-range-btn svg {
+  width: 8px;
+  height: 8px;
+  display: block;
+  fill: currentColor;
+  stroke: none;
+  pointer-events: none;
+}
+
+.og-range-num {
+  width: 44px;
+  min-width: 38px;
+  height: 100%;
+  padding: 0 3px;
+  margin: 0;
+  border: none;
+  border-radius: 0px;
+  background: transparent;
+  color: var(--text-primary, #ededed);
+  font-family: var(--font-family-mono, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  box-sizing: border-box;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

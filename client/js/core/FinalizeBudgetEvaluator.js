@@ -49,16 +49,18 @@
     }
 
     const preflight = (budgetConfig && budgetConfig.preflight) || {};
-    const fourKConfig = (budgetConfig && budgetConfig.fourK) || {};
+    const defaultFourKBudgets = { normal: 2500, high: 9000, ultra: 25000 };
+    const fourKConfig = (budgetConfig && budgetConfig.fourK) || { tileBudgetByQuality: defaultFourKBudgets };
+    const tileBudgets = fourKConfig.tileBudgetByQuality || defaultFourKBudgets;
     const is4K = snapshot && snapshot.composition && (snapshot.composition.width >= 3840 || snapshot.composition.height >= 2160);
     const quality = (snapshot && snapshot.quality) || 'normal';
 
     let softLimit = (preflight.uniqueDownloadCacheMisses && preflight.uniqueDownloadCacheMisses.soft) || 2500;
     let hardLimit = (preflight.uniqueDownloadCacheMisses && preflight.uniqueDownloadCacheMisses.hard) || 20000;
 
-    if (is4K && fourKConfig.tileBudgetByQuality && fourKConfig.tileBudgetByQuality[quality]) {
-      softLimit = fourKConfig.tileBudgetByQuality[quality];
-      hardLimit = Math.max(hardLimit, fourKConfig.tileBudgetByQuality.ultra || 25000);
+    if (is4K && tileBudgets[quality]) {
+      softLimit = tileBudgets[quality];
+      hardLimit = Math.max(hardLimit, tileBudgets.ultra || 25000);
     }
 
     const estimatedDownloads = (plan && plan.length) || 0;

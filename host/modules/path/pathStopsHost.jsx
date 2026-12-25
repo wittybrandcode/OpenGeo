@@ -103,10 +103,14 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
             }
           }
 
+          var stopThemeRole = st.role === 'start' ? 'Theme Origin' : (st.role === 'end' ? 'Theme Destination' : 'Theme Waypoint');
+          var stopColExpr = typeof opengeoThemeFollowOnLayerExpr === 'function'
+            ? opengeoThemeFollowOnLayerExpr(stopThemeRole, 'Disc Color', 'thisComp.layer("' + safePrimaryName + '")')
+            : 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
           if (discStyle !== 'ring') {
             var cFill = cC.addProperty('ADBE Vector Graphic - Fill');
             if (cFill && (cFill.property('ADBE Vector Fill Color') || cFill.property(4))) {
-              (cFill.property('ADBE Vector Fill Color') || cFill.property(4)).expression = 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
+              (cFill.property('ADBE Vector Fill Color') || cFill.property(4)).expression = stopColExpr;
             }
           }
           var stopRimCol = ((Object.prototype.toString.call(payload.rimStrokeColor) === '[object Array]') && payload.rimStrokeColor.length >= 3)
@@ -116,8 +120,13 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           if (cStr) {
             var csC = cStr.property('ADBE Vector Stroke Color') || cStr.property(3);
             if (csC) {
-              if (discStyle === 'ring') csC.expression = 'try { effect("Disc Color")(1).value; } catch(e) { [1, 1, 1, 1]; }';
-              else csC.setValue(stopRimCol);
+              if (discStyle === 'ring') csC.expression = stopColExpr;
+              else {
+                csC.setValue(stopRimCol);
+                if (typeof opengeoThemeContrastRimExpr === 'function') {
+                  csC.expression = opengeoThemeContrastRimExpr('effect("Disc Color")(1).value', 'thisComp.layer("' + safePrimaryName + '")');
+                }
+              }
             }
             var csW = cStr.property('ADBE Vector Stroke Width') || cStr.property(5);
             if (csW) csW.setValue(discStyle === 'ring' ? 3.5 : 2.5);
@@ -126,6 +135,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           if (discStyle === 'location') {
             var holeGrp = dContents.addProperty('ADBE Vector Group');
             holeGrp.name = 'Pin Inner Dot';
+            try { if (typeof holeGrp.moveTo === 'function') holeGrp.moveTo(1); } catch (eMvH) {}
             var hC = holeGrp.property('ADBE Vectors Group') || holeGrp.property('Contents') || holeGrp.property(2);
             var hEll = hC.addProperty('ADBE Vector Shape - Ellipse');
             if (hEll && hEll.property('ADBE Vector Ellipse Size')) {
@@ -136,7 +146,9 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
             }
             var hFill = hC.addProperty('ADBE Vector Graphic - Fill');
             if (hFill && (hFill.property('ADBE Vector Fill Color') || hFill.property(4))) {
-              (hFill.property('ADBE Vector Fill Color') || hFill.property(4)).setValue([1, 1, 1, 1]);
+              var hfc = hFill.property('ADBE Vector Fill Color') || hFill.property(4);
+              hfc.setValue([1, 1, 1, 1]);
+              hfc.expression = 'var c = [0.06,0.72,0.5,1]; try { c = effect("Disc Color")(1).value; } catch(e) {} try { if (thisComp.layer("' + safePrimaryName + '").effect("Follow Theme Palette")(1).value == 1) c = thisComp.layer("OpenGeo Theme Controller").effect("' + stopThemeRole + '")(1).value; } catch(eT) {} (0.299*c[0]+0.587*c[1]+0.114*c[2]) > 0.72 ? [0.05,0.05,0.06,1] : [1,1,1,1];';
             }
           }
 
@@ -162,6 +174,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           }
         }
 
+        var stopDiscZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.PATH_STOP_DISC) ? OPENGEO_Z_TIERS.PATH_STOP_DISC : 2.6;
         opengeoTransformProp(disc, 'ADBE Position', 'Position').expression =
           resolveMapPreamble +
           'if (!map) { value; } else {\n' +
@@ -171,7 +184,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           '    var lonEff = map.effect("Longitude")(1);\n' +
           '    var zoomEff = map.effect("Zoom")(1);\n' +
           opengeoBuildCameraFollowExpression({
-            latVar: 'latEff', lonVar: 'lonEff', zoomVar: 'zoomEff', timeVar: 'myTime', mapSizeValue: 262144
+            latVar: 'latEff', lonVar: 'lonEff', zoomVar: 'zoomEff', timeVar: 'myTime', ctrlVar: 'map', mapSizeValue: 262144
           }) +
           '    var zoom = Math.max(0, Math.min(' + maxZ + ', currentZoom));\n' +
           '    var camX = ((worldPos[0] % mapSize) + mapSize) % mapSize;\n' +
@@ -182,7 +195,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           '    else if (dx < -mapSize / 2) dx += mapSize;\n' +
           '    var mapPos = map.transform.position;\n' +
           '    var mapZ = (mapPos && mapPos.length > 2) ? mapPos[2] : 0;\n' +
-          '    [mapPos[0] + dx * s, mapPos[1] + (' + ptY + ' - camY) * s, mapZ - 2.5];\n' +
+          '    [mapPos[0] + dx * s, mapPos[1] + (' + ptY + ' - camY) * s, mapZ - ' + stopDiscZ + '];\n' +
           '  } catch(e) { value; }\n' +
           '}';
 
@@ -234,6 +247,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
         opengeoTransformProp(lbl, 'ADBE Anchor Point', 'Anchor Point').expression =
           opengeoVectorBuildLabelAnchorExpr(safePrimaryName, resolveMapPreamble);
 
+        var stopLblZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.LABEL_PATH_STOP) ? OPENGEO_Z_TIERS.LABEL_PATH_STOP : 6.5;
         opengeoTransformProp(lbl, 'ADBE Position', 'Position').expression =
           resolveMapPreamble +
           'if (!map) { value; } else {\n' +
@@ -243,7 +257,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           '    var lonEff = map.effect("Longitude")(1);\n' +
           '    var zoomEff = map.effect("Zoom")(1);\n' +
           opengeoBuildCameraFollowExpression({
-            latVar: 'latEff', lonVar: 'lonEff', zoomVar: 'zoomEff', timeVar: 'myTime', mapSizeValue: 262144
+            latVar: 'latEff', lonVar: 'lonEff', zoomVar: 'zoomEff', timeVar: 'myTime', ctrlVar: 'map', mapSizeValue: 262144
           }) +
           '    var zoom = Math.max(0, Math.min(' + maxZ + ', currentZoom));\n' +
           '    var camX = ((worldPos[0] % mapSize) + mapSize) % mapSize;\n' +
@@ -263,8 +277,8 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
           '      try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAO) {}\n' +
           '      try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSU) {}\n' +
           '    }\n' +
-          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy, mapZ - 4];\n' +
-          opengeoVectorBuildAntiSinkPositionSuffix(resolveMapPreamble) + '\n' +
+          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy, mapZ - ' + stopLblZ + '];\n' +
+          opengeoVectorBuildAntiSinkPositionSuffix('') + '\n' +
           '  } catch(e) { value; }\n' +
           '}';
 
@@ -296,6 +310,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
             : '  100;\n') +
           '}';
 
+        var stopStartTime = (outerComp ? Number(outerComp.time) || 0 : 0) + (Math.max(0, Math.min(1, Number(stop.pct) || 0)) * Math.max(0.3, Number(payload.revealDuration) || 5.0));
         var lblStyle = String(payload.labelStyle || 'pill');
         if (typeof opengeoLabelAttachToTextLayer === 'function' && payload.labelProfile) {
           try {
@@ -308,12 +323,18 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
               plateText: payload.plateText,
               accentColor: discColor,
               borderColor: discColor,
-              addMarkers: false,
-              applyOwnMotion: false
+              addMarkers: true,
+              applyOwnMotion: true,
+              markerStartTime: stopStartTime,
+              markerDuration: Number(payload.labelProfile.displayDuration) || 3.5
             });
             if (pEngBg) added++;
           } catch (pEngErr) {}
-        } else if (lblStyle === 'pill' || lblStyle === 'tag') {
+        } else {
+          if (typeof opengeoLabelEnsureMarkers === 'function') {
+            opengeoLabelEnsureMarkers(lbl, outerComp, 3.5, stopStartTime, false);
+          }
+          if (lblStyle === 'pill' || lblStyle === 'tag') {
           try {
             var bg = outerComp.layers.addShape();
             if (bg) {
@@ -384,6 +405,7 @@ function opengeoPathCreateStopNode(outerComp, mapLayerName, primaryShape, payloa
               added++;
             }
           } catch (bgErr) {}
+        }
         }
         added++;
       }

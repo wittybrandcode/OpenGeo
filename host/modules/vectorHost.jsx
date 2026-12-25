@@ -133,6 +133,10 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
     '      try { oz = shp.effect("Altitude (Z Offset)")(1); } catch(eOffZ) {}\n' +
     '    }\n';
 
+  var ctrlZOff = (typeof opengeoResolveVectorZOffset === 'function')
+    ? opengeoResolveVectorZOffset(payload, null, controller.containingComp || null)
+    : 5;
+  var ctrlZLit = Math.round(ctrlZOff * 1000) / 1000;
   opengeoTransformProp(controller, 'ADBE Position', 'Position').expression =
     resolveMapPreamble +
     'if (!map) { value; } else {\n' +
@@ -146,6 +150,7 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
       lonVar: 'lonEff',
       zoomVar: 'zoomEff',
       timeVar: 'myTime',
+      ctrlVar: 'map',
       mapSizeValue: 262144
     }) +
     '    var zoom = Math.max(0, Math.min(' + ((typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23) + ', currentZoom));\n' +
@@ -161,7 +166,7 @@ function opengeoVectorApplyControllerPositionExpr(controller, mapLayerName, payl
     resolveShapeOffsets +
     readShapeEffects +
     '    var mapZ = (mapPos && mapPos.length > 2) ? mapPos[2] : 0;\n' +
-    '    [mapPos[0] + (pt[0] - camX) * s + ox, mapPos[1] + (pt[1] - camY) * s + oy, mapZ - 1 - oz];\n' +
+    '    [mapPos[0] + (pt[0] - camX) * s + ox, mapPos[1] + (pt[1] - camY) * s + oy, mapZ - ' + ctrlZLit + ' - oz];\n' +
     '  } catch(posErr) { value; }\n' +
     '}';
 }
@@ -176,65 +181,224 @@ function opengeoVectorCreateShapeLayer(outerComp, mapLayerName, payload, definit
     uniqueShapeName = baseShapeName + ' (' + suffixIdx + ')';
     suffixIdx++;
   }
+  var features = definition.features || [];
+  var useLocalFrame = payload.dataset !== 'geodesic-route' && payload.dataset !== 'ground-path';
+  var pathBuilder = ($._opengeo && $._opengeo.vector && $._opengeo.vector.pathBuilder) ? $._opengeo.vector.pathBuilder : null;
+  var localFrame = (useLocalFrame && pathBuilder && typeof pathBuilder.computeLocalFrame === 'function')
+    ? pathBuilder.computeLocalFrame(features)
+    : null;
+  var coordDivisor = localFrame ? localFrame.divisor : 32;
+
   shapeLayer.name = uniqueShapeName;
   shapeLayer.comment = comment;
-  opengeoVectorBindToMap(shapeLayer, mapLayerName);
+  var vectorZOff = (typeof opengeoResolveVectorZOffset === 'function')
+    ? opengeoResolveVectorZOffset(payload, definition, outerComp)
+    : 5;
+  opengeoVectorBindToMap(shapeLayer, mapLayerName, localFrame, vectorZOff);
 
   var contents = shapeLayer.property("ADBE Root Vectors Group") || shapeLayer.property("Contents") || shapeLayer.property(2);
   if (!contents) return null;
 
-  var features = definition.features || [];
-  var totalPaths = 0;
-  for (var i = 0; i < features.length; i++) {
-    var feature = features[i] || {};
-    var rings = feature.rings || [];
-    var featName = feature.name || feature.iso2 || ("Feature " + (i + 1));
-    var featGroup = contents.addProperty("ADBE Vector Group");
-    if (!featGroup) continue;
-    featGroup.name = featName;
-    var groupContents = featGroup.property("ADBE Vectors Group") || featGroup.property("Contents") || featGroup.property(2);
-    if (!groupContents) continue;
+  var styleEng = ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) ? $._opengeo.vector.styleEngine : null;
+  try {
+    if (styleEng && typeof styleEng.attachStyleControls === 'function') {
+      styleEng.attachStyleControls(shapeLayer, payload, definition);
+    }
+  } catch (styleAttachErr) {
+    hLog('Vector style controls attach warning: ' + styleAttachErr.toString());
+  }
 
-    for (var r = 0; r < rings.length; r++) {
-      var ptArray = rings[r];
-      if (!ptArray || ptArray.length < 2) continue;
-      if ($._opengeo && $._opengeo.vector && $._opengeo.vector.pathBuilder) {
-        if ($._opengeo.vector.pathBuilder.addPathToGroup(groupContents, ptArray, definition.isClosed !== false && feature.isClosed !== false)) {
-          totalPaths++;
+  var totalPts = 0;
+  for (var tpI = 0; tpI < features.length; tpI++) {
+    var tpF = features[tpI];
+    if (!tpF || !tpF.rings) continue;
+    for (var tpR = 0; tpR < tpF.rings.length; tpR++) {
+      if (tpF.rings[tpR]) totalPts += tpF.rings[tpR].length;
+    }
+  }
+  var wantAlignIso = definition.isClosed !== false && useLocalFrame && (
+    (styleEng && typeof styleEng.resolveStrokeAlignCode === 'function' && styleEng.resolveStrokeAlignCode(payload && payload.strokeAlign) !== 0) ||
+    totalPts <= 35000
+  );
+
+  var totalPaths = 0;
+  var didRootSplit = Boolean(wantAlignIso && definition.perFeatureStyle !== true);
+
+  if (didRootSplit) {
+    // AE ExtendScript invalidates cached sibling PropertyGroup references whenever
+    // addProperty() or remove() mutates their parent group. Build Stroke Group
+    // completely before creating Fill Group (and never add/remove temp siblings).
+    var rootStrokeGrp = contents.addProperty("ADBE Vector Group");
+    if (rootStrokeGrp) {
+      rootStrokeGrp.name = "Stroke Group";
+      var rootStrokeContents = rootStrokeGrp.property("ADBE Vectors Group") || rootStrokeGrp.property("Contents") || rootStrokeGrp.property(2);
+      if (rootStrokeContents) {
+        for (var si = 0; si < features.length; si++) {
+          var sFeat = features[si] || {};
+          var sRings = sFeat.rings || [];
+          var sClosed = definition.isClosed !== false && sFeat.isClosed !== false;
+          for (var sr0 = 0; sr0 < sRings.length; sr0++) {
+            var sArr = sRings[sr0];
+            if (!sArr || sArr.length < 2 || !pathBuilder) continue;
+            pathBuilder.addPathToGroup(rootStrokeContents, sArr, sClosed, localFrame);
+          }
+        }
+        var rOff = rootStrokeContents.addProperty("ADBE Vector Filter - Offset");
+        if (rOff && styleEng && typeof styleEng.configureOffsetOperator === 'function') styleEng.configureOffsetOperator(rOff, payload, coordDivisor);
+        var rStr = rootStrokeContents.addProperty("ADBE Vector Graphic - Stroke");
+        if (rStr) {
+          var rsCol = rStr.property("ADBE Vector Stroke Color") || rStr.property("Color") || rStr.property(3);
+          if (rsCol) rsCol.expression = typeof opengeoThemeColorExpr === 'function'
+            ? opengeoThemeColorExpr('Theme Stroke', 'Stroke Color')
+            : 'try { effect("Stroke Color")(1).value; } catch(e) { value; }';
+          var rsOp = rStr.property("ADBE Vector Stroke Opacity") || rStr.property("Opacity") || rStr.property(4);
+          if (rsOp) rsOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? effect("Stroke Opacity")(1).value : 0; } catch(e) { value; }';
+          if (styleEng && typeof styleEng.configureStrokeStyle === 'function') styleEng.configureStrokeStyle(rStr, payload, coordDivisor);
         }
       }
     }
 
-    if (definition.perFeatureStyle === true) {
-      var featClosed = definition.isClosed !== false && feature.isClosed !== false;
-      if (featClosed) {
-        var grpFill = groupContents.addProperty("ADBE Vector Graphic - Fill");
-        if (grpFill) {
-          var gfCol = grpFill.property("ADBE Vector Fill Color") || grpFill.property("Color") || grpFill.property(4);
-          if (gfCol && (Object.prototype.toString.call(feature.fillColor) === '[object Array]')) gfCol.setValue(feature.fillColor);
-          var gfOp = grpFill.property("ADBE Vector Fill Opacity") || grpFill.property("Opacity") || grpFill.property(5);
-          if (gfOp) gfOp.expression = 'try { effect("Show Fill")(1).value == 1 ? effect("Fill Opacity")(1).value : 0; } catch(e) { value; }';
+    var rootFillGrp = contents.addProperty("ADBE Vector Group");
+    if (rootFillGrp) {
+      rootFillGrp.name = "Fill Group";
+      var rootFillContents = rootFillGrp.property("ADBE Vectors Group") || rootFillGrp.property("Contents") || rootFillGrp.property(2);
+      if (rootFillContents) {
+        for (var fi = 0; fi < features.length; fi++) {
+          var fFeat = features[fi] || {};
+          var fRings = fFeat.rings || [];
+          var fClosed = definition.isClosed !== false && fFeat.isClosed !== false;
+          for (var fr0 = 0; fr0 < fRings.length; fr0++) {
+            var fArr = fRings[fr0];
+            if (!fArr || fArr.length < 2 || !pathBuilder) continue;
+            if (pathBuilder.addPathToGroup(rootFillContents, fArr, fClosed, localFrame)) totalPaths++;
+          }
+        }
+        var rFill = rootFillContents.addProperty("ADBE Vector Graphic - Fill");
+        if (rFill) {
+          try { var rfRule = rFill.property("ADBE Vector Fill Rule"); if (rfRule) rfRule.setValue(2); } catch (eRfr) {}
+          var rfCol = rFill.property("ADBE Vector Fill Color") || rFill.property("Color") || rFill.property(4);
+          if (rfCol) rfCol.expression = typeof opengeoThemeColorExpr === 'function'
+            ? opengeoThemeColorExpr('Theme Primary', 'Fill Color')
+            : 'try { effect("Fill Color")(1).value; } catch(e) { value; }';
+          var rfOp = rFill.property("ADBE Vector Fill Opacity") || rFill.property("Opacity") || rFill.property(5);
+          if (rfOp) rfOp.expression = 'try { effect("Show Fill")(1).value == 1 ? effect("Fill Opacity")(1).value : 0; } catch(e) { value; }';
         }
       }
-      var grpStroke = groupContents.addProperty("ADBE Vector Graphic - Stroke");
-      if (grpStroke) {
-        var gsCol = grpStroke.property("ADBE Vector Stroke Color") || grpStroke.property("Color") || grpStroke.property(3);
-        if (gsCol) {
-          if (!featClosed && (Object.prototype.toString.call(feature.strokeColor) === '[object Array]')) gsCol.setValue(feature.strokeColor);
-          else gsCol.expression = 'try { effect("Stroke Color")(1).value; } catch(e) { value; }';
+    }
+  } else {
+    for (var i = 0; i < features.length; i++) {
+      var feature = features[i] || {};
+      var rings = feature.rings || [];
+      var featName = feature.name || feature.iso2 || ("Feature " + (i + 1));
+      var featClosed = definition.isClosed !== false && feature.isClosed !== false;
+      var featGroup = contents.addProperty("ADBE Vector Group");
+      if (!featGroup) continue;
+      featGroup.name = featName;
+      var groupContents = featGroup.property("ADBE Vectors Group") || featGroup.property("Contents") || featGroup.property(2);
+      if (!groupContents) continue;
+
+      if (wantAlignIso && definition.perFeatureStyle === true && featClosed) {
+        // Build subStrokeGrp completely before creating sibling subFillGrp
+        var subStrokeGrp = groupContents.addProperty("ADBE Vector Group");
+        if (subStrokeGrp) {
+          subStrokeGrp.name = "Stroke Group";
+          var subStrokeC = subStrokeGrp.property("ADBE Vectors Group") || subStrokeGrp.property("Contents") || subStrokeGrp.property(2);
+          if (subStrokeC) {
+            for (var sr = 0; sr < rings.length; sr++) {
+              var spArr = rings[sr];
+              if (!spArr || spArr.length < 2 || !pathBuilder) continue;
+              pathBuilder.addPathToGroup(subStrokeC, spArr, true, localFrame);
+            }
+            var ssOff = subStrokeC.addProperty("ADBE Vector Filter - Offset");
+            if (ssOff && styleEng && typeof styleEng.configureOffsetOperator === 'function') styleEng.configureOffsetOperator(ssOff, payload, coordDivisor);
+            var ssStr = subStrokeC.addProperty("ADBE Vector Graphic - Stroke");
+            if (ssStr) {
+              var ssCol = ssStr.property("ADBE Vector Stroke Color") || ssStr.property("Color") || ssStr.property(3);
+              if (ssCol) {
+                if (Object.prototype.toString.call(feature.strokeColor) === '[object Array]') ssCol.setValue(feature.strokeColor);
+                else ssCol.expression = typeof opengeoThemeColorExpr === 'function'
+                  ? opengeoThemeColorExpr('Theme Stroke', 'Stroke Color')
+                  : 'try { effect("Stroke Color")(1).value; } catch(e) { value; }';
+              }
+              var ssOp = ssStr.property("ADBE Vector Stroke Opacity") || ssStr.property("Opacity") || ssStr.property(4);
+              if (ssOp) ssOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? effect("Stroke Opacity")(1).value : 0; } catch(e) { value; }';
+              if (styleEng && typeof styleEng.configureStrokeStyle === 'function') styleEng.configureStrokeStyle(ssStr, payload, coordDivisor);
+            }
+          }
         }
-        var gsOp = grpStroke.property("ADBE Vector Stroke Opacity") || grpStroke.property("Opacity") || grpStroke.property(4);
-        if (gsOp) gsOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? effect("Stroke Opacity")(1).value : 0; } catch(e) { value; }';
-        var gsWidth = grpStroke.property("ADBE Vector Stroke Width") || grpStroke.property("Stroke Width") || grpStroke.property(5);
-        if (gsWidth) gsWidth.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? effect("Stroke Width")(1).value / Math.abs(s) : 0; } catch(e) { value; }';
+        var subFillGrp = groupContents.addProperty("ADBE Vector Group");
+        if (subFillGrp) {
+          subFillGrp.name = "Fill Group";
+          var subFillC = subFillGrp.property("ADBE Vectors Group") || subFillGrp.property("Contents") || subFillGrp.property(2);
+          if (subFillC) {
+            for (var fr = 0; fr < rings.length; fr++) {
+              var fpArr = rings[fr];
+              if (!fpArr || fpArr.length < 2 || !pathBuilder) continue;
+              if (pathBuilder.addPathToGroup(subFillC, fpArr, true, localFrame)) totalPaths++;
+            }
+            var sfFill = subFillC.addProperty("ADBE Vector Graphic - Fill");
+            if (sfFill) {
+              try { var sfRule = sfFill.property("ADBE Vector Fill Rule"); if (sfRule) sfRule.setValue(2); } catch (eSfr) {}
+              var sfCol = sfFill.property("ADBE Vector Fill Color") || sfFill.property("Color") || sfFill.property(4);
+              if (sfCol && (Object.prototype.toString.call(feature.fillColor) === '[object Array]')) sfCol.setValue(feature.fillColor);
+              var sfOp = sfFill.property("ADBE Vector Fill Opacity") || sfFill.property("Opacity") || sfFill.property(5);
+              if (sfOp) {
+                var featInitOp = feature.fillOpacity !== undefined ? Number(feature.fillOpacity) : (definition.fillOpacity !== undefined ? Number(definition.fillOpacity) : 65);
+                sfOp.setValue(featInitOp);
+                sfOp.expression = 'try { effect("Show Fill")(1).value == 1 ? value : 0; } catch(e) { value; }';
+              }
+            }
+          }
+        }
+        continue;
+      }
+
+      for (var r = 0; r < rings.length; r++) {
+        var ptArray = rings[r];
+        if (!ptArray || ptArray.length < 2) continue;
+        if (pathBuilder) {
+          if (pathBuilder.addPathToGroup(groupContents, ptArray, featClosed, localFrame)) {
+            totalPaths++;
+          }
+        }
+      }
+
+      if (definition.perFeatureStyle === true) {
+        if (featClosed) {
+          var grpFill = groupContents.addProperty("ADBE Vector Graphic - Fill");
+          if (grpFill) {
+            try { var gfRule = grpFill.property("ADBE Vector Fill Rule"); if (gfRule) gfRule.setValue(2); } catch (eGfr) {}
+            var gfCol = grpFill.property("ADBE Vector Fill Color") || grpFill.property("Color") || grpFill.property(4);
+            if (gfCol && (Object.prototype.toString.call(feature.fillColor) === '[object Array]')) gfCol.setValue(feature.fillColor);
+            var gfOp = grpFill.property("ADBE Vector Fill Opacity") || grpFill.property("Opacity") || grpFill.property(5);
+            if (gfOp) gfOp.expression = 'try { effect("Show Fill")(1).value == 1 ? effect("Fill Opacity")(1).value : 0; } catch(e) { value; }';
+          }
+        }
+        var grpStroke = groupContents.addProperty("ADBE Vector Graphic - Stroke");
+        if (grpStroke) {
+          var gsCol = grpStroke.property("ADBE Vector Stroke Color") || grpStroke.property("Color") || grpStroke.property(3);
+          if (gsCol) {
+            if (!featClosed && (Object.prototype.toString.call(feature.strokeColor) === '[object Array]')) gsCol.setValue(feature.strokeColor);
+            else gsCol.expression = 'try { effect("Stroke Color")(1).value; } catch(e) { value; }';
+          }
+          var gsOp = grpStroke.property("ADBE Vector Stroke Opacity") || grpStroke.property("Opacity") || grpStroke.property(4);
+          if (gsOp) gsOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? effect("Stroke Opacity")(1).value : 0; } catch(e) { value; }';
+          if (styleEng && typeof styleEng.configureStrokeStyle === 'function') {
+            styleEng.configureStrokeStyle(grpStroke, payload, coordDivisor);
+          } else {
+            try { var gsj = grpStroke.property("ADBE Vector Stroke Line Join"); if (gsj) gsj.setValue(2); } catch (eGsj) {}
+            try { var gsc = grpStroke.property("ADBE Vector Stroke Line Cap"); if (gsc) gsc.setValue(2); } catch (eGsc) {}
+            var gsWidth = grpStroke.property("ADBE Vector Stroke Width") || grpStroke.property("Stroke Width") || grpStroke.property(5);
+            if (gsWidth) gsWidth.expression = 'try { var s = Math.abs(transform.scale[0] / 100); (s > 0.0001) ? Math.max(0, effect("Stroke Width")(1).value) / s : 0; } catch(e) { value; }';
+          }
+        }
       }
     }
   }
 
   try {
-    if ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) {
-      $._opengeo.vector.styleEngine.attachStyleControls(shapeLayer, payload, definition);
-      $._opengeo.vector.styleEngine.bindStyleExpressions(shapeLayer, contents, definition.isClosed, definition.perFeatureStyle === true);
+    if (styleEng && typeof styleEng.bindStyleExpressions === 'function') {
+      styleEng.bindStyleExpressions(shapeLayer, contents, definition.isClosed, didRootSplit || definition.perFeatureStyle === true, payload, coordDivisor);
     }
   } catch (styleError) {
     hLog('Vector style controls warning: ' + styleError.toString());
@@ -299,9 +463,13 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
     ? payload.anchor.point
     : null;
 
+  var lblTierZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.LABEL_REGION) ? OPENGEO_Z_TIERS.LABEL_REGION : 5.5;
+  var parentCtrlZOff = (typeof opengeoResolveVectorZOffset === 'function') ? opengeoResolveVectorZOffset(payload, null, outerComp) : 0.5;
+  var localLblZ = -(Math.round(Math.max(2, lblTierZ - parentCtrlZOff) * 1000) / 1000);
+
   if (controller) {
     textLayer.parent = controller;
-    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').setValue([0, 0, -1]);
+    opengeoTransformProp(textLayer, 'ADBE Position', 'Position').setValue([0, 0, localLblZ]);
     var anchorX = anchorPoint ? (((Number(anchorPoint[0]) || 0) % mapSizeConst) + mapSizeConst) % mapSizeConst : x;
     var anchorY = anchorPoint ? (Number(anchorPoint[1]) || 0) : y;
     var relDx = x - anchorX;
@@ -320,8 +488,8 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
         '    }\n'
       : '';
     var positionExprBody = hasSeparateShape
-      ? 'var basePos = [' + relDx + ' * s + (pox - cox) + lox, ' + relDy + ' * s + (poy - coy) + loy, -1 - (oz - coz)];\n'
-      : 'var basePos = [' + relDx + ' * s + lox, ' + relDy + ' * s + loy, -1];\n';
+      ? 'var basePos = [' + relDx + ' * s + (pox - cox) + lox, ' + relDy + ' * s + (poy - coy) + loy, ' + localLblZ + ' - (oz - coz)];\n'
+      : 'var basePos = [' + relDx + ' * s + lox, ' + relDy + ' * s + loy, ' + localLblZ + '];\n';
     // Parented to controller while preserving each feature's exact geographic label.point
     // via live zoom-scaled relative vector (relDx, relDy) + per-shape Position/Altitude delta,
     // lifted along the exact 3D camera sightline so tilted text NEVER sinks into the map plane.
@@ -361,6 +529,7 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
         lonVar: 'lonEff',
         zoomVar: 'zoomEff',
         timeVar: 'myTime',
+        ctrlVar: 'map',
         mapSizeValue: 262144
       }) +
       '    var zoom = Math.max(0, Math.min(' + ((typeof MAX_ZOOM !== 'undefined') ? MAX_ZOOM : 23) + ', currentZoom));\n' +
@@ -375,7 +544,7 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '    var mapZ = (mapPos && mapPos.length > 2) ? mapPos[2] : 0;\n' +
       '    var pox = 0, poy = 0, oz = 0, lox = 0, loy = 0, autoOrient = 1, standUp = 0;\n' +
       resolveShapeBlock +
-      '    var basePos = [mapPos[0] + (pt[0] - camX) * s + pox + lox, mapPos[1] + (pt[1] - camY) * s + poy + loy, mapZ - 2 - oz];\n' +
+      '    var basePos = [mapPos[0] + (pt[0] - camX) * s + pox + lox, mapPos[1] + (pt[1] - camY) * s + poy + loy, mapZ - ' + lblTierZ + ' - oz];\n' +
       opengeoVectorBuildAntiSinkPositionSuffix('') +
       '  } catch(posErr) { value; }\n' +
       '}';
@@ -424,13 +593,18 @@ function opengeoVectorCreateLabelLayer(outerComp, mapLayerName, payload, label, 
       '  hasVis ? ((vis && showLbl) ? 100 : 0) : value;\n' +
       '}';
   }
-  if (typeof opengeoLabelAttachToTextLayer === 'function' && payload && payload.labelProfile) {
+  if (typeof opengeoLabelAttachToTextLayer === 'function') {
     try {
+      var rProf = (payload && payload.labelProfile) ? payload.labelProfile : { plateStyle: 'none', motionStyle: 'fade', motionDuration: 0.4, useMarkers: true, displayDuration: 4.0, fadeOut: true };
       var rBgCmt = String(comment || '').replace(':label:', ':label_bg:');
+      var rAccent = (label && label.accentColor) || (payload && payload.fillColor) || [0.06, 0.72, 0.50, 1];
       opengeoLabelAttachToTextLayer(outerComp, textLayer, {
         category: 'region', bgComment: rBgCmt, bgName: textLayer.name + ' BG',
-        profile: payload.labelProfile, plateBg: payload.plateBg, plateText: payload.plateText || payload.labelColor,
-        accentColor: payload.fillColor, borderColor: payload.fillColor, addMarkers: true, applyOwnMotion: false
+        profile: rProf, plateBg: payload && payload.plateBg, plateText: (payload && (payload.plateText || payload.labelColor)) || undefined,
+        accentColor: rAccent, borderColor: rAccent,
+        addMarkers: true, applyOwnMotion: true,
+        markerStartTime: outerComp ? outerComp.time : 0,
+        markerDuration: Number(rProf.displayDuration) || 4.0
       });
     } catch (rLblBgErr) {}
   }

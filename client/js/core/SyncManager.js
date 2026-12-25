@@ -227,11 +227,11 @@ class SyncManager {
     let projectPath = (typeof StoragePathService !== 'undefined' && typeof StoragePathService.getActiveProjectPath === 'function')
       ? StoragePathService.getActiveProjectPath()
       : null;
-    if (!projectPath && this.app && this.app.aeBridge && typeof this.app.aeBridge.invoke === 'function') {
+    if (this.app && this.app.aeBridge && typeof this.app.aeBridge.invoke === 'function') {
       try {
         const projState = await this.app.aeBridge.invoke('project.getState', {}, { timeoutMs: 4000 });
-        if (projState && projState.isSaved && projState.path) {
-          projectPath = projState.path;
+        if (projState) {
+          projectPath = (projState.isSaved && projState.path) ? projState.path : null;
           if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.setActiveProjectPath === 'function') {
             StoragePathService.setActiveProjectPath(projectPath);
           }

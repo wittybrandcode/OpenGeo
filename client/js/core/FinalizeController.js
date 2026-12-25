@@ -337,7 +337,7 @@ class FinalizeController {
 
   async scanTimeline(activeCompId, snapshot) {
     if (!this.timelineScanner) {
-      if (typeof FinalizeTimelineScanner !== 'undefined') this.timelineScanner = new FinalizeTimelineScanner(this.app, this.tilePlanner);
+      if (typeof FinalizeTimelineScanner !== 'undefined') this.timelineScanner = new FinalizeTimelineScanner(this.app.aeBridge, this.tilePlanner);
       else throw new Error('FinalizeTimelineScanner is unavailable.');
     }
     return this.timelineScanner.scanTimeline(activeCompId, snapshot);
@@ -470,9 +470,11 @@ class FinalizeController {
         remainingTiles: failedTiles.length,
         resolution: resolutionStr
       });
-      const retryResult = await downloadSession.downloadTiles(failedTiles, (p) => {
-        const done = (p && p.done) || 0, total = (p && p.total) || failedTiles.length, pct = total > 0 ? Math.round((done / total) * 100) : 0;
-        globalEventBus.emit('ui:download_modal', { show: true, cancelable: true, phase: 'downloading', title: 'Retrying Tiles', subtitle: 'High-Resolution Map Finalize', phaseBadge: 'Stage 1 of 2: Retries', info: `Retrying ${total - done} failed tiles...`, pct, done, total, remainingTiles: Math.max(0, total - done), resolution: resolutionStr });
+      const retryResult = await downloadSession.downloadTiles(failedTiles, (doneVal, totalVal) => {
+        const done = (typeof doneVal === 'object' && doneVal) ? (Number(doneVal.done) || 0) : (Number(doneVal) || 0);
+        const total = (typeof doneVal === 'object' && doneVal) ? (Number(doneVal.total) || failedTiles.length) : (Number(totalVal) || failedTiles.length);
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        globalEventBus.emit('ui:download_modal', { show: true, cancelable: true, phase: 'downloading', title: 'Retrying Tiles', subtitle: 'High-Resolution Map Finalize', phaseBadge: 'Stage 1 of 2: Retries', info: `Retrying ${Math.max(0, total - done)} failed tiles...`, pct, done, total, remainingTiles: Math.max(0, total - done), resolution: resolutionStr });
       });
       syncResult = syncResult.concat(retryResult);
     }
@@ -632,7 +634,7 @@ class FinalizeController {
   async prepareComposition(megaTiles, activeCompId, snapshot, revisionId, zoomTransitions) {
     globalEventBus.emit('ui:status', { message: `Finalize: Preparing ${megaTiles.length} hidden AE layers...`, isError: false });
     if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
-      this.transactionManager = new FinalizeTransactionManager(this.app);
+      this.transactionManager = new FinalizeTransactionManager(this.app.aeBridge, this.app.jobManager);
     }
     return this.transactionManager.prepare(megaTiles, activeCompId, snapshot, revisionId, zoomTransitions);
   }
@@ -656,7 +658,7 @@ class FinalizeController {
       serializedMetadata = this.app.metadataManager.serializeState(commentState);
     }
     if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
-      this.transactionManager = new FinalizeTransactionManager(this.app);
+      this.transactionManager = new FinalizeTransactionManager(this.app.aeBridge, this.app.jobManager);
     }
     return this.transactionManager.commit(expected, activeCompId, snapshot, revisionId, serializedMetadata);
   }
@@ -753,7 +755,7 @@ class FinalizeController {
       transaction.revisionDir = null;
     };
     if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
-      this.transactionManager = new FinalizeTransactionManager(this.app);
+      this.transactionManager = new FinalizeTransactionManager(this.app.aeBridge, this.app.jobManager);
     }
     transaction.rollbackPromise = this.transactionManager.rollback(transaction, removeLocalRevision);
     return transaction.rollbackPromise;
@@ -761,7 +763,7 @@ class FinalizeController {
 
   async _reconcileCommit(transaction) {
     if (!this.transactionManager && typeof FinalizeTransactionManager !== 'undefined') {
-      this.transactionManager = new FinalizeTransactionManager(this.app);
+      this.transactionManager = new FinalizeTransactionManager(this.app.aeBridge, this.app.jobManager);
     }
     return this.transactionManager.reconcile(transaction);
   }

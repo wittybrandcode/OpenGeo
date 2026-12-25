@@ -378,6 +378,8 @@
   z-index: calc(var(--z-map-hud, 20) + 25);
   width: 266px;
   max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
   display: none;
   flex-direction: column;
   gap: 10px;

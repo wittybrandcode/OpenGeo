@@ -3,7 +3,7 @@
   "detail": "10m",
   "mapSize": 262144,
   "generatedBy": "scripts/build-vector-preview-index.js",
-  "sourceSha256": "1e9d64643009789be11634ae3a7f47d1db5e570112018e53b3422ab419a76876",
+  "sourceSha256": "67bc74ba82dc8b3b2826e799a781b97e4b428bc46119682b2eb0fe1c05dd4148",
   "targetPointsPerChunk": 18000,
   "layers": {
     "land": [
@@ -87,9 +87,9 @@
           130208.5
         ],
         "featureCount": 14,
-        "pointCount": 13098,
-        "bytes": 254661,
-        "sha256": "a2c9dfbbdeda54a317ecf894cfcf60132b6603ab4b8c02068f989e95f79a3f43"
+        "pointCount": 12764,
+        "bytes": 248095,
+        "sha256": "32876334ca76c9fc1f6bd9c27314dc21616d139a2770266692c2297c46cba1c7"
       },
       {
         "id": "land-006",
@@ -553,7 +553,7 @@
         "featureCount": 8,
         "pointCount": 2582,
         "bytes": 48684,
-        "sha256": "6816a260164beb59bdeace20a46082af803356286a60980fb25ea79098cbd54b"
+        "sha256": "2ea8dec5f3c096d0907d48e60f5d06fc6f1896c2e9dabd22b517db570f17d791"
       },
       {
         "id": "borders-001",
@@ -567,7 +567,7 @@
         "featureCount": 3,
         "pointCount": 529,
         "bytes": 10600,
-        "sha256": "ca5dd6494efb33b86a3dbbea5cec1fe15ccbda219a1dbb1d61f35cf97e3d119f"
+        "sha256": "5095a6471afd62dbe6c4db84bbf5a23987a3e8759722670e5d0c7b2da2f4e24d"
       },
       {
         "id": "borders-002",
@@ -578,10 +578,10 @@
           130320.5,
           131149.9
         ],
-        "featureCount": 58,
-        "pointCount": 5290,
-        "bytes": 110629,
-        "sha256": "4914713ff7f5465ab35b8de2f222c590799c16cf77ad0e3be1b896b5c2bbf25f"
+        "featureCount": 57,
+        "pointCount": 5144,
+        "bytes": 107587,
+        "sha256": "1d067b161715e3080ace2337f881ba4e3fd6d2ebf2eca85e4402fd5d7ba65e66"
       },
       {
         "id": "borders-003",
@@ -594,8 +594,8 @@
         ],
         "featureCount": 20,
         "pointCount": 4495,
-        "bytes": 92931,
-        "sha256": "4a57b1188e2392b161c3f8c90a08ac675175e017def9c1f631c78f0afa43a512"
+        "bytes": 92928,
+        "sha256": "6d6f882f4348ba02614e31bc4d62056fe2393f3977dc0f886681ea74af67c171"
       },
       {
         "id": "borders-004",
@@ -609,7 +609,7 @@
         "featureCount": 119,
         "pointCount": 17669,
         "bytes": 353703,
-        "sha256": "15a2b653b3ae14d4a0256040196c56c43f7243ffd86e6212f4e3043c689847bf"
+        "sha256": "a0b4e44a62f0dda0487b2582f97d90c0d3dcbbe7a161d28db55299c3d2ce8c9b"
       },
       {
         "id": "borders-005",
@@ -623,7 +623,7 @@
         "featureCount": 160,
         "pointCount": 17828,
         "bytes": 379317,
-        "sha256": "a08cf5692ffa8e786ebd5c2df5eb6e96810b07a56cec50a3a093be9b7df8d1d5"
+        "sha256": "8d725a43a62d4f59572764ecc8db304408227c0d8cb535c4597f717e55952804"
       },
       {
         "id": "borders-006",
@@ -637,7 +637,7 @@
         "featureCount": 27,
         "pointCount": 4022,
         "bytes": 82895,
-        "sha256": "5cfde4389b6c0b2e61c204ad36c47328eb255ecee347f2997bcb4175241f8553"
+        "sha256": "491975aded6270aa92abf9fbd499bc8566de8a24a98d2634a6e32162f1137067"
       },
       {
         "id": "borders-007",
@@ -651,7 +651,7 @@
         "featureCount": 34,
         "pointCount": 9694,
         "bytes": 195891,
-        "sha256": "612787b87b83e62f13b5da9e8a3e761a47f71b6b3d69f7df0de0c7b866ea7642"
+        "sha256": "ced19b68978ce8c2b7a85e6a98f67dbf25dd24dbe8a1b7c1af01ec69497cffc4"
       },
       {
         "id": "borders-008",
@@ -665,7 +665,7 @@
         "featureCount": 38,
         "pointCount": 7131,
         "bytes": 140799,
-        "sha256": "3d3e90a37792a8b4ab0c03719a358c771e2c56af16c741873aa1853cf9558e2f"
+        "sha256": "d33b54e93c261bb9588e19b2d2d168b0482dc1b80e3469600985d60873fe1a0b"
       },
       {
         "id": "borders-009",
@@ -679,7 +679,7 @@
         "featureCount": 43,
         "pointCount": 7687,
         "bytes": 160050,
-        "sha256": "e899cbddc39612a3d44119fb8956dc11414a688e1f702b5083cfbb293c08523f"
+        "sha256": "8e1e14e72c9f03a45a082dedadfbfe48c9d3f98ae2eb1a36f09d55b2a1677606"
       },
       {
         "id": "borders-010",
@@ -693,7 +693,7 @@
         "featureCount": 3,
         "pointCount": 217,
         "bytes": 4922,
-        "sha256": "34bcab374f7cd3f3cd524b7c08b5b29cf7bb381651e9840846f9ef9ea7fa4087"
+        "sha256": "7c8d0a93cff556e3fd5b3b989373d0c6f60dc3b3b748c4c6cee46f8364a1820f"
       }
     ],
     "coastlines": [
@@ -1261,8 +1261,8 @@
   },
   "totals": {
     "chunks": 89,
-    "features": 4904,
-    "points": 1036072,
-    "bytes": 20363411
+    "features": 4903,
+    "points": 1035592,
+    "bytes": 20353800
   }
 }

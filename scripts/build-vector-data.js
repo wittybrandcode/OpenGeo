@@ -8,6 +8,9 @@
  */
 const fs = require('fs');
 const path = require('path');
+const bboxClip = require('@turf/bbox-clip').default || require('@turf/bbox-clip');
+const turfUnion = require('@turf/union').default || require('@turf/union');
+const { feature, featureCollection } = require('@turf/helpers');
 
 const root = path.resolve(__dirname, '..');
 const requestedScale = process.argv.find(argument => argument.indexOf('--scale=') === 0);
@@ -15,10 +18,118 @@ const requestedDataDir = process.argv.find(argument => argument.indexOf('--data-
 const scale = requestedScale ? requestedScale.split('=')[1] : '50m';
 if (scale !== '50m' && scale !== '10m') throw new Error('Supported scales are 50m and 10m.');
 const sourceDir = path.join(root, 'scripts', 'vector-data-sources', 'natural-earth', scale);
+const policyPath = path.join(root, 'scripts', 'vector-data-sources', 'CARTOGRAPHY_POLICY.json');
 const dataDir = requestedDataDir ? path.resolve(requestedDataDir.slice('--data-dir='.length))
   : path.join(root, 'client', 'assets', 'data');
 const outputPath = path.join(dataDir, `world_vector_layers_${scale}.json`);
 const MAP_SIZE = 262144;
+
+function readWesternSaharaSplitLatitude() {
+  if (!fs.existsSync(policyPath)) return 27.666666666666668;
+  const policy = JSON.parse(fs.readFileSync(policyPath, 'utf8'));
+  const profile = Array.isArray(policy && policy.activeProfiles)
+    ? policy.activeProfiles.find(p => p && p.status === 'active-locked' &&
+        Array.isArray(p.affectedIso3) && p.affectedIso3.includes('MAR') && p.affectedIso3.includes('ESH'))
+    : null;
+  if (!profile || !profile.build || !Number.isFinite(profile.build.splitLatitude)) {
+    throw new Error('Locked MAR/ESH cartography profile splitLatitude is missing.');
+  }
+  return profile.build.splitLatitude;
+}
+
+function geometryBboxLonLat(geometry) {
+  let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+  const visit = (coords) => {
+    if (!Array.isArray(coords) || !coords.length) return;
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      if (coords[0] < minLon) minLon = coords[0];
+      if (coords[0] > maxLon) maxLon = coords[0];
+      if (coords[1] < minLat) minLat = coords[1];
+      if (coords[1] > maxLat) maxLat = coords[1];
+      return;
+    }
+    for (let i = 0; i < coords.length; i++) visit(coords[i]);
+  };
+  if (geometry && geometry.coordinates) visit(geometry.coordinates);
+  return [minLon, minLat, maxLon, maxLat];
+}
+
+function isWesternSaharaBermBorder(borderFeature) {
+  const props = (borderFeature && borderFeature.properties) || {};
+  const fc = String(props.FEATURECLA || props.featurecla || '').toLowerCase();
+  if (!fc.includes('line of control')) return false;
+  const left = String(props.ADM0_LEFT || '').toLowerCase();
+  const right = String(props.ADM0_RIGHT || '').toLowerCase();
+  if ((left.includes('sahara') && right.includes('morocco')) ||
+      (left.includes('morocco') && right.includes('sahara'))) {
+    return true;
+  }
+  const [minLon, minLat, maxLon, maxLat] = geometryBboxLonLat(borderFeature && borderFeature.geometry);
+  return Number.isFinite(minLon) && minLon >= -18 && maxLon <= -8 && minLat >= 20 && maxLat <= 28.5;
+}
+
+function applyWesternSaharaSeparatedProfile(rawCountries, rawBorders, splitLat) {
+  const mar = rawCountries.find(f => {
+    const p = (f && f.properties) || {};
+    return p.ISO_A3 === 'MAR' || p.ADM0_A3 === 'MAR';
+  });
+  const esh = rawCountries.find(f => {
+    const p = (f && f.properties) || {};
+    return p.ISO_A3 === 'ESH' || p.ADM0_A3 === 'SAH';
+  });
+  if (!mar || !mar.geometry || !esh || !esh.geometry) {
+    throw new Error(`Unable to locate MAR/ESH features in ${scale} countries source.`);
+  }
+
+  const northMorocco = bboxClip(feature(mar.geometry), [-180, splitLat, 180, 90]);
+  const southMorocco = bboxClip(feature(mar.geometry), [-180, -90, 180, splitLat]);
+  const completeWesternSahara = turfUnion(featureCollection([southMorocco, feature(esh.geometry)]));
+  if (!northMorocco || !northMorocco.geometry || !completeWesternSahara || !completeWesternSahara.geometry) {
+    throw new Error(`Unable to apply MAR/ESH separated profile for ${scale} vector preview.`);
+  }
+
+  const adjustedCountries = rawCountries.map(item => {
+    if (item === mar) return Object.assign({}, item, { geometry: northMorocco.geometry });
+    if (item === esh) return Object.assign({}, item, { geometry: completeWesternSahara.geometry });
+    return item;
+  });
+
+  // Extract the exact horizontal split segment along splitLat so the preview
+  // basemap border aligns pixel-for-pixel with the locked MAR/ESH country outlines.
+  const splitLons = [];
+  const collectSplit = (coords) => {
+    if (!Array.isArray(coords) || !coords.length) return;
+    if (typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+      if (Math.abs(coords[1] - splitLat) < 1e-5) splitLons.push(coords[0]);
+      return;
+    }
+    for (let i = 0; i < coords.length; i++) collectSplit(coords[i]);
+  };
+  collectSplit(northMorocco.geometry.coordinates);
+  if (splitLons.length < 2) {
+    throw new Error(`Unable to determine MAR/ESH horizontal border span for ${scale}.`);
+  }
+  const westLon = Math.min(...splitLons);
+  const eastLon = Math.max(...splitLons);
+
+  const filteredBorders = rawBorders.filter(borderFeature => !isWesternSaharaBermBorder(borderFeature));
+  filteredBorders.push({
+    type: 'Feature',
+    properties: {
+      NAME: 'Morocco - Western Sahara',
+      ADM0_LEFT: 'Western Sahara',
+      ADM0_RIGHT: 'Morocco',
+      FEATURECLA: 'International boundary (OpenGeo western-sahara-separated-v1)',
+      TYPE: 'Land'
+    },
+    geometry: {
+      type: 'LineString',
+      coordinates: [[westLon, splitLat], [eastLon, splitLat]]
+    }
+  });
+
+  return { countries: adjustedCountries, borders: filteredBorders };
+}
 
 function readGeoJson(filename) {
   const filePath = path.join(sourceDir, filename);
@@ -106,8 +217,12 @@ function convertFeatures(features, options) {
 }
 
 function build() {
-  const countries = convertFeatures(readGeoJson(`ne_${scale}_admin_0_countries.geojson`), { id: 'land', closed: true, includeLabels: true });
-  const borders = convertFeatures(readGeoJson(`ne_${scale}_admin_0_boundary_lines_land.geojson`), { id: 'border', closed: false, includeLabels: false });
+  const splitLat = readWesternSaharaSplitLatitude();
+  const rawCountries = readGeoJson(`ne_${scale}_admin_0_countries.geojson`);
+  const rawBorders = readGeoJson(`ne_${scale}_admin_0_boundary_lines_land.geojson`);
+  const profiled = applyWesternSaharaSeparatedProfile(rawCountries, rawBorders, splitLat);
+  const countries = convertFeatures(profiled.countries, { id: 'land', closed: true, includeLabels: true });
+  const borders = convertFeatures(profiled.borders, { id: 'border', closed: false, includeLabels: false });
   const coastlines = convertFeatures(readGeoJson(`ne_${scale}_coastline.geojson`), { id: 'coast', closed: false, includeLabels: false });
   const result = {
     version: '2.0.0',
@@ -117,7 +232,8 @@ function build() {
       scale: '1:' + scale,
       license: 'public-domain',
       generatedBy: 'scripts/build-vector-data.js',
-      layers: ['ne_50m_admin_0_countries', 'ne_50m_admin_0_boundary_lines_land', 'ne_50m_coastline']
+      cartographyProfile: 'western-sahara-separated-v1',
+      layers: [`ne_${scale}_admin_0_countries`, `ne_${scale}_admin_0_boundary_lines_land`, `ne_${scale}_coastline`]
     },
     layers: {
       land: { isClosed: true, features: countries },

@@ -197,6 +197,9 @@ class ToolbarController {
         let state = null;
         try {
           state = await app.aeBridge.invoke('project.getState');
+          if (typeof StoragePathService !== 'undefined' && typeof StoragePathService.setActiveProjectPath === 'function') {
+            StoragePathService.setActiveProjectPath(state && state.isSaved && state.path ? state.path : null);
+          }
           if (state && !state.isSaved) {
             globalEventBus.emit('toast:show', { message: 'Please save your AE project first to create local assets.', type: 'error' });
             return;
@@ -579,34 +582,6 @@ class ToolbarController {
     return pending;
   }
 
-  async _applyKeyframeEasing() {
-    const app = this.app;
-    if (!app.activeCompId) {
-      globalEventBus.emit('toast:show', { message: 'No active comp! Create or open an OpenGeo comp first.', type: 'error' });
-      return false;
-    }
-    const select = document.getElementById('keyframe-easing-preset');
-    const preset = (select && select.value) || 'CINEMATIC';
-    const customInfluence = preset === 'CINEMATIC' ? 75 : (preset === 'EASE_IN' || preset === 'EASE_OUT' ? 66 : 33.333333);
-    const easingType = preset === 'CINEMATIC' ? 'EASY_EASE' : preset;
-    try {
-      const res = await app.aeBridge.invoke('trajectory.syncEasing', {
-        compId: app.activeCompId,
-        easingType,
-        customInfluence
-      });
-      globalEventBus.emit('toast:show', {
-        message: `Applied ${select ? select.options[select.selectedIndex].text : preset} easing to camera keyframes.`,
-        type: 'success',
-        duration: 2400
-      });
-      return res;
-    } catch (error) {
-      globalEventBus.emit('toast:show', { message: 'Failed to apply easing: ' + error.message, type: 'error' });
-      return false;
-    }
-  }
-
   async _clearMapAnimation() {
     if (this._clearPending) return false;
     const app = this.app;
@@ -652,6 +627,42 @@ class ToolbarController {
     if (revision !== this._geoJsonLoadRevision) return;
     this._geoJsonReader = null;
     globalEventBus.emit('toast:show', { message, type: 'error' });
+  }
+
+  async openValidatedGeoJSON(validation, fileInfo, options = {}) {
+    if (!validation || !validation.ok) return null;
+    const app = this.app;
+    const revision = ++this._geoJsonLoadRevision;
+    const info = fileInfo && typeof fileInfo === 'object' ? fileInfo : { name: 'GeoJSON Dataset', size: 0 };
+    const modalOpts = Object.assign({ uploadAsNew: true }, options);
+    const modal = app.geoJSONImportModal;
+    if (modal && modal.isOpen && typeof modal.loadValidatedDataset === 'function') {
+      modal.loadValidatedDataset(validation, info, modalOpts);
+      globalEventBus.emit('ui:status', { message: `Loaded into GeoJSON Studio: ${info.name}`, isError: false });
+      return null;
+    }
+    if (!modal || typeof modal.open !== 'function') return null;
+    if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') app.geoJSONLayer.clearGeoJSON();
+    if (typeof modal.setOnApply === 'function') {
+      modal.setOnApply(async (cfg) => (cfg && cfg.validation)
+        ? this._completeGeoJSONImport(this._geoJsonLoadRevision || revision, cfg.validation, cfg.fileInfo || info, cfg)
+        : null);
+    }
+    try {
+      const cfg = await modal.open(validation, info, modalOpts);
+      if (revision !== this._geoJsonLoadRevision && !(cfg && cfg.validation)) return null;
+      return await this._completeGeoJSONImport(this._geoJsonLoadRevision, (cfg && cfg.validation) || validation, (cfg && cfg.fileInfo) || info, cfg);
+    } catch (modalErr) {
+      if (app.geoJSONLayer && typeof app.geoJSONLayer.clearGeoJSON === 'function') app.geoJSONLayer.clearGeoJSON();
+      if (modalErr && modalErr.message === 'GEOJSON_IMPORT_CANCELLED') {
+        globalEventBus.emit('ui:status', { message: 'GeoJSON import cancelled.', isError: false });
+      } else {
+        const msg = 'GeoJSON selection UI failed: ' + ((modalErr && modalErr.message) || 'Unknown error');
+        globalEventBus.emit('toast:show', { message: msg, type: 'error', duration: 6000 });
+        globalEventBus.emit('ui:status', { message: msg, isError: true });
+      }
+      return null;
+    }
   }
 
   async _finishGeoJSONLoad(revision, file, source) {

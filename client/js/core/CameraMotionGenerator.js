@@ -122,7 +122,17 @@
     const availW = w * (1 - pad * 2);
     const availH = h * (1 - pad * 2);
 
-    const spanLngNorm = Math.max(0.00001, Math.abs(maxLng - minLng) / 360);
+    const directSpan = Math.abs(maxLng - minLng);
+    let spanLngDeg = directSpan;
+    let centerLng = (minLng + maxLng) / 2;
+    if (directSpan > 180 && minLng >= -180 && maxLng <= 180) {
+      const wrappedSpan = 360 - directSpan;
+      if (wrappedSpan < directSpan) {
+        spanLngDeg = wrappedSpan;
+        centerLng = clampLng(maxLng + wrappedSpan / 2);
+      }
+    }
+    const spanLngNorm = Math.max(0.00001, spanLngDeg / 360);
     const y1 = latToMercatorY(maxLat);
     const y2 = latToMercatorY(minLat);
     const spanLatNorm = Math.max(0.00001, Math.abs(y2 - y1));
@@ -133,7 +143,7 @@
 
     return {
       lat: clampLat((minLat + maxLat) / 2),
-      lng: clampLng((minLng + maxLng) / 2),
+      lng: clampLng(centerLng),
       zoom: Number(zoom.toFixed(3)),
       pitch: 0,
       bearing: 0
@@ -217,22 +227,70 @@
     return [minLng, minLat, maxLng, maxLat];
   }
 
+  function mercator262kToLatLng(wx, wy) {
+    const MAP_SIZE = 262144;
+    const normWx = ((Number(wx) % MAP_SIZE) + MAP_SIZE) % MAP_SIZE;
+    const lng = (normWx / MAP_SIZE) * 360 - 180;
+    const n = Math.PI - (2 * Math.PI * (Number(wy) || 0)) / MAP_SIZE;
+    const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    return { lat: clampLat(lat), lng: clampLng(lng) };
+  }
+
+  function extractMercatorRingsFromPayload(payload) {
+    const out = [];
+    if (!payload || !Array.isArray(payload.layers)) return out;
+    for (let li = 0; li < payload.layers.length && out.length < 400; li++) {
+      const layer = payload.layers[li];
+      if (!layer || !Array.isArray(layer.features)) continue;
+      for (let fi = 0; fi < layer.features.length && out.length < 400; fi++) {
+        const feat = layer.features[fi];
+        if (!feat || !Array.isArray(feat.rings)) continue;
+        for (let ri = 0; ri < feat.rings.length && out.length < 400; ri++) {
+          const ring = feat.rings[ri];
+          if (!Array.isArray(ring) || ring.length === 0) continue;
+          const step = Math.max(1, Math.floor(ring.length / 48));
+          for (let pi = 0; pi < ring.length && out.length < 400; pi += step) {
+            const pt = ring[pi];
+            if (Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]))) {
+              out.push(mercator262kToLatLng(pt[0], pt[1]));
+            }
+          }
+          const last = ring[ring.length - 1];
+          if (ring.length > 1 && Array.isArray(last) && last.length >= 2 && Number.isFinite(Number(last[0])) && Number.isFinite(Number(last[1]))) {
+            out.push(mercator262kToLatLng(last[0], last[1]));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   /**
    * Extracts an ordered polyline [{ lat, lng }] from a FeatureRegistry record
-   * (supports Route Arc, Ground Path, GeoJSON, and Spatial Pin records).
+   * (supports canonical OpenGeo Route Arc, Ground Path, GeoJSON/Country/Continent, and Spatial Pin records).
    */
   function extractFeatureTrajectoryPoints(feature) {
     if (!feature) return [];
     const payload = feature.previewPayload || feature.payload || feature;
     const pts = [];
 
-    // Route Arc style (start/end)
-    if (payload.startLat !== undefined && payload.endLat !== undefined) {
-      const sLat = clampLat(payload.startLat);
-      const sLng = clampLng(payload.startLng !== undefined ? payload.startLng : payload.startLon);
-      const eLat = clampLat(payload.endLat);
-      const eLng = unwrapLng(sLng, payload.endLng !== undefined ? payload.endLng : payload.endLon);
-      const steps = 12;
+    // 1. Canonical Route Arc (payload.routeState or payload.routeNodes or legacy startLat/endLat)
+    const rs = payload.routeState && typeof payload.routeState === 'object' ? payload.routeState : null;
+    const rn = payload.routeNodes && typeof payload.routeNodes === 'object' ? payload.routeNodes : null;
+    const sLatRaw = rs && rs.startLat !== undefined ? rs.startLat
+      : (rn && rn.start && rn.start.lat !== undefined ? rn.start.lat : payload.startLat);
+    const sLngRaw = rs && (rs.startLng !== undefined || rs.startLon !== undefined) ? (rs.startLng !== undefined ? rs.startLng : rs.startLon)
+      : (rn && rn.start && rn.start.lng !== undefined ? rn.start.lng : (payload.startLng !== undefined ? payload.startLng : payload.startLon));
+    const eLatRaw = rs && rs.endLat !== undefined ? rs.endLat
+      : (rn && rn.end && rn.end.lat !== undefined ? rn.end.lat : payload.endLat);
+    const eLngRaw = rs && (rs.endLng !== undefined || rs.endLon !== undefined) ? (rs.endLng !== undefined ? rs.endLng : rs.endLon)
+      : (rn && rn.end && rn.end.lng !== undefined ? rn.end.lng : (payload.endLng !== undefined ? payload.endLng : payload.endLon));
+    if (sLatRaw !== undefined && eLatRaw !== undefined && Number.isFinite(Number(sLatRaw)) && Number.isFinite(Number(eLatRaw))) {
+      const sLat = clampLat(sLatRaw);
+      const sLng = clampLng(sLngRaw);
+      const eLat = clampLat(eLatRaw);
+      const eLng = unwrapLng(sLng, eLngRaw);
+      const steps = 16;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         pts.push({ lat: clampLat(sLat + (eLat - sLat) * t), lng: clampLng(sLng + (eLng - sLng) * t) });
@@ -240,21 +298,35 @@
       return pts;
     }
 
-    // Ground Path style (stops / waypoints)
-    const stops = payload.stops || payload.waypoints || feature.stops;
-    if (Array.isArray(stops) && stops.length > 0) {
-      for (let i = 0; i < stops.length; i++) {
-        const st = stops[i];
+    // 2. Canonical Ground Path (payload.pathState.nodes, payload.pathStops, or legacy stops/waypoints)
+    const pathNodes = (payload.pathState && Array.isArray(payload.pathState.nodes) && payload.pathState.nodes.length > 0)
+      ? payload.pathState.nodes
+      : (Array.isArray(payload.pathStops) && payload.pathStops.length > 0
+        ? payload.pathStops
+        : (payload.stops || payload.waypoints || feature.stops));
+    if (Array.isArray(pathNodes) && pathNodes.length > 0) {
+      for (let i = 0; i < pathNodes.length; i++) {
+        const st = pathNodes[i];
         if (!st) continue;
         const stLng = st.lng !== undefined ? st.lng : st.lon;
         if (Number.isFinite(Number(st.lat)) && Number.isFinite(Number(stLng))) {
           pts.push({ lat: clampLat(st.lat), lng: clampLng(stLng) });
+        } else if (Array.isArray(st.point) && st.point.length >= 2 && Number.isFinite(Number(st.point[0])) && Number.isFinite(Number(st.point[1]))) {
+          pts.push(mercator262kToLatLng(st.point[0], st.point[1]));
         }
       }
       if (pts.length > 0) return pts;
     }
 
-    // GeoJSON geometry / FeatureCollection
+    // 3. Canonical Spatial Pin (feature.anchor / payload.anchor) or point feature
+    const anchor = (feature.anchor && Number.isFinite(Number(feature.anchor.lat)) && Number.isFinite(Number(feature.anchor.lng)))
+      ? feature.anchor
+      : (payload.anchor && Number.isFinite(Number(payload.anchor.lat)) && Number.isFinite(Number(payload.anchor.lng)) ? payload.anchor : null);
+    if (anchor) {
+      return [{ lat: clampLat(anchor.lat), lng: clampLng(anchor.lng) }];
+    }
+
+    // 4. GeoJSON geometry / FeatureCollection (legacy or raw)
     const geo = payload.geojson || payload.geometry || payload.data || payload;
     const coords = [];
     collectCoordsFromGeometry(geo, coords);
@@ -265,7 +337,11 @@
       return pts;
     }
 
-    // Spatial Pin or point feature
+    // 5. Canonical OpenGeo Vector/Route/Path Mercator 262,144 rings
+    const ringPts = extractMercatorRingsFromPayload(payload);
+    if (ringPts.length > 0) return ringPts;
+
+    // 6. Legacy flat lat/lng fallback
     const lngVal = feature.lng !== undefined ? feature.lng : (payload.lng !== undefined ? payload.lng : payload.lon);
     const latVal = feature.lat !== undefined ? feature.lat : payload.lat;
     if (Number.isFinite(Number(latVal)) && Number.isFinite(Number(lngVal))) {
@@ -276,10 +352,28 @@
 
   function extractFeatureShot(feature, compWidth, compHeight, paddingPct) {
     if (!feature) return null;
+    const pad = paddingPct !== undefined ? paddingPct : 0.14;
+    const label = String(feature.name || feature.label || feature.id || 'Feature');
+
+    // Canonical OpenGeo FeatureRegistry.bounds is [south, north, west, east]
+    if (Array.isArray(feature.bounds) && feature.bounds.length >= 4 && feature.bounds.every(n => Number.isFinite(Number(n)))) {
+      const south = Number(feature.bounds[0]);
+      const north = Number(feature.bounds[1]);
+      const west = Number(feature.bounds[2]);
+      const east = Number(feature.bounds[3]);
+      if (Math.abs(north - south) > 1e-5 || Math.abs(east - west) > 1e-5) {
+        const fitted = computeFitBoundsShot([west, south, east, north], compWidth, compHeight, pad);
+        fitted.label = label;
+        return fitted;
+      }
+    }
+
     const pts = extractFeatureTrajectoryPoints(feature);
     if (!pts.length) {
       if (Array.isArray(feature.bbox) && feature.bbox.length >= 4) {
-        return computeFitBoundsShot(feature.bbox, compWidth, compHeight, paddingPct);
+        const fitted = computeFitBoundsShot(feature.bbox, compWidth, compHeight, pad);
+        fitted.label = label;
+        return fitted;
       }
       return null;
     }
@@ -290,14 +384,14 @@
         zoom: 11.5,
         pitch: 24,
         bearing: 0,
-        label: String(feature.name || feature.label || feature.id || 'Feature')
+        label
       };
     }
     const bbox = bboxFromCoords(pts.map(p => [p.lng, p.lat]));
     const fitted = bbox
-      ? computeFitBoundsShot(bbox, compWidth, compHeight, paddingPct !== undefined ? paddingPct : 0.14)
+      ? computeFitBoundsShot(bbox, compWidth, compHeight, pad)
       : { lat: pts[0].lat, lng: pts[0].lng, zoom: 6, pitch: 0, bearing: 0 };
-    fitted.label = String(feature.name || feature.label || feature.id || 'Feature');
+    fitted.label = label;
     return fitted;
   }
 

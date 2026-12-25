@@ -639,6 +639,8 @@ class LocationHudController {
       if (!netCheck.ok) return;
 
       this._lastGeocodeAt = now;
+      const maxGeoBytes = typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.maxBytes === 'function'
+        ? NetworkPolicy.maxBytes(256 * 1024, 256 * 1024) : 256 * 1024;
       const res = await fetch(netCheck.url, { signal, headers: { 'Accept': 'application/json' } });
       if (signal.aborted || geocodeGen !== this._geocodeGen) return;
       if (res.status === 429) {
@@ -646,7 +648,18 @@ class LocationHudController {
         return;
       }
       if (!res.ok) return;
-      const data = await res.json();
+      if (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.validateFinalUrl === 'function') {
+        const finalCheck = NetworkPolicy.validateFinalUrl(netCheck.url, res.url);
+        if (!finalCheck.ok) return;
+        try {
+          if (new URL(finalCheck.url).hostname.toLowerCase() !== 'nominatim.openstreetmap.org') return;
+        } catch (_uErr) { return; }
+      }
+      const rawText = (typeof NetworkPolicy !== 'undefined' && typeof NetworkPolicy.readBoundedText === 'function')
+        ? await NetworkPolicy.readBoundedText(res, maxGeoBytes)
+        : await res.text();
+      if (!rawText || signal.aborted || geocodeGen !== this._geocodeGen) return;
+      const data = JSON.parse(rawText);
       if (!data || signal.aborted || geocodeGen !== this._geocodeGen) return;
 
       const addr = data.address || {};

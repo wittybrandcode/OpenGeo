@@ -197,6 +197,7 @@
       const list = Array.isArray(nodes) ? nodes : [];
       if (!list.length) return;
       let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+      let minWrapLng = 360, maxWrapLng = 0;
       for (let i = 0; i < list.length; i++) {
         const lat = Number(list[i].lat);
         const lng = Number(list[i].lng);
@@ -205,13 +206,22 @@
         if (lat > maxLat) maxLat = lat;
         if (lng < minLng) minLng = lng;
         if (lng > maxLng) maxLng = lng;
+        const wLng = lng < 0 ? lng + 360 : lng;
+        if (wLng < minWrapLng) minWrapLng = wLng;
+        if (wLng > maxWrapLng) maxWrapLng = wLng;
       }
       if (minLat > maxLat) return;
+      const directSpan = maxLng - minLng;
+      const wrapSpan = maxWrapLng - minWrapLng;
+      const useWrap = wrapSpan < directSpan;
+      const spanLng = useWrap ? wrapSpan : directSpan;
+      let cLng = useWrap ? (minWrapLng + maxWrapLng) / 2 : (minLng + maxLng) / 2;
+      if (cLng > 180) cLng -= 360;
       this.viewport.centerLat = (minLat + maxLat) / 2;
-      this.viewport.centerLng = (minLng + maxLng) / 2;
-      const pMin = toWorldXY(minLng, maxLat);
-      const pMax = toWorldXY(maxLng, minLat);
-      const dx = Math.max(24, Math.abs(pMax[0] - pMin[0]));
+      this.viewport.centerLng = cLng;
+      const pMin = toWorldXY(0, maxLat);
+      const pMax = toWorldXY(0, minLat);
+      const dx = Math.max(24, (spanLng / 360) * MAP_SIZE);
       const dy = Math.max(24, Math.abs(pMax[1] - pMin[1]));
       const padW = Math.max(120, this.viewport.width * 0.68);
       const padH = Math.max(120, this.viewport.height * 0.64);
@@ -311,7 +321,10 @@
     fitProjectScene() {
       const scene = this.modal && this.modal.app && this.modal.app.systemContext && this.modal.app.systemContext.scene;
       const b = scene && typeof scene.getSceneBounds === 'function' ? scene.getSceneBounds(null) : null;
-      if (!b || !this.viewport) { this.fitPath(); return; }
+      if (!b || !this.viewport) {
+        if (this.modal && this.modal.state && Array.isArray(this.modal.state.nodes)) this.fitToNodes(this.modal.state.nodes);
+        return;
+      }
       const cLat = (b.minLat + b.maxLat) / 2;
       const cLng = (b.minLng + b.maxLng) / 2;
       const span = Math.max(0.12, b.maxLat - b.minLat, b.maxLng - b.minLng);
@@ -743,10 +756,6 @@
         this._draggingBezier = null;
         this._updateCursor(e ? this._getPointerCoords(e) : null);
         this.modal.onNodesMutated({ skipUndo: true });
-        return;
-      }
-      if (this._draggingBezier) {
-        this._applyBezierDrag(pt, Boolean(e.altKey), Boolean(e.shiftKey));
         return;
       }
 

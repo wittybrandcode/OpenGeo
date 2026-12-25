@@ -19,6 +19,7 @@
             this._applyFilters({ preserveScroll: true });
             this._updateStats();
             this._syncMapPreview();
+            if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
           }
           return;
         }
@@ -220,6 +221,7 @@
       this._applyFilters({ preserveScroll: true });
       this._updateStats();
       this._syncMapPreview();
+      if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
       if (typeof globalEventBus !== 'undefined') {
         globalEventBus.emit('toast:show', { message: `Selected ${hits.length} region${hits.length === 1 ? '' : 's'} along active project routes & pins.`, type: 'success' });
       }
@@ -234,26 +236,65 @@
     },
     _canGeoJSONLivePatch() {
       const item = this._editingFeatureId && this._loadedStructuralSig && this.app && this.app.featureRegistry ? this.app.featureRegistry.get(this._editingFeatureId) : null;
-      return Boolean(item && item.hostPresent && this._computeGeoJSONStructuralSig() === this._loadedStructuralSig);
+      if (!item || !item.hostPresent) return false;
+      const curSig = this._computeGeoJSONStructuralSig();
+      if (curSig === this._loadedStructuralSig) return true;
+      const lp = String(this._loadedStructuralSig).split('|');
+      const cp = curSig.split('|');
+      if (lp.length < 3 || cp.length < 3 || lp[0] !== cp[0] || lp[1] !== cp[1]) return false;
+      if (lp[0] === 'separate' && lp[2]) {
+        const layers = item.previewPayload && Array.isArray(item.previewPayload.layers) ? item.previewPayload.layers : [];
+        if (layers.length > 0 && !layers.some(l => l && l.perFeatureStyle === true)) return false;
+        const importedSet = new Set(lp[2].split(',').filter(Boolean));
+        const curSel = cp[2].split(',').filter(Boolean);
+        return curSel.length > 0 && curSel.every(id => importedSet.has(id));
+      }
+      return false;
     },
     _scheduleGeoJSONLivePatch(opts = {}) {
       const app = this.app, fid = this._editingFeatureId, lp = app && app.systemContext && app.systemContext.livePatch;
-      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId || !this._canGeoJSONLivePatch()) return;
+      if (!fid || !this.isOpen || !lp || !lp.isEnabled() || !app.activeCompId) return;
+      const canPatch = this._canGeoJSONLivePatch();
+      if (lp.setRebuildNeeded) lp.setRebuildNeeded(`geojson:${fid}`, !canPatch);
+      if (!canPatch) return;
       lp.schedule(`geojson:${fid}`, async () => {
         if (this._editingFeatureId !== fid || !this._canGeoJSONLivePatch() || !app.featureManager) return false;
         const selected = this.features.filter(f => f.selected);
         if (!selected.length) return false;
+        const loadedParts = String(this._loadedStructuralSig || '').split('|');
+        const loadedIds = loadedParts[2] ? loadedParts[2].split(',').filter(Boolean).map(Number) : [];
+        const isSubsetSeparate = this.activeMode === 'separate' && loadedIds.length > 0;
+        const patchMetas = isSubsetSeparate
+          ? loadedIds.map(rIdx => this._findFeatureByRawIndex(rIdx)).filter(Boolean)
+          : selected;
         const createLabels = this._elements.optLabels ? this._elements.optLabels.checked : true, standUpright = this._elements.optUpright ? Boolean(this._elements.optUpright.checked) : false;
         const blocName = this._elements.blocName ? this._elements.blocName.value.trim() : 'Unified Bloc', blocColor = this._elements.blocColor ? this._elements.blocColor.value : '#10b981';
-        const importConfig = { mode: this.activeMode, editingFeatureId: fid, selectedFeatures: selected.map(s => s.rawFeature), featureMetas: selected, createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true };
+        const importConfig = { mode: this.activeMode, editingFeatureId: fid, selectedFeatures: patchMetas.map(s => s.rawFeature), featureMetas: patchMetas, createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true };
         const featCtx = app && app.systemContext && app.systemContext.features;
         const previewPayload = featCtx && typeof featCtx.buildGeoJSONPreviewPayload === 'function'
           ? featCtx.buildGeoJSONPreviewPayload(this.validation, (this.fileInfo && this.fileInfo.name) || 'GeoJSON', { importConfig })
           : null;
         if (!previewPayload) return false;
+        if (isSubsetSeparate && Array.isArray(previewPayload.layers)) {
+          const selSet = new Set(selected.map(s => Number.isInteger(s.rawIndex) ? s.rawIndex : -1));
+          const visByMeta = patchMetas.map(m => selSet.has(Number.isInteger(m.rawIndex) ? m.rawIndex : -1));
+          for (const l of previewPayload.layers) {
+            if (l && l.perFeatureStyle === true && Array.isArray(l.features)) {
+              for (let fi = 0; fi < l.features.length && fi < visByMeta.length; fi++) {
+                l.features[fi].visible = visByMeta[fi];
+              }
+            }
+          }
+        }
         const ok = await app.featureManager.patchGeoJSONStylesLive(fid, previewPayload, { showLabel: createLabels, standUpright });
+        if (ok && lp.setRebuildNeeded) lp.setRebuildNeeded(`geojson:${fid}`, false);
         if (ok && typeof app.featureManager.saveGeoJSONStudioSource === 'function') {
-          try { await app.featureManager.saveGeoJSONStudioSource(fid, this.validation, this.fileInfo, { mode: this.activeMode, selectedRawIndices: selected.map(s => s.rawIndex), featureMetas: selected.map(s => ({ rawIndex: s.rawIndex, name: s.name, fillColor: s.fillColor, fillOpacity: s.fillOpacity, strokeColor: s.strokeColor })), createLabels, standUpright, blocName, blocColor, autoSimplify: this._elements.optSimplify ? this._elements.optSimplify.checked : true }); } catch (_psErr) {}
+          try {
+            const nextState = typeof this._buildStudioState === 'function'
+              ? this._buildStudioState(selected)
+              : { mode: this.activeMode, selectedIndices: selected.map(s => s.rawIndex), createLabels, standUpright, blocName, blocColor };
+            await app.featureManager.saveGeoJSONStudioSource(fid, this.validation, this.fileInfo, nextState);
+          } catch (_psErr) {}
         }
         return ok;
       }, opts);

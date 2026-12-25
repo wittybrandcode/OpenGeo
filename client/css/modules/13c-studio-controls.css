@@ -377,7 +377,7 @@
   background: var(--btn-fill-hover, #333333);
 }
 
-.og-studio-pill-toggle input[type="checkbox"]:checked + span {
+.og-studio-pill-toggle input[type="checkbox"]:checked+span {
   color: var(--btn-fill-selected-text, #6ee7b7);
   background: var(--btn-fill-selected, #143d2f);
   font-weight: 600;
@@ -484,23 +484,29 @@
 @media (max-width: 680px) {
   .og-studio-workspace {
     flex-direction: column;
+    overflow-y: auto;
   }
+
   .og-studio-map-pane {
-    flex: 0 0 44%;
-    min-height: 190px;
+    flex: 0 0 auto;
+    height: 38%;
+    min-height: 150px;
   }
+
   .og-studio-inspector {
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    flex: 1;
+    min-height: 180px;
+    flex: 1 0 auto;
     border-left: none;
     border-top: 1px solid var(--border-color, #363636);
   }
+
   .og-studio-manager-drawer {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 190px;
+    max-height: 120px;
     border-right: none !important;
     border-bottom: 1px solid var(--border-color, #363636);
   }
@@ -511,6 +517,8 @@
   position: fixed;
   z-index: var(--z-studio-popover, 2180);
   width: 224px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   display: none;
   flex-direction: column;
   gap: 8px;

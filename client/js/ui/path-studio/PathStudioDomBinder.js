@@ -74,6 +74,8 @@
         colorInput: byId('path-color-input'),
         widthInput: byId('path-width-input'),
         lineStyle: byId('path-line-style'),
+        strokeCap: byId('path-stroke-cap'),
+        strokeJoin: byId('path-stroke-join'),
         casingCheck: byId('path-casing-check'),
         glowCheck: byId('path-glow-check'),
         gradientCheck: byId('path-gradient-check'),
@@ -228,12 +230,6 @@
           if (t.plateText) this.state.plateText = t.plateText;
           if (dna && typeof palSvc.isStrictEnforcement === 'function' && palSvc.isStrictEnforcement()) {
             if (Number.isFinite(dna.routeStrokeWidth)) this.state.strokeWidth = dna.routeStrokeWidth;
-            if (dna.labelStyle) this.state.labelStyle = dna.labelStyle;
-            if (Number.isFinite(dna.labelCornerRadius)) {
-              this.state.labelCornerRadius = dna.labelCornerRadius;
-              this.state.labelRounded = dna.labelCornerRadius > 0;
-            }
-            if (Number.isFinite(dna.labelBgOpacity)) this.state.labelBgOpacity = dna.labelBgOpacity;
             this.state.glowEnabled = Boolean(dna.glowEnabled);
             this.state.casingEnabled = Boolean(dna.casingEnabled);
           }
@@ -323,8 +319,10 @@
       bindVal(el.guideCheck, 'guideLineEnabled', e => Boolean(e.checked));
 
       bindVal(el.colorInput, 'color', e => e.value);
-      bindVal(el.widthInput, 'strokeWidth', e => Math.max(1, Math.min(32, Number(e.value) || 6)));
+      bindVal(el.widthInput, 'strokeWidth', e => Math.max(0.25, Math.min(32, Number(e.value) || 6)));
       bindVal(el.lineStyle, 'lineStyle', e => e.value);
+      bindVal(el.strokeCap, 'strokeCap', e => e.value);
+      bindVal(el.strokeJoin, 'strokeJoin', e => e.value);
       bindVal(el.casingCheck, 'casingEnabled', e => Boolean(e.checked));
       bindVal(el.glowCheck, 'glowEnabled', e => Boolean(e.checked));
       bindVal(el.gradientCheck, 'gradientStroke', e => Boolean(e.checked));
@@ -418,13 +416,14 @@
       this._activePreset = presetId;
       const preset = GeoPathMath.PRESETS[presetId];
       const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
-      const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
-      const keepColors = {
-        color: (palT && palT.secondary) || this.state.color,
-        vehicleColor: (palT && palT.actor) || this.state.vehicleColor,
-        plateBg: (palT && palT.plateBg) || this.state.plateBg,
-        plateText: (palT && palT.plateText) || this.state.plateText
-      };
+      const strict = palSvc && typeof palSvc.isStrictEnforcement === 'function' ? palSvc.isStrictEnforcement() : false;
+      const palT = strict && palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
+      const keepColors = palT ? {
+        color: palT.secondary || this.state.color,
+        vehicleColor: palT.actor || this.state.vehicleColor,
+        plateBg: palT.plateBg || this.state.plateBg,
+        plateText: palT.plateText || this.state.plateText
+      } : {};
       Object.assign(this.state, preset, keepColors);
       this._invalidateGeometry();
       this._syncDomFromState();
@@ -495,6 +494,8 @@
       if (el.colorInput) el.colorInput.value = s.color || '#f59e0b';
       if (el.widthInput) el.widthInput.value = String(s.strokeWidth || 6);
       if (el.lineStyle) el.lineStyle.value = s.lineStyle || 'double-road';
+      if (el.strokeCap) el.strokeCap.value = s.strokeCap || 'round';
+      if (el.strokeJoin) el.strokeJoin.value = s.strokeJoin || 'round';
       if (el.casingCheck) el.casingCheck.checked = Boolean(s.casingEnabled);
       if (el.glowCheck) el.glowCheck.checked = Boolean(s.glowEnabled);
       if (el.gradientCheck) el.gradientCheck.checked = Boolean(s.gradientStroke);

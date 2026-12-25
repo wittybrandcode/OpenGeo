@@ -304,6 +304,10 @@
 
     _handleImportFile(file) {
       if (!file || typeof FileReader === 'undefined' || typeof GeoRouteMath === 'undefined') return;
+      if (Number(file.size) > 10 * 1024 * 1024) {
+        if (typeof globalEventBus !== 'undefined') globalEventBus.emit('toast:show', { message: 'Route file exceeds the 10 MB safety limit.', type: 'error' });
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async () => {
         try {

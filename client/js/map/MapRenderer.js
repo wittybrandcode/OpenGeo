@@ -98,6 +98,16 @@ class MapRenderer {
         return;
       }
 
+      // Live Map Grade preview on raster tiles (keeps overlays crisp & un-filtered, matching AE)
+      const grade = this._getActiveMapGrade();
+      const applyFilter = Boolean(grade && grade.enabled);
+      this.ctx.save();
+      if (applyFilter && 'filter' in this.ctx) {
+        const satPct = Math.max(0, Math.min(200, 100 + (Number(grade.saturation) || 0)));
+        const briPct = Math.max(20, Math.min(180, 100 + (Number(grade.brightness) || 0)));
+        this.ctx.filter = `saturate(${satPct}%) brightness(${briPct}%)`;
+      }
+
       // Draw tiles (with 0.5px subpixel dilation and smooth crossfade over parent fallback)
       const now = Date.now();
       let needsFadeTick = false;
@@ -149,6 +159,14 @@ class MapRenderer {
           this._drawShimmer(this.ctx, tile.screenX, tile.screenY, tile.drawSize, tile.drawSize);
         }
       }
+      if (applyFilter && Number(grade.tintAmount) > 0 && grade.tintColor) {
+        const vr = this.viewRect || { minX: 0, minY: 0, width: this.width, height: this.height };
+        this.ctx.filter = 'none';
+        this.ctx.globalAlpha = Math.max(0, Math.min(0.65, (Number(grade.tintAmount) / 100) * 0.65));
+        this.ctx.fillStyle = grade.tintColor;
+        this.ctx.fillRect(vr.minX || 0, vr.minY || 0, vr.width || this.width, vr.height || this.height);
+      }
+      this.ctx.restore();
 
       // Draw overlays (GeoJSON, Markers) with 3D overscan viewRect metadata
       this.ctx._opengeoViewRect = this.viewRect || { minX: 0, minY: 0, maxX: this.width, maxY: this.height, width: this.width, height: this.height };
@@ -168,6 +186,18 @@ class MapRenderer {
     } catch (e) {
       this._renderError(e);
     }
+  }
+
+  _getActiveMapGrade() {
+    try {
+      const appRef = typeof window !== 'undefined' ? (window.app || window.openGeoApp) : null;
+      const pal = appRef && (appRef.colorPaletteService || (appRef.systemContext && appRef.systemContext.palette));
+      if (pal && typeof pal.getMapStyle === 'function') {
+        const ms = pal.getMapStyle();
+        return ms && ms.grade ? ms.grade : null;
+      }
+    } catch (_e) {}
+    return null;
   }
 
   renderVector(overlays = []) {

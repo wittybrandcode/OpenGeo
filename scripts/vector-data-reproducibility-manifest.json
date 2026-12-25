@@ -18,8 +18,8 @@
   "buildTools": [
     {
       "path": "scripts/build-vector-data.js",
-      "bytes": 5592,
-      "sha256": "967c7518735e0adeb669ee3a656c343f8856b7a6a74e03dde4adcada6a233eb5"
+      "bytes": 10888,
+      "sha256": "01d014612035f08f5cb25e1e9681f6f552f773bd09cd9db6e778a41bc8b32266"
     },
     {
       "path": "scripts/build-vector-preview-index.js",
@@ -53,13 +53,13 @@
     }
   ],
   "outputCount": 365,
-  "outputBytes": 65578030,
-  "aggregateSha256": "67a73a3e559dc424c7d2c867ea7233927ccfe43b814968fab09bea7acd663998",
+  "outputBytes": 65550577,
+  "aggregateSha256": "9561a493628d8d4bb87d4a5cace2483a632a041b618d01c6df56bb4b028100d6",
   "outputs": [
     {
       "path": "vector-preview/10m/borders-000.json",
       "bytes": 48684,
-      "sha256": "6816a260164beb59bdeace20a46082af803356286a60980fb25ea79098cbd54b",
+      "sha256": "2ea8dec5f3c096d0907d48e60f5d06fc6f1896c2e9dabd22b517db570f17d791",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -67,23 +67,23 @@
     {
       "path": "vector-preview/10m/borders-001.json",
       "bytes": 10600,
-      "sha256": "ca5dd6494efb33b86a3dbbea5cec1fe15ccbda219a1dbb1d61f35cf97e3d119f",
+      "sha256": "5095a6471afd62dbe6c4db84bbf5a23987a3e8759722670e5d0c7b2da2f4e24d",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
     },
     {
       "path": "vector-preview/10m/borders-002.json",
-      "bytes": 110629,
-      "sha256": "4914713ff7f5465ab35b8de2f222c590799c16cf77ad0e3be1b896b5c2bbf25f",
+      "bytes": 107587,
+      "sha256": "1d067b161715e3080ace2337f881ba4e3fd6d2ebf2eca85e4402fd5d7ba65e66",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
     },
     {
       "path": "vector-preview/10m/borders-003.json",
-      "bytes": 92931,
-      "sha256": "4a57b1188e2392b161c3f8c90a08ac675175e017def9c1f631c78f0afa43a512",
+      "bytes": 92928,
+      "sha256": "6d6f882f4348ba02614e31bc4d62056fe2393f3977dc0f886681ea74af67c171",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -91,7 +91,7 @@
     {
       "path": "vector-preview/10m/borders-004.json",
       "bytes": 353703,
-      "sha256": "15a2b653b3ae14d4a0256040196c56c43f7243ffd86e6212f4e3043c689847bf",
+      "sha256": "a0b4e44a62f0dda0487b2582f97d90c0d3dcbbe7a161d28db55299c3d2ce8c9b",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -99,7 +99,7 @@
     {
       "path": "vector-preview/10m/borders-005.json",
       "bytes": 379317,
-      "sha256": "a08cf5692ffa8e786ebd5c2df5eb6e96810b07a56cec50a3a093be9b7df8d1d5",
+      "sha256": "8d725a43a62d4f59572764ecc8db304408227c0d8cb535c4597f717e55952804",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -107,7 +107,7 @@
     {
       "path": "vector-preview/10m/borders-006.json",
       "bytes": 82895,
-      "sha256": "5cfde4389b6c0b2e61c204ad36c47328eb255ecee347f2997bcb4175241f8553",
+      "sha256": "491975aded6270aa92abf9fbd499bc8566de8a24a98d2634a6e32162f1137067",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -115,7 +115,7 @@
     {
       "path": "vector-preview/10m/borders-007.json",
       "bytes": 195891,
-      "sha256": "612787b87b83e62f13b5da9e8a3e761a47f71b6b3d69f7df0de0c7b866ea7642",
+      "sha256": "ced19b68978ce8c2b7a85e6a98f67dbf25dd24dbe8a1b7c1af01ec69497cffc4",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -123,7 +123,7 @@
     {
       "path": "vector-preview/10m/borders-008.json",
       "bytes": 140799,
-      "sha256": "3d3e90a37792a8b4ab0c03719a358c771e2c56af16c741873aa1853cf9558e2f",
+      "sha256": "d33b54e93c261bb9588e19b2d2d168b0482dc1b80e3469600985d60873fe1a0b",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -131,7 +131,7 @@
     {
       "path": "vector-preview/10m/borders-009.json",
       "bytes": 160050,
-      "sha256": "e899cbddc39612a3d44119fb8956dc11414a688e1f702b5083cfbb293c08523f",
+      "sha256": "8e1e14e72c9f03a45a082dedadfbfe48c9d3f98ae2eb1a36f09d55b2a1677606",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -139,7 +139,7 @@
     {
       "path": "vector-preview/10m/borders-010.json",
       "bytes": 4922,
-      "sha256": "34bcab374f7cd3f3cd524b7c08b5b29cf7bb381651e9840846f9ef9ea7fa4087",
+      "sha256": "7c8d0a93cff556e3fd5b3b989373d0c6f60dc3b3b748c4c6cee46f8364a1820f",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -467,7 +467,7 @@
     {
       "path": "vector-preview/10m/index.json",
       "bytes": 33566,
-      "sha256": "060a8896f506e7d8ae5ff9826e09017ba7b304570da2ca4daed8ddb3da6b2086",
+      "sha256": "e5da19541e40c4d9f9cf73e9952416d9771428c1412c1459e856a4e43b33750f",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -514,8 +514,8 @@
     },
     {
       "path": "vector-preview/10m/land-005.json",
-      "bytes": 254661,
-      "sha256": "a2c9dfbbdeda54a317ecf894cfcf60132b6603ab4b8c02068f989e95f79a3f43",
+      "bytes": 248095,
+      "sha256": "32876334ca76c9fc1f6bd9c27314dc21616d139a2770266692c2297c46cba1c7",
       "classification": "runtime",
       "packaged": true,
       "purpose": "spatially indexed offline 10m preview"
@@ -2962,16 +2962,16 @@
     },
     {
       "path": "world_vector_layers_10m.json",
-      "bytes": 20148184,
-      "sha256": "1e9d64643009789be11634ae3a7f47d1db5e570112018e53b3422ab419a76876",
+      "bytes": 20138665,
+      "sha256": "67bc74ba82dc8b3b2826e799a781b97e4b428bc46119682b2eb0fe1c05dd4148",
       "classification": "build-intermediate",
       "packaged": false,
       "purpose": "monolithic input used only to generate 10m preview chunks"
     },
     {
       "path": "world_vector_layers_50m.json",
-      "bytes": 3664119,
-      "sha256": "3871b241e61a714d7f08b128371ba1d1c09c5e002584f88123fcff10f366b682",
+      "bytes": 3655796,
+      "sha256": "301b65c11d0bc9415f3aa874d78c28dba6166d37a8594aa76a23b12b5e071e25",
       "classification": "runtime",
       "packaged": true,
       "purpose": "offline 50m overview"

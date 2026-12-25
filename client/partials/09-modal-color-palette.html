@@ -12,23 +12,31 @@
             <i data-lucide="plus"></i>
             <span>New Custom</span>
           </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-sync-ae-btn" title="Pull color edits made directly on OpenGeo Theme Controller inside After Effects">
-            <i data-lucide="refresh-cw"></i>
-            <span>Pull AE</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-import-btn" title="Import an OpenGeo theme JSON or template bundle">
-            <i data-lucide="upload"></i>
-            <span>Import</span>
-          </button>
+          <details class="og-pal-tools-menu">
+            <summary class="og-studio-topbar-btn" title="Sync with AE, Import, or Export themes">
+              <i data-lucide="sliders-horizontal"></i>
+              <span>Tools</span>
+            </summary>
+            <div class="og-pal-tools-popover">
+              <button type="button" class="og-pal-tool-item" id="og-pal-sync-ae-btn" title="Pull color edits made directly on OpenGeo Theme Controller inside After Effects">
+                <i data-lucide="refresh-cw"></i>
+                <span>Pull from AE</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-import-btn" title="Import an OpenGeo theme JSON or template bundle">
+                <i data-lucide="upload"></i>
+                <span>Import JSON</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-export-btn" title="Export selected theme template as JSON">
+                <i data-lucide="download"></i>
+                <span>Export Theme</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-export-bundle-btn" title="Export custom themes pack as a shareable JSON bundle">
+                <i data-lucide="package"></i>
+                <span>Export Pack</span>
+              </button>
+            </div>
+          </details>
           <input type="file" id="og-pal-import-input" accept=".json,application/json" style="display: none;">
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-export-btn" title="Export selected theme template as JSON">
-            <i data-lucide="download"></i>
-            <span>Export</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-export-bundle-btn" title="Export custom themes pack as a shareable JSON bundle">
-            <i data-lucide="package"></i>
-            <span>Pack</span>
-          </button>
           <button type="button" class="og-studio-close-btn" id="og-pal-close-btn" title="Close Theme & Color Studio" aria-label="Close Theme & Color Studio">
             <i data-lucide="x"></i>
           </button>
@@ -40,16 +48,13 @@
         <aside class="og-pal-sidebar" aria-label="Theme template library">
           <div class="og-pal-sidebar-head">
             <span class="og-studio-manager-head-title">Templates</span>
-            <span class="og-pal-count" id="og-pal-count">12</span>
+            <span class="og-pal-count" id="og-pal-count">14</span>
           </div>
           <div class="og-pal-cat-filters" id="og-pal-cat-filters" role="tablist" aria-label="Filter themes by category">
             <button type="button" class="og-pal-cat-pill active" data-cat="all" title="Show all templates" aria-label="Show all templates">All</button>
             <button type="button" class="og-pal-cat-pill" data-cat="favorites" title="Show starred favorite templates" aria-label="Show starred favorite templates">&#9733;</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="broadcast" title="Broadcast news templates" aria-label="Broadcast news templates">News</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="documentary" title="Documentary templates" aria-label="Documentary templates">Doc</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="editorial" title="Light editorial atlas templates" aria-label="Light editorial atlas templates">Edit</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="tactical" title="Tactical HUD templates" aria-label="Tactical HUD templates">Tac</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="cinema" title="Cinema & tech templates" aria-label="Cinema & tech templates">Cine</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="minimal" title="Monochrome Black & White templates" aria-label="Monochrome Black and White templates">B&amp;W</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="color" title="Curated Color broadcast, documentary & editorial templates" aria-label="Curated Color templates">Color</button>
             <button type="button" class="og-pal-cat-pill" data-cat="custom" title="Your custom templates" aria-label="Your custom templates">Custom</button>
           </div>
           <div class="og-pal-list" id="og-pal-list"></div>
@@ -84,23 +89,29 @@
             </div>
           </div>
 
-          <!-- Smart Pro Harmony Generator Strip -->
-          <div class="og-pal-gen-bar">
-            <span class="og-pal-gen-label">Smart Generator</span>
-            <input type="color" class="og-pal-color-input og-pal-seed-picker" id="og-pal-seed-color" value="#10b981" title="Pick a Brand Seed color">
-            <input type="text" class="og-studio-input og-pal-hex-input og-pal-seed-hex" id="og-pal-seed-hex" value="#10B981" maxlength="7" title="Enter Brand Seed #HEX color">
-            <select class="og-studio-select og-pal-harmony-select" id="og-pal-harmony-rule" title="Color harmony rule">
-              <option value="broadcast-contrast">Broadcast Contrast</option>
-              <option value="complementary">Complementary</option>
-              <option value="analogous">Analogous</option>
-              <option value="triadic">Triadic</option>
-              <option value="split-complementary">Split-Comp</option>
-              <option value="monochromatic">Monochrome</option>
-            </select>
-            <button type="button" class="og-studio-tiny-btn og-pal-gen-btn" id="og-pal-generate-btn" title="Generate complete 9 tokens, 8 swatches, and choropleth ramp from seed color">Generate</button>
-            <button type="button" class="og-studio-tiny-btn" id="og-pal-invert-btn" title="Invert template tone between Dark Studio and Light Editorial">Dark &#8596; Light</button>
-            <button type="button" class="og-studio-tiny-btn" id="og-pal-rec709-btn" title="Clamp all colors to Rec.709 Broadcast Safe legal luma/chroma">Rec.709 Safe</button>
-          </div>
+          <!-- Collapsible Smart Pro Harmony Generator (tucked away to keep workspace clean) -->
+          <details class="og-pal-collapsible">
+            <summary class="og-pal-collapsible-head">
+              <span>Auto-Generate from Seed Color &amp; Tone Tools</span>
+              <span class="og-pal-collapsible-hint">Optional</span>
+            </summary>
+            <div class="og-pal-gen-bar">
+              <span class="og-pal-gen-label">Seed</span>
+              <input type="color" class="og-pal-color-input og-pal-seed-picker" id="og-pal-seed-color" value="#10b981" title="Pick a Brand Seed color">
+              <input type="text" class="og-studio-input og-pal-hex-input og-pal-seed-hex" id="og-pal-seed-hex" value="#10B981" maxlength="7" title="Enter Brand Seed #HEX color">
+              <select class="og-studio-select og-pal-harmony-select" id="og-pal-harmony-rule" title="Color harmony rule">
+                <option value="broadcast-contrast">Broadcast Contrast</option>
+                <option value="complementary">Complementary</option>
+                <option value="analogous">Analogous</option>
+                <option value="triadic">Triadic</option>
+                <option value="split-complementary">Split-Comp</option>
+                <option value="monochromatic">Monochrome</option>
+              </select>
+              <button type="button" class="og-studio-tiny-btn og-pal-gen-btn" id="og-pal-generate-btn" title="Generate complete tokens, swatches, and choropleth ramp from seed color">Generate</button>
+              <button type="button" class="og-studio-tiny-btn" id="og-pal-invert-btn" title="Invert template tone between Dark Studio and Light Editorial">Dark &#8596; Light</button>
+              <button type="button" class="og-studio-tiny-btn" id="og-pal-rec709-btn" title="Clamp all colors to Rec.709 Broadcast Safe legal luma/chroma">Rec.709 Safe</button>
+            </div>
+          </details>
 
           <div class="og-pal-readonly-note" id="og-pal-readonly-note" style="display: none;">
             Built-in template — any edit or Smart Generator action automatically forks an editable custom copy.
@@ -113,23 +124,32 @@
             <button type="button" class="og-pal-tab" data-pal-tab="map" role="tab" aria-selected="false" title="Configure paired basemap style and After Effects Map Grade expressions">Map &amp; AE Grade</button>
           </div>
 
-          <!-- Pane 1: Colors & Ramps -->
+          <!-- Pane 1: Essential 5 Colors (Clean) + Collapsible Advanced Roles & Ramps -->
           <div class="og-pal-pane active" data-pal-pane="colors">
             <div class="og-pal-section">
-              <div class="og-pal-section-title">Semantic Roles (Color + Direct #HEX)</div>
-              <div class="og-pal-token-grid" id="og-pal-token-grid"></div>
+              <div class="og-pal-section-title">Core Theme Colors (All Scene Elements)</div>
+              <div class="og-pal-token-grid og-pal-core-grid" id="og-pal-token-grid"></div>
             </div>
-            <div class="og-pal-section">
-              <div class="og-pal-section-title">Categorical Swatches (GeoJSON Regions, Pins &amp; Pickers)</div>
-              <div class="og-pal-swatch-row" id="og-pal-cat-row"></div>
-            </div>
-            <div class="og-pal-section">
-              <div class="og-pal-section-title">Choropleth Ramp (Low to High + No Data)</div>
-              <div class="og-pal-swatch-row" id="og-pal-choro-row"></div>
-            </div>
+            <details class="og-pal-collapsible">
+              <summary class="og-pal-collapsible-head">
+                <span>Advanced Roles (Origin / Dest / Stops) &amp; Swatch Ramps</span>
+                <span class="og-pal-collapsible-hint">Optional</span>
+              </summary>
+              <div class="og-pal-adv-body">
+                <div class="og-pal-token-grid" id="og-pal-adv-token-grid"></div>
+                <div class="og-pal-section">
+                  <div class="og-pal-section-title">Categorical Swatches (GeoJSON Regions, Pins &amp; Pickers)</div>
+                  <div class="og-pal-swatch-row" id="og-pal-cat-row"></div>
+                </div>
+                <div class="og-pal-section">
+                  <div class="og-pal-section-title">Choropleth Ramp (Low to High + No Data)</div>
+                  <div class="og-pal-swatch-row" id="og-pal-choro-row"></div>
+                </div>
+              </div>
+            </details>
           </div>
 
-          <!-- Pane 2: Style DNA -->
+          <!-- Pane 2: Style DNA (Geometry & Strokes; Label plates cleanly delegated to Label Studio) -->
           <div class="og-pal-pane" data-pal-pane="dna">
             <div class="og-pal-dna-grid">
               <div class="og-pal-field">
@@ -138,27 +158,27 @@
               </div>
               <div class="og-pal-field">
                 <label class="og-studio-label" for="og-pal-dna-stroke-w">Region Stroke Width (<span id="og-pal-dna-stroke-w-val">2.5px</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-stroke-w" min="0.5" max="12" step="0.5" value="2.5">
+                <input type="range" class="og-studio-slider" id="og-pal-dna-stroke-w" min="0.05" max="12" step="0.05" value="2.5">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-pal-dna-stroke-align">Region Stroke Align</label>
+                <select class="og-studio-select" id="og-pal-dna-stroke-align">
+                  <option value="center">Center</option>
+                  <option value="outside">Outside</option>
+                  <option value="inside">Inside</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-pal-dna-stroke-join">Region Corner Join</label>
+                <select class="og-studio-select" id="og-pal-dna-stroke-join">
+                  <option value="round">Round</option>
+                  <option value="miter">Miter</option>
+                  <option value="bevel">Bevel</option>
+                </select>
               </div>
               <div class="og-pal-field">
                 <label class="og-studio-label" for="og-pal-dna-route-w">Route / Path Width (<span id="og-pal-dna-route-w-val">4.5px</span>)</label>
                 <input type="range" class="og-studio-slider" id="og-pal-dna-route-w" min="1" max="16" step="0.5" value="4.5">
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-label-style">Callout Plate Shape</label>
-                <select class="og-studio-select" id="og-pal-dna-label-style">
-                  <option value="tag">Sharp Broadcast Tag (0px)</option>
-                  <option value="pill">Rounded Pill</option>
-                  <option value="plain">Plain Text Only</option>
-                </select>
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-corner-r">Plate Corner Radius (<span id="og-pal-dna-corner-r-val">12px</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-corner-r" min="0" max="28" step="1" value="12">
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-plate-op">Plate BG Opacity (<span id="og-pal-dna-plate-op-val">88%</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-plate-op" min="0" max="100" step="1" value="88">
               </div>
             </div>
             <div class="og-pal-dna-checks">
@@ -171,6 +191,30 @@
                 <span>Dark Route Casing</span>
               </label>
             </div>
+            <details class="og-pal-collapsible">
+              <summary class="og-pal-collapsible-head">
+                <span>Fallback Label Plate Defaults</span>
+                <span class="og-pal-collapsible-hint">Managed in Label Studio</span>
+              </summary>
+              <div class="og-pal-dna-grid og-pal-adv-body">
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-label-style">Callout Plate Shape</label>
+                  <select class="og-studio-select" id="og-pal-dna-label-style">
+                    <option value="tag">Sharp Broadcast Tag (0px)</option>
+                    <option value="pill">Rounded Pill</option>
+                    <option value="plain">Plain Text Only</option>
+                  </select>
+                </div>
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-corner-r">Plate Corner Radius (<span id="og-pal-dna-corner-r-val">12px</span>)</label>
+                  <input type="range" class="og-studio-slider" id="og-pal-dna-corner-r" min="0" max="28" step="1" value="12">
+                </div>
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-plate-op">Plate BG Opacity (<span id="og-pal-dna-plate-op-val">88%</span>)</label>
+                  <input type="range" class="og-studio-slider" id="og-pal-dna-plate-op" min="0" max="100" step="1" value="88">
+                </div>
+              </div>
+            </details>
           </div>
 
           <!-- Pane 3: Map & AE Grade -->
@@ -223,15 +267,23 @@
         <div class="og-studio-footer-left og-pal-scope-group">
           <label class="og-studio-check og-pal-strict-check" title="Automatically enforce theme changes onto OpenGeo Theme Controller & all unlocked layers (locked layers stay protected)">
             <input type="checkbox" id="og-pal-strict-toggle" checked>
-            <span>Strict Enforce</span>
+            <span>Auto-Enforce</span>
           </label>
-          <span class="og-pal-scope-sep">|</span>
-          <label class="og-studio-check" title="Re-theme Countries, Continents & GeoJSON"><input type="checkbox" id="og-pal-scope-regions" checked><span>Regions</span></label>
-          <label class="og-studio-check" title="Re-theme Route Arcs"><input type="checkbox" id="og-pal-scope-routes" checked><span>Routes</span></label>
-          <label class="og-studio-check" title="Re-theme Ground Paths"><input type="checkbox" id="og-pal-scope-paths" checked><span>Paths</span></label>
-          <label class="og-studio-check" title="Re-theme Spatial Pins"><input type="checkbox" id="og-pal-scope-pins" checked><span>Pins</span></label>
-          <label class="og-studio-check" title="Also apply Style DNA (opacity, stroke width, plate radius)"><input type="checkbox" id="og-pal-scope-dna" checked><span>DNA</span></label>
-          <label class="og-studio-check og-pal-map-scope-check" title="Optional: also switch basemap style and apply AE Map Grade expressions"><input type="checkbox" id="og-pal-scope-map"><span>Map &amp; Grade</span></label>
+          <label class="og-studio-check og-pal-map-scope-check" title="Also switch basemap style and apply AE Map Grade expressions (e.g. Monochrome B&W map)">
+            <input type="checkbox" id="og-pal-scope-map">
+            <span>+ Map Grade</span>
+          </label>
+          <details class="og-pal-scope-menu">
+            <summary class="og-studio-tiny-btn" title="Choose which layer categories to update">Scope &#9662;</summary>
+            <div class="og-pal-scope-popover">
+              <label class="og-studio-check" title="Re-theme Countries, Continents & GeoJSON"><input type="checkbox" id="og-pal-scope-regions" checked><span>Regions</span></label>
+              <label class="og-studio-check" title="Re-theme Route Arcs"><input type="checkbox" id="og-pal-scope-routes" checked><span>Routes</span></label>
+              <label class="og-studio-check" title="Re-theme Ground Paths"><input type="checkbox" id="og-pal-scope-paths" checked><span>Paths</span></label>
+              <label class="og-studio-check" title="Re-theme Spatial Pins"><input type="checkbox" id="og-pal-scope-pins" checked><span>Pins</span></label>
+              <label class="og-studio-check" title="Re-theme Callout Labels"><input type="checkbox" id="og-pal-scope-labels" checked><span>Labels</span></label>
+              <label class="og-studio-check" title="Also apply Style DNA (opacity, stroke width)"><input type="checkbox" id="og-pal-scope-dna" checked><span>Style DNA</span></label>
+            </div>
+          </details>
         </div>
         <div class="og-studio-footer-actions">
           <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-pal-cancel-btn" title="Close Theme & Color Studio">Close</button>

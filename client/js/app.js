@@ -598,9 +598,41 @@ class App {
       if (this.geoJSONImportModal) this._systemContextManager.registerStudio('geojson', this.geoJSONImportModal);
       if (this.routeArcModal) this._systemContextManager.registerStudio('route', this.routeArcModal);
       if (this.pathStudioModal) this._systemContextManager.registerStudio('path', this.pathStudioModal);
-      if (this.searchPanel && typeof this.searchPanel.searchLocal === 'function') {
-        this._systemContextManager.setPlaceSearch((q, limit) => this.searchPanel.searchLocal(q, limit));
+      if (this.toolbarController && this.toolbarController._spatialPinModal) {
+        this._systemContextManager.registerStudio('pin', this.toolbarController._spatialPinModal);
       }
+      this._systemContextManager.setPlaceSearch((query, limit) => {
+        if (this.searchPanel && typeof this.searchPanel.searchLocal === 'function') {
+          return this.searchPanel.searchLocal(query, limit);
+        }
+        const q = String(query || '').trim().toLowerCase();
+        if (!q || !this.geographyIdentityResolver || !this.geographyIdentityResolver.countries) return [];
+        const maxRes = Math.max(1, Math.min(25, Number(limit) || 8));
+        const countries = this.geographyIdentityResolver.countries;
+        const hits = [];
+        for (const iso3 in countries) {
+          const c = countries[iso3];
+          if (!c || !Array.isArray(c.label) || c.label.length < 2) continue;
+          const name = String(c.name || '').trim();
+          const longName = String(c.nameLong || name).trim();
+          const nLow = name.toLowerCase();
+          const lLow = longName.toLowerCase();
+          const i2 = String(c.iso2 || '').toLowerCase();
+          const i3 = String(iso3 || '').toLowerCase();
+          let score = 0;
+          if (nLow === q || lLow === q || i3 === q || i2 === q) score = 100;
+          else if (nLow.startsWith(q) || lLow.startsWith(q)) score = 75;
+          else if (nLow.indexOf(q) !== -1 || lLow.indexOf(q) !== -1) score = 50;
+          if (!score) continue;
+          const ll = (typeof MercatorProjection !== 'undefined' && typeof MercatorProjection.worldPointToLatLng === 'function')
+            ? MercatorProjection.worldPointToLatLng(c.label[0], c.label[1], 10, 256)
+            : null;
+          if (!ll) continue;
+          hits.push({ name: longName || name, label: longName || name, lat: ll.lat, lng: ll.lng, iso3, type: 'country', score });
+        }
+        hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+        return hits.slice(0, maxRes);
+      });
     }
     if (this.studioWorkspace) {
       if (this.geoJSONImportModal) {
@@ -671,6 +703,17 @@ class App {
     }
     if (!this.featureTypeRegistry) return;
     this.featureTypeRegistry.register({
+      type: 'pin',
+      layersIcon: 'map-pin',
+      layersTooltip: 'Open in Spatial Pin Studio to edit pin',
+      canEditStyle: false,
+      openEditor: (featureId, appRef) => {
+        if (appRef && appRef.toolbarController && typeof appRef.toolbarController._addSpatialPin === 'function') {
+          appRef.toolbarController._addSpatialPin({ featureId });
+        }
+      }
+    });
+    this.featureTypeRegistry.register({
       type: 'geojson',
       layersIcon: 'map',
       layersTooltip: 'Open in GeoJSON Studio to edit regions',
@@ -701,6 +744,9 @@ class App {
         }
         if (Number.isFinite(live.archTilt)) rs.archTilt = live.archTilt;
         if (Number.isFinite(live.strokeWidth) && live.strokeWidth > 0) rs.strokeWidth = live.strokeWidth;
+        if (live.strokeColorHex) rs.color = live.strokeColorHex;
+        if (host.routeMeta.startDisc && host.routeMeta.startDisc.discColorHex) rs.startDiscColor = host.routeMeta.startDisc.discColorHex;
+        if (host.routeMeta.endDisc && host.routeMeta.endDisc.discColorHex) rs.endDiscColor = host.routeMeta.endDisc.discColorHex;
         if (Number.isFinite(live.labelCornerRadius)) {
           rs.labelCornerRadius = live.labelCornerRadius;
           rs.labelRounded = live.labelCornerRadius > 0;

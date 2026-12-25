@@ -34,6 +34,8 @@
   const DEFAULT_STYLE_DNA = Object.freeze({
     regionFillOpacity: 65,
     regionStrokeWidth: 2.5,
+    regionStrokeJoin: 'round',
+    regionStrokeAlign: 'center',
     routeStrokeWidth: 4.5,
     labelStyle: 'pill',
     labelCornerRadius: 12,
@@ -57,6 +59,22 @@
   const ALLOWED_CATEGORIES = ['broadcast', 'documentary', 'editorial', 'tactical', 'cinema', 'tech', 'minimal', 'custom'];
 
   const BUILTIN_PALETTES = [
+    {
+      format: 2, id: 'pure-editorial-bw', name: 'Pure Editorial B&W', category: 'minimal', tone: 'light', builtIn: true,
+      tokens: { primary: '#ffffff', secondary: '#ffffff', origin: '#ffffff', destination: '#0a0a0a', waypoint: '#a3a3a3', actor: '#0a0a0a', stroke: '#ffffff', plateBg: '#ffffff', plateText: '#0a0a0a' },
+      categorical: ['#ffffff', '#d4d4d4', '#a3a3a3', '#737373', '#525252', '#404040', '#262626', '#0a0a0a'],
+      choropleth: { stops: ['#fafafa', '#d4d4d4', '#a3a3a3', '#525252', '#171717'], noData: '#404040' },
+      styleDna: { regionFillOpacity: 28, regionStrokeWidth: 2.2, regionStrokeJoin: 'round', regionStrokeAlign: 'center', routeStrokeWidth: 4.0, labelStyle: 'tag', labelCornerRadius: 0, labelBgOpacity: 100, glowEnabled: false, casingEnabled: true },
+      mapStyle: { tileSource: 'cartoDark', grade: { enabled: true, saturation: -100, brightness: -8, tintColor: '#0a0a0a', tintAmount: 0 } }
+    },
+    {
+      format: 2, id: 'noir-contrast-bw', name: 'Noir Contrast B&W', category: 'minimal', tone: 'dark', builtIn: true,
+      tokens: { primary: '#171717', secondary: '#0a0a0a', origin: '#0a0a0a', destination: '#ffffff', waypoint: '#737373', actor: '#ffffff', stroke: '#0a0a0a', plateBg: '#0a0a0a', plateText: '#ffffff' },
+      categorical: ['#0a0a0a', '#262626', '#404040', '#525252', '#737373', '#a3a3a3', '#d4d4d4', '#ffffff'],
+      choropleth: { stops: ['#f5f5f5', '#d4d4d4', '#737373', '#262626', '#0a0a0a'], noData: '#a3a3a3' },
+      styleDna: { regionFillOpacity: 26, regionStrokeWidth: 2.2, regionStrokeJoin: 'round', regionStrokeAlign: 'center', routeStrokeWidth: 4.0, labelStyle: 'tag', labelCornerRadius: 0, labelBgOpacity: 96, glowEnabled: false, casingEnabled: true },
+      mapStyle: { tileSource: 'cartoLight', grade: { enabled: true, saturation: -100, brightness: 4, tintColor: '#ffffff', tintAmount: 0 } }
+    },
     {
       format: 2, id: 'broadcast-news', name: 'Broadcast News', category: 'broadcast', tone: 'dark', builtIn: true,
       tokens: { primary: '#10b981', secondary: '#f59e0b', origin: '#10b981', destination: '#ef4444', waypoint: '#38bdf8', actor: '#f59e0b', stroke: '#ffffff', plateBg: '#0b0f17', plateText: '#ffffff' },
@@ -188,6 +206,13 @@
     return [rgb[0], rgb[1], rgb[2], a];
   }
 
+  function rgb01ToHex(arr, fallback = '#10b981') {
+    if (typeof arr === 'string') return normalizeHex(arr, fallback);
+    if (!Array.isArray(arr) || arr.length < 3) return normalizeHex(fallback, '#10b981');
+    const to2 = v => Math.max(0, Math.min(255, Math.round((Number(v) || 0) * 255))).toString(16).padStart(2, '0');
+    return `#${to2(arr[0])}${to2(arr[1])}${to2(arr[2])}`;
+  }
+
   function getLuminance(hex) {
     const rgb = hexToRgb01(hex, '#000000');
     return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
@@ -195,6 +220,49 @@
 
   function getContrastText(hex, lightText = '#ffffff', darkText = '#141820') {
     return getLuminance(hex) > 0.72 ? darkText : lightText;
+  }
+
+  function resolveContrastingAccent(accentHex, bgHex, fallbackTextHex) {
+    const acc = normalizeHex(accentHex, '#10b981');
+    const bg = normalizeHex(bgHex, '#0b0f17');
+    const diff = Math.abs(getLuminance(acc) - getLuminance(bg));
+    if (diff >= 0.24) return acc;
+    const fb = normalizeHex(fallbackTextHex, getContrastText(bg, '#ffffff', '#0a0a0a'));
+    return Math.abs(getLuminance(fb) - getLuminance(bg)) >= 0.24 ? fb : getContrastText(bg, '#ffffff', '#0a0a0a');
+  }
+
+  function resolveRoleTokens(palette) {
+    const pal = (palette && palette.tokens) ? palette : null;
+    const rawT = (pal && pal.tokens) || (palette && typeof palette === 'object' ? palette : {});
+    const t = {};
+    for (const k of Object.keys(DEFAULT_TOKENS)) t[k] = normalizeHex(rawT[k], DEFAULT_TOKENS[k]);
+    const dna = normalizeStyleDna(pal && pal.styleDna);
+    const tone = (pal && pal.tone === 'light') || getLuminance(t.plateBg) > 0.65 ? 'light' : 'dark';
+    const plateAccent = resolveContrastingAccent(t.primary, t.plateBg, t.plateText);
+    const pinInnerDot = getLuminance(t.primary) > 0.72 ? '#0a0a0a' : '#ffffff';
+    const pinRim = Math.abs(getLuminance(t.stroke) - getLuminance(t.primary)) >= 0.22
+      ? t.stroke
+      : (getLuminance(t.primary) > 0.72 ? '#141820' : '#ffffff');
+    const routeCasing = getLuminance(t.secondary) < 0.22 ? '#ffffff' : '#0a0e16';
+    const hex = {
+      primary: t.primary, secondary: t.secondary, origin: t.origin, destination: t.destination,
+      waypoint: t.waypoint, actor: t.actor, stroke: t.stroke, plateBg: t.plateBg, plateText: t.plateText,
+      plateAccent, pinInnerDot, pinRim, routeCasing
+    };
+    const rgba = {};
+    for (const k of Object.keys(hex)) rgba[k] = hexToRgb01Alpha(hex[k], 1, hex[k]);
+    return {
+      tone,
+      hex,
+      rgba,
+      categorical: (pal && Array.isArray(pal.categorical) && pal.categorical.length)
+        ? pal.categorical.slice() : DEFAULT_CATEGORICAL.slice(),
+      choropleth: (pal && pal.choropleth && Array.isArray(pal.choropleth.stops))
+        ? { stops: pal.choropleth.stops.slice(), noData: pal.choropleth.noData || DEFAULT_CHOROPLETH.noData }
+        : { stops: DEFAULT_CHOROPLETH.stops.slice(), noData: DEFAULT_CHOROPLETH.noData },
+      styleDna: dna,
+      mapStyle: normalizeMapStyle(pal && pal.mapStyle, tone)
+    };
   }
 
   function sanitizeId(raw, fallback = 'custom-palette') {
@@ -207,8 +275,10 @@
     const ls = ['plain', 'pill', 'tag'].includes(r.labelStyle) ? r.labelStyle : DEFAULT_STYLE_DNA.labelStyle;
     return {
       regionFillOpacity: Math.round(clampNum(r.regionFillOpacity, 0, 100, DEFAULT_STYLE_DNA.regionFillOpacity)),
-      regionStrokeWidth: Number(clampNum(r.regionStrokeWidth, 0.5, 16, DEFAULT_STYLE_DNA.regionStrokeWidth).toFixed(1)),
-      routeStrokeWidth: Number(clampNum(r.routeStrokeWidth, 1, 24, DEFAULT_STYLE_DNA.routeStrokeWidth).toFixed(1)),
+      regionStrokeWidth: Number(clampNum(r.regionStrokeWidth, 0.01, 16, DEFAULT_STYLE_DNA.regionStrokeWidth).toFixed(2)),
+      regionStrokeJoin: ['round', 'miter', 'bevel'].includes(r.regionStrokeJoin) ? r.regionStrokeJoin : 'round',
+      regionStrokeAlign: ['center', 'outside', 'inside'].includes(r.regionStrokeAlign) ? r.regionStrokeAlign : 'center',
+      routeStrokeWidth: Number(clampNum(r.routeStrokeWidth, 0.25, 24, DEFAULT_STYLE_DNA.routeStrokeWidth).toFixed(2)),
       labelStyle: ls,
       labelCornerRadius: Math.round(clampNum(r.labelCornerRadius, 0, 32, ls === 'tag' ? 0 : DEFAULT_STYLE_DNA.labelCornerRadius)),
       labelBgOpacity: Math.round(clampNum(r.labelBgOpacity, 0, 100, DEFAULT_STYLE_DNA.labelBgOpacity)),
@@ -316,8 +386,11 @@
     normalizeHex,
     hexToRgb01,
     hexToRgb01Alpha,
+    rgb01ToHex,
     getLuminance,
     getContrastText,
+    resolveContrastingAccent,
+    resolveRoleTokens,
     sanitizeId,
     normalizeStyleDna,
     normalizeMapStyle,

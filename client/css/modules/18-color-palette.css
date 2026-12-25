@@ -30,9 +30,18 @@
   color: var(--btn-fill-text, #ededed);
   font-size: 10.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   margin-right: 4px;
   transition: background 0.12s ease, color 0.12s ease;
+}
+
+.og-studio-pal-btn>span:not(.og-pal-mini-swatches) {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .og-studio-pal-btn:hover {
@@ -234,6 +243,147 @@
 
 .og-pal-strip-seg {
   flex: 1 1 0;
+}
+
+/* Decluttered Tools Menu, Collapsible Advanced Sections & Footer Scope Popover */
+.og-pal-tools-menu,
+.og-pal-scope-menu {
+  position: relative;
+}
+
+.og-pal-tools-menu > summary,
+.og-pal-scope-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.og-pal-tools-menu > summary::-webkit-details-marker,
+.og-pal-scope-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.og-pal-tools-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 146px;
+  padding: 4px;
+  background: #171b1e;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.og-pal-tool-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #dbe2ea;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.og-pal-tool-item:hover {
+  background: #143d2f;
+  color: #6ee7b7;
+}
+
+.og-pal-tool-item svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.og-pal-collapsible {
+  background: #16191c;
+  border: none;
+}
+
+.og-pal-collapsible-head {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 9px;
+  background: #1e2226;
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.og-pal-collapsible-head::-webkit-details-marker {
+  display: none;
+}
+
+.og-pal-collapsible-head:hover {
+  background: #252b30;
+  color: #f8fafc;
+}
+
+.og-pal-collapsible-hint {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.og-pal-adv-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.og-pal-scope-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 148px;
+  padding: 8px 10px;
+  background: #171b1e;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Universal Theme Quick-Swatch Strip injected next to studio color pickers */
+.og-theme-swatch-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.og-theme-swatch-chip {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+  transition: transform 0.08s ease;
+}
+
+.og-theme-swatch-chip:hover {
+  transform: scale(1.18);
+  box-shadow: inset 0 0 0 1px #10b981;
 }
 
 .og-pal-editor {
@@ -631,28 +781,44 @@
   .og-pal-dialog .og-studio-topbar-btn span {
     display: none;
   }
+
   .og-pal-dialog .og-studio-topbar-btn {
     padding: 0 6px;
   }
+
   .og-pal-sidebar {
     width: 196px;
     flex: 0 0 196px;
   }
+
   .og-pal-token-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+@media (max-width: 640px) {
+  .og-pal-dna-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 560px) {
-  .og-pal-body {
+  .og-pal-workspace {
     flex-direction: column;
   }
+
   .og-pal-sidebar {
     width: 100%;
     flex: 0 0 auto;
     max-height: 150px;
     border-right: none;
     border-bottom: 1px solid #282e38;
+  }
+}
+
+@media (max-width: 440px) {
+  .og-pal-token-grid {
+    grid-template-columns: 1fr;
   }
 }
 

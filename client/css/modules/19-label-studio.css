@@ -249,7 +249,8 @@
 }
 
 .og-lbl-plate-thumb-canvas {
-  width: 78px;
+  width: 100%;
+  max-width: 78px;
   height: 26px;
   display: block;
 }
@@ -321,8 +322,28 @@
   .og-lbl-columns {
     grid-template-columns: 1fr;
   }
-  .og-lbl-theme-note {
+  .og-lbl-theme-note,
+  .og-lbl-dialog .og-studio-topbar-btn span {
     display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .og-lbl-plate-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .og-lbl-form-grid,
+  .og-lbl-leader-row {
+    grid-template-columns: 1fr;
+  }
+  .og-lbl-cat-bar {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .og-lbl-cat-tab {
+    flex: 0 0 auto;
+    min-width: 86px;
   }
 }
 

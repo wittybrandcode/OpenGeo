@@ -53,6 +53,8 @@ var opengeoBridgeHandlers = {
   'feature.normalizeControls': { kind: 'json', run: function(args) { return opengeoNormalizeVectorFeatureControls(args.compId); } },
   'feature.visibility': { kind: 'json', run: function(args) { return opengeoFeatureSetVisibility(args.compId, args.featureId, args.visible === true); } },
   'feature.updateStyle': { kind: 'json', run: function(args) { return opengeoFeatureUpdateStyle(args.compId, args.featureId, args.style); } },
+  'feature.setColorLock': { kind: 'json', run: function(args) { return opengeoFeatureSetColorLock(args.compId, args.featureId, args.locked === true); } },
+  'feature.reorderStack': { kind: 'json', run: function(args) { return opengeoFeatureReorderStack(args.compId, args.orderedIds); } },
   'feature.delete': { kind: 'json', run: function(args) { return opengeoFeatureDelete(args.compId, args.featureId); } },
   'route.patchLive': { kind: 'json', run: function(args) { return opengeoRoutePatchLive(args.compId, args.featureId, args.patch); } },
   'route.select': { kind: 'json', run: function(args) { return opengeoFeatureSelectLayers(args.compId, args.featureId); } },

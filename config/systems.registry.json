@@ -534,6 +534,7 @@
         "FeatureManager",
         "FeatureOverlayLayer",
         "SceneContextRenderer",
+        "LayersPanelInteractions",
         "LayersPanel",
         "FeatureLivePatchBridge",
         "FeatureGeometryConverter",
@@ -552,6 +553,7 @@
           "js/core/GeoJSONEngine.js",
           "js/overlays/FeatureOverlayLayer.js",
           "js/overlays/SceneContextRenderer.js",
+          "js/ui/LayersPanelInteractions.js",
           "js/ui/LayersPanel.js",
           "js/core/FeatureLivePatchBridge.js",
           "js/core/FeatureGeometryConverter.js",
@@ -575,6 +577,8 @@
           "feature.normalizeControls",
           "feature.visibility",
           "feature.updateStyle",
+          "feature.setColorLock",
+          "feature.reorderStack",
           "feature.delete"
         ]
       },
@@ -585,7 +589,8 @@
       "tests": [
         "systems/07-feature-registry/tests/feature-registry.isolation.test.js",
         "scripts/tests/vector/vector-rigging.test.js",
-        "scripts/tests/vector/continents-and-transforms.test.js"
+        "scripts/tests/vector/continents-and-transforms.test.js",
+        "scripts/tests/vector/vector-stroke-precision.test.js"
       ]
     },
     {
@@ -649,10 +654,14 @@
       "domRootId": "geojson-import-modal",
       "globals": [
         "GeoJSONValidator",
+        "GeoJSONLibraryService",
+        "AdminBoundaryService",
         "GeoJSONLayer",
         "GeoJSONSceneMatcher",
         "GeoJSONCanvasView",
         "GeoJSONTableView",
+        "GeoJSONLibraryView",
+        "GeoJSONAdminRegionsView",
         "GeoJSONImportModal",
         "GeoJSONSidebarChoropleth"
       ],
@@ -665,11 +674,15 @@
         ],
         "scripts": [
           "js/core/GeoJSONValidator.js",
+          "js/core/GeoJSONLibraryService.js",
+          "js/core/AdminBoundaryService.js",
           "js/overlays/GeoJSONLayer.js",
           "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
           "js/ui/geojson-studio/GeoJSONCanvasView.js",
           "js/ui/geojson-studio/GeoJSONSidebarChoropleth.js",
           "js/ui/geojson-studio/GeoJSONTableView.js",
+          "js/ui/geojson-studio/GeoJSONLibraryView.js",
+          "js/ui/geojson-studio/GeoJSONAdminRegionsView.js",
           "js/ui/GeoJSONImportModal.js"
         ]
       },
@@ -678,12 +691,16 @@
         "commands": []
       },
       "capabilities": {
-        "networkFetch": [],
+        "networkFetch": [
+          "client/js/core/AdminBoundaryService.js"
+        ],
         "networkXhr": []
       },
       "tests": [
         "systems/09-geojson-studio/tests/geojson-studio.isolation.test.js",
-        "scripts/tests/vector/geojson-elevation.test.js"
+        "scripts/tests/vector/geojson-elevation.test.js",
+        "scripts/tests/vector/geojson-library.test.js",
+        "scripts/tests/vector/admin-boundary-service.test.js"
       ]
     },
     {
@@ -722,7 +739,8 @@
       "host": {
         "includes": [
           "modules/route/routeEndpointsHost.jsx",
-          "modules/route/routeRigHost.jsx"
+          "modules/route/routeRigHost.jsx",
+          "modules/route/routeLivePatchHost.jsx"
         ],
         "commands": [
           "route.patchLive",
@@ -783,6 +801,7 @@
           "modules/path/pathStopsHost.jsx",
           "modules/path/pathRoadStylingHost.jsx",
           "modules/path/pathVehicleRigHost.jsx",
+          "modules/path/pathLivePatchHost.jsx",
           "modules/pathHost.jsx"
         ],
         "commands": [
@@ -887,7 +906,8 @@
         "networkXhr": []
       },
       "tests": [
-        "systems/13-camera-motion-studio/tests/camera-motion-studio.isolation.test.js"
+        "systems/13-camera-motion-studio/tests/camera-motion-studio.isolation.test.js",
+        "scripts/tests/camera-motion/camera-motion.test.js"
       ]
     }
   ]

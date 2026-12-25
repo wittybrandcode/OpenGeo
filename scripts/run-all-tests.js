@@ -34,8 +34,17 @@ const suites = [
   { name: 'AE Sync Camera Math Regression Suite', script: 'scripts/ae-sync-camera-regression.js' },
   { name: 'Tile Pipeline Baseline Architecture Suite', script: 'scripts/tests/tile-pipeline/verify-red-baseline.js' },
   { name: 'Camera Motion Studio Suite', script: 'scripts/tests/camera-motion/camera-motion.test.js' },
+  { name: 'Camera Optical DOF Suite', script: 'scripts/tests/map/camera-dof.test.js' },
+  { name: 'Interactive Country Atlas Suite', script: 'scripts/tests/vector/interactive-country-atlas.test.js' },
+  { name: 'Local GeoJSON Library Suite', script: 'scripts/tests/vector/geojson-library.test.js' },
+  { name: 'Admin Boundary & Region Search Suite', script: 'scripts/tests/vector/admin-boundary-service.test.js' },
+  { name: 'Vector Anchor-Centered Stroke Precision Suite', script: 'scripts/tests/vector/vector-stroke-precision.test.js' },
   { name: 'Per-System Vertical Isolation Suites (All 14 Systems)', script: 'scripts/test-system.js', args: ['--isolation-only'] },
-  { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' }
+  { name: 'Post-Audit Remediation Behavioral Regression Suite', script: 'scripts/tests/regression/post-audit-remediation.test.js' },
+  { name: 'Universal 3-Tier Zero-Rebuild Live Sync Suite', script: 'scripts/tests/regression/universal-live-sync.test.js' },
+  { name: 'Universal Range Slider Input & Stepper Suite', script: 'scripts/tests/ui/range-slider-stepper.test.js' },
+  { name: 'Universal Label Timing & IN/OUT Markers Suite', script: 'scripts/tests/regression/label-timing-markers.test.js' },
+  { name: 'Production Release Audit Remediation Suite', script: 'scripts/tests/regression/release-audit-remediation.test.js' }
 ];
 
 console.log('================================================================');

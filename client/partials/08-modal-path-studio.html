@@ -203,7 +203,7 @@
                   </div>
                   <div class="og-studio-field">
                     <label for="path-width-input">Width</label>
-                    <input type="number" id="path-width-input" class="og-studio-input" min="1" max="32" value="6">
+                    <input type="number" id="path-width-input" class="og-studio-input" min="0.25" max="32" step="0.25" value="6">
                   </div>
                   <div class="og-studio-field">
                     <label for="path-line-style">Style</label>
@@ -212,6 +212,24 @@
                       <option value="solid">Solid</option>
                       <option value="dashed">Dashed</option>
                       <option value="dotted">Dotted</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
+                    <label for="path-stroke-cap">Line Cap</label>
+                    <select id="path-stroke-cap" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="butt">Butt</option>
+                      <option value="projecting">Projecting</option>
+                    </select>
+                  </div>
+                  <div class="og-studio-field">
+                    <label for="path-stroke-join">Corner Join</label>
+                    <select id="path-stroke-join" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="miter">Miter</option>
+                      <option value="bevel">Bevel</option>
                     </select>
                   </div>
                 </div>

@@ -1,6 +1,12 @@
 // OpenGeo Ground Path Vehicle Graphic & Tracker Rig (ES3)
 function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleColorRgb) {
   var s = sz * 0.5;
+  var vehFillExpr = (safePrimaryName && typeof opengeoThemeFollowOnLayerExpr === 'function')
+    ? opengeoThemeFollowOnLayerExpr('Theme Actor', 'Vehicle Color', 'thisComp.layer("' + safePrimaryName + '")')
+    : 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }';
+  var vehRimExpr = (safePrimaryName && typeof opengeoThemeContrastRimExpr === 'function')
+    ? opengeoThemeContrastRimExpr('(function(){ var c = [0.96,0.62,0.04,1]; try { c = effect("Vehicle Color")(1).value; } catch(e){} try { if (thisComp.layer("' + safePrimaryName + '").effect("Follow Theme Palette")(1).value == 1) c = thisComp.layer("OpenGeo Theme Controller").effect("Theme Actor")(1).value; } catch(eT){} return c; })()', 'thisComp.layer("' + safePrimaryName + '")')
+    : 'try { var c = effect("Vehicle Color")(1).value; (0.299*c[0]+0.587*c[1]+0.114*c[2]) > 0.72 ? [0.06,0.07,0.09,1] : [1,1,1,1]; } catch(e) { [1,1,1,1]; }';
   var addPoly = function(verts, fillCol, strokeCol, strokeW) {
     var sp = gc.addProperty('ADBE Vector Shape - Group');
     var sv = sp ? (sp.property('ADBE Vector Shape') || sp.property(2)) : null;
@@ -21,7 +27,7 @@ function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleC
         var fc = f.property('ADBE Vector Fill Color') || f.property(4);
         if (fc) {
           fc.setValue(fillCol);
-          try { fc.expression = 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }'; } catch (vfExprErr) {}
+          try { fc.expression = vehFillExpr; } catch (vfExprErr) {}
         }
       }
     }
@@ -29,7 +35,10 @@ function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleC
       var st = gc.addProperty('ADBE Vector Graphic - Stroke');
       if (st) {
         var sc = st.property('ADBE Vector Stroke Color') || st.property(3);
-        if (sc) sc.setValue(strokeCol);
+        if (sc) {
+          sc.setValue(strokeCol);
+          try { sc.expression = vehRimExpr; } catch (vrExprErr) {}
+        }
         var sw = st.property('ADBE Vector Stroke Width') || st.property(5);
         if (sw) sw.setValue(strokeW);
       }
@@ -43,11 +52,15 @@ function opengeoPathBuildVehicleGraphic(gc, style, sz, safePrimaryName, vehicleC
     if (df && (df.property('ADBE Vector Fill Color') || df.property(4))) {
       var dfc = df.property('ADBE Vector Fill Color') || df.property(4);
       dfc.setValue(vehicleColorRgb);
-      try { dfc.expression = 'try { effect("Vehicle Color")(1).value; } catch(e) { value; }'; } catch (dfExprErr) {}
+      try { dfc.expression = vehFillExpr; } catch (dfExprErr) {}
     }
     var ds = gc.addProperty('ADBE Vector Graphic - Stroke');
     if (ds) {
-      if (ds.property('ADBE Vector Stroke Color') || ds.property(3)) (ds.property('ADBE Vector Stroke Color') || ds.property(3)).setValue([1, 1, 1, 1]);
+      var dsc = ds.property('ADBE Vector Stroke Color') || ds.property(3);
+      if (dsc) {
+        dsc.setValue([1, 1, 1, 1]);
+        try { dsc.expression = vehRimExpr; } catch (drExprErr) {}
+      }
       if (ds.property('ADBE Vector Stroke Width') || ds.property(5)) (ds.property('ADBE Vector Stroke Width') || ds.property(5)).setValue(2);
     }
     return;
@@ -176,7 +189,7 @@ function opengeoPathCreateVehicleRig(outerComp, mapLayerName, primaryShape, payl
     '    if (!pth || !pth.path) { value; } else {\n' +
     '      var pt2 = pth.path.pointOnPath(pct);\n' +
     '      var wPos = shp.toWorld([pt2[0], pt2[1], 0]);\n' +
-    '      [wPos[0], wPos[1], (wPos.length > 2 ? wPos[2] : 0) - 1.5];\n' +
+    '      [wPos[0], wPos[1], (wPos.length > 2 ? wPos[2] : 0) - ' + ((typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.VEHICLE_TRACKER_DELTA) ? OPENGEO_Z_TIERS.VEHICLE_TRACKER_DELTA : 1.5) + '];\n' +
     '    }\n' +
     '  } catch(trErr) { value; }\n' +
     '}';
@@ -218,16 +231,16 @@ function opengeoPathCreateVehicleRig(outerComp, mapLayerName, primaryShape, payl
         veh.comment = featurePrefix + 'vehicle';
         veh.threeDLayer = true;
         veh.parent = tracker;
+        var vSz = Math.max(10, Math.min(80, Number(payload.vehicleSize) || 26));
+        var vehLocalZ = (oriMode === 'side-flip' || oriMode === 'upright') ? -(Math.round((vSz * 0.45 + 1) * 100) / 100) : -0.5;
         // CRITICAL: Reset ALL transforms AFTER setting veh.parent = tracker to clear AE auto-compensation!
         try { opengeoTransformProp(veh, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (vaErr) {}
-        try { opengeoTransformProp(veh, 'ADBE Position', 'Position').setValue([0, 0, -0.5]); } catch (vpErr) {}
+        try { opengeoTransformProp(veh, 'ADBE Position', 'Position').setValue([0, 0, vehLocalZ]); } catch (vpErr) {}
         try { opengeoTransformProp(veh, 'ADBE Scale', 'Scale').setValue([100, 100, 100]); } catch (vsErr) {}
         try { opengeoTransformProp(veh, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (voErr) {}
         try { opengeoTransformProp(veh, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (vrxErr) {}
         try { opengeoTransformProp(veh, 'ADBE Rotate Y', 'Y Rotation').setValue(0); } catch (vryErr) {}
         try { opengeoTransformProp(veh, 'ADBE Rotate Z', 'Z Rotation').setValue(0); } catch (vrzErr) {}
-
-        var vSz = Math.max(10, Math.min(80, Number(payload.vehicleSize) || 26));
         var vCol = ((Object.prototype.toString.call(payload.vehicleColor) === '[object Array]') && payload.vehicleColor.length >= 3)
           ? [payload.vehicleColor[0], payload.vehicleColor[1], payload.vehicleColor[2], 1]
           : [0.96, 0.62, 0.04, 1];
@@ -243,13 +256,6 @@ function opengeoPathCreateVehicleRig(outerComp, mapLayerName, primaryShape, payl
           vGrp.name = 'Vehicle Graphic';
           var vGC = vGrp.property('ADBE Vectors Group') || vGrp.property('Contents') || vGrp.property(2);
           opengeoPathBuildVehicleGraphic(vGC, vStyle, vSz, safePrimaryName, vCol);
-          try {
-            var fillProp = vGC.property('ADBE Vector Graphic - Fill');
-            if (fillProp && (fillProp.property('ADBE Vector Fill Color') || fillProp.property(4))) {
-              (fillProp.property('ADBE Vector Fill Color') || fillProp.property(4)).expression =
-                'try { effect("Vehicle Color")(1).value; } catch(e) { value; }';
-            }
-          } catch (vfErr) {}
         }
 
         if (oriMode === 'side-flip') {

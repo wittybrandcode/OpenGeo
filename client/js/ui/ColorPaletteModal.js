@@ -9,16 +9,18 @@
 (function () {
   'use strict';
 
-  const TOKEN_META = [
-    { key: 'primary', label: 'Primary (Regions/Pin)' },
-    { key: 'secondary', label: 'Secondary (Arc/Path)' },
+  const CORE_TOKEN_META = [
+    { key: 'primary', label: 'Regions & Pins' },
+    { key: 'secondary', label: 'Routes & Paths' },
+    { key: 'stroke', label: 'Outline Stroke' },
+    { key: 'plateBg', label: 'Label Box BG' },
+    { key: 'plateText', label: 'Label Text' }
+  ];
+  const ADV_TOKEN_META = [
     { key: 'origin', label: 'Origin (Start A)' },
     { key: 'destination', label: 'Destination (End B)' },
     { key: 'waypoint', label: 'Waypoint (Stops)' },
-    { key: 'actor', label: 'Vehicle / Head' },
-    { key: 'stroke', label: 'Outline Stroke' },
-    { key: 'plateBg', label: 'Label Plate BG' },
-    { key: 'plateText', label: 'Label Text' }
+    { key: 'actor', label: 'Vehicle / Head' }
   ];
 
   class ColorPaletteModal {
@@ -55,9 +57,9 @@
         deleteBtn: 'og-pal-delete-btn', readonlyNote: 'og-pal-readonly-note', seedColor: 'og-pal-seed-color',
         seedHex: 'og-pal-seed-hex', harmonyRule: 'og-pal-harmony-rule', generateBtn: 'og-pal-generate-btn',
         invertBtn: 'og-pal-invert-btn', rec709Btn: 'og-pal-rec709-btn', tabs: 'og-pal-tabs',
-        tokenGrid: 'og-pal-token-grid', catRow: 'og-pal-cat-row', choroRow: 'og-pal-choro-row',
+        tokenGrid: 'og-pal-token-grid', advTokenGrid: 'og-pal-adv-token-grid', catRow: 'og-pal-cat-row', choroRow: 'og-pal-choro-row',
         dnaFillOp: 'og-pal-dna-fill-op', dnaFillOpVal: 'og-pal-dna-fill-op-val', dnaStrokeW: 'og-pal-dna-stroke-w',
-        dnaStrokeWVal: 'og-pal-dna-stroke-w-val', dnaRouteW: 'og-pal-dna-route-w', dnaRouteWVal: 'og-pal-dna-route-w-val',
+        dnaStrokeWVal: 'og-pal-dna-stroke-w-val', dnaStrokeAlign: 'og-pal-dna-stroke-align', dnaStrokeJoin: 'og-pal-dna-stroke-join', dnaRouteW: 'og-pal-dna-route-w', dnaRouteWVal: 'og-pal-dna-route-w-val',
         dnaLabelStyle: 'og-pal-dna-label-style', dnaCornerR: 'og-pal-dna-corner-r', dnaCornerRVal: 'og-pal-dna-corner-r-val',
         dnaPlateOp: 'og-pal-dna-plate-op', dnaPlateOpVal: 'og-pal-dna-plate-op-val', dnaGlow: 'og-pal-dna-glow',
         dnaCasing: 'og-pal-dna-casing', mapSource: 'og-pal-map-source', gradeEnabled: 'og-pal-grade-enabled',
@@ -68,8 +70,8 @@
         exportBtn: 'og-pal-export-btn', exportBundleBtn: 'og-pal-export-bundle-btn', closeBtn: 'og-pal-close-btn',
         cancelBtn: 'og-pal-cancel-btn', applyCompBtn: 'og-pal-apply-comp-btn', applyCompLabel: 'og-pal-apply-comp-label',
         strictToggle: 'og-pal-strict-toggle', scopeRegions: 'og-pal-scope-regions', scopeRoutes: 'og-pal-scope-routes',
-        scopePaths: 'og-pal-scope-paths', scopePins: 'og-pal-scope-pins', scopeDna: 'og-pal-scope-dna',
-        scopeMap: 'og-pal-scope-map', mainBtn: 'color-palette-btn'
+        scopePaths: 'og-pal-scope-paths', scopePins: 'og-pal-scope-pins', scopeLabels: 'og-pal-scope-labels',
+        scopeDna: 'og-pal-scope-dna', scopeMap: 'og-pal-scope-map', mainBtn: 'color-palette-btn'
       };
       this._el = { modal };
       for (const [k, id] of Object.entries(idMap)) this._el[k] = byId(id);
@@ -96,11 +98,13 @@
       this._listen(el.cancelBtn, 'click', () => this.close());
       this._listen(el.modal, 'click', (e) => { if (e.target === el.modal) this.close(); });
       this._listen(document, 'keydown', (e) => {
-        if (this.isOpen && e.key === 'Escape') {
-          e.preventDefault();
-          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-          this.close();
-        }
+        if (!this.isOpen || e.key !== 'Escape') return;
+        const dlg = document.getElementById('opengeo-dialog');
+        if (dlg && dlg.classList.contains('visible')) return;
+        if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('og-range-num')) return;
+        e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        this.close();
       }, true);
       this._listen(el.mainBtn, 'click', () => this.open());
 
@@ -247,6 +251,8 @@
       };
       bindDna(el.dnaFillOp, 'change', (d) => { d.regionFillOpacity = Number(el.dnaFillOp.value); });
       bindDna(el.dnaStrokeW, 'change', (d) => { d.regionStrokeWidth = Number(el.dnaStrokeW.value); });
+      bindDna(el.dnaStrokeAlign, 'change', (d) => { d.regionStrokeAlign = el.dnaStrokeAlign.value; });
+      bindDna(el.dnaStrokeJoin, 'change', (d) => { d.regionStrokeJoin = el.dnaStrokeJoin.value; });
       bindDna(el.dnaRouteW, 'change', (d) => { d.routeStrokeWidth = Number(el.dnaRouteW.value); });
       bindDna(el.dnaLabelStyle, 'change', (d) => {
         d.labelStyle = el.dnaLabelStyle.value;
@@ -269,23 +275,30 @@
       bindLiveVal(el.gradeBri, el.gradeBriVal, '');
       bindLiveVal(el.gradeTintAmt, el.gradeTintAmtVal, '%');
 
-      const bindMap = (node, ev, fn) => {
-        this._listen(node, ev, () => this._mutateEditablePalette((p) => {
-          p.mapStyle = p.mapStyle || { tileSource: 'esri', grade: {} };
-          p.mapStyle.grade = p.mapStyle.grade || {};
-          fn(p.mapStyle);
-        }));
+      const bindMap = (node, ev, fn, autoEnableGrade) => {
+        this._listen(node, ev, () => {
+          if (autoEnableGrade && el.scopeMap) el.scopeMap.checked = true;
+          this._mutateEditablePalette((p) => {
+            p.mapStyle = p.mapStyle || { tileSource: 'esri', grade: {} };
+            p.mapStyle.grade = p.mapStyle.grade || {};
+            if (autoEnableGrade) p.mapStyle.grade.enabled = true;
+            fn(p.mapStyle);
+          });
+        });
       };
-      bindMap(el.mapSource, 'change', (m) => { m.tileSource = el.mapSource.value; });
-      bindMap(el.gradeEnabled, 'change', (m) => { m.grade.enabled = Boolean(el.gradeEnabled.checked); });
-      bindMap(el.gradeSat, 'change', (m) => { m.grade.saturation = Number(el.gradeSat.value); });
-      bindMap(el.gradeBri, 'change', (m) => { m.grade.brightness = Number(el.gradeBri.value); });
-      bindMap(el.gradeTintAmt, 'change', (m) => { m.grade.tintAmount = Number(el.gradeTintAmt.value); });
-      bindMap(el.gradeTintCol, 'change', (m) => { m.grade.tintColor = el.gradeTintCol.value; });
+      bindMap(el.mapSource, 'change', (m) => { m.tileSource = el.mapSource.value; }, false);
+      bindMap(el.gradeEnabled, 'change', (m) => {
+        m.grade.enabled = Boolean(el.gradeEnabled.checked);
+        if (el.scopeMap) el.scopeMap.checked = true;
+      }, false);
+      bindMap(el.gradeSat, 'change', (m) => { m.grade.saturation = Number(el.gradeSat.value); }, true);
+      bindMap(el.gradeBri, 'change', (m) => { m.grade.brightness = Number(el.gradeBri.value); }, true);
+      bindMap(el.gradeTintAmt, 'change', (m) => { m.grade.tintAmount = Number(el.gradeTintAmt.value); }, true);
+      bindMap(el.gradeTintCol, 'change', (m) => { m.grade.tintColor = el.gradeTintCol.value; }, true);
       bindMap(el.gradeTintHex, 'change', (m) => {
         const clean = typeof ColorPaletteCatalog !== 'undefined' ? ColorPaletteCatalog.normalizeHex(el.gradeTintHex.value, '#0b192c') : el.gradeTintHex.value;
         m.grade.tintColor = clean;
-      });
+      }, true);
     }
 
     _switchEditorTab(tabId) {
@@ -357,24 +370,16 @@
       const active = this._service.getActive();
       if (!active) return;
       const target = JSON.parse(JSON.stringify(active));
-      const wasBuiltIn = Boolean(target.builtIn);
-      if (wasBuiltIn) {
-        target.builtIn = false;
-        target.category = 'custom';
-        target.name = `${target.name} Custom`.slice(0, 48);
-        target.id = (typeof ColorPaletteCatalog !== 'undefined')
-          ? ColorPaletteCatalog.sanitizeId(`custom-${target.name}-${Date.now().toString(36)}`)
-          : `custom-${Date.now().toString(36)}`;
-      }
       mutatorFn(target);
       try {
-        this._service.saveCustom(target, { activate: true });
-        if (wasBuiltIn && this._activeCategory !== 'all' && this._activeCategory !== 'custom') {
-          this._setCategoryFilter('all');
-          this._renderList();
+        if ((active.builtIn || (typeof this._service.isEphemeralDraft === 'function' && this._service.isEphemeralDraft())) && typeof this._service.setEphemeralDraft === 'function') {
+          target.name = target.name.endsWith(' (Modified)') ? target.name : `${target.name} (Modified)`.slice(0, 48);
+          this._service.setEphemeralDraft(target, { reason: 'draft' });
+        } else {
+          this._service.saveCustom(target, { activate: true });
         }
       } catch (err) {
-        this._toast(err && err.message ? err.message : 'Unable to save custom template.', 'error');
+        this._toast(err && err.message ? err.message : 'Unable to update theme.', 'error');
       }
     }
 
@@ -423,6 +428,8 @@
         if (cat === 'all') return true;
         if (cat === 'favorites') return this._service.isFavorite(p.id);
         if (cat === 'custom') return !p.builtIn;
+        if (cat === 'minimal') return p.category === 'minimal' || p.id === 'monochrome-minimal';
+        if (cat === 'color') return p.builtIn && p.category !== 'minimal' && p.id !== 'monochrome-minimal';
         if (cat === 'cinema') return p.category === 'cinema' || p.category === 'tech' || p.category === 'minimal';
         return p.category === cat;
       });
@@ -465,7 +472,7 @@
 
         const tag = document.createElement('span');
         tag.className = 'og-pal-card-tag' + (!p.builtIn ? ' custom' : (p.tone === 'light' ? ' light' : ''));
-        tag.textContent = !p.builtIn ? 'CUSTOM' : (p.tone === 'light' ? 'LIGHT' : p.category);
+        tag.textContent = !p.builtIn ? 'CUSTOM' : (p.category === 'minimal' ? 'B&W' : (p.tone === 'light' ? 'LIGHT' : p.category));
         head.appendChild(left);
         head.appendChild(tag);
 
@@ -489,12 +496,11 @@
       }
     }
 
-    _renderTokens(active) {
-      const grid = this._el.tokenGrid;
+    _renderTokenGroup(grid, list, active) {
       if (!grid) return;
-      if (grid.childElementCount === TOKEN_META.length) {
-        for (let i = 0; i < TOKEN_META.length; i++) {
-          const hex = active.tokens[TOKEN_META[i].key] || '#10b981';
+      if (grid.childElementCount === list.length) {
+        for (let i = 0; i < list.length; i++) {
+          const hex = active.tokens[list[i].key] || '#10b981';
           const cell = grid.children[i];
           const col = cell && cell.querySelector('input[type="color"]');
           const txt = cell && cell.querySelector('.og-pal-hex-input');
@@ -504,8 +510,8 @@
         return;
       }
       while (grid.firstChild) grid.removeChild(grid.firstChild);
-      for (let i = 0; i < TOKEN_META.length; i++) {
-        const meta = TOKEN_META[i];
+      for (let i = 0; i < list.length; i++) {
+        const meta = list[i];
         const hex = active.tokens[meta.key] || '#10b981';
         const cell = document.createElement('div');
         cell.className = 'og-pal-token-cell';
@@ -523,6 +529,11 @@
         });
         info.appendChild(lbl); info.appendChild(hexInp); cell.appendChild(input); cell.appendChild(info); grid.appendChild(cell);
       }
+    }
+
+    _renderTokens(active) {
+      this._renderTokenGroup(this._el.tokenGrid, CORE_TOKEN_META, active);
+      this._renderTokenGroup(this._el.advTokenGrid, ADV_TOKEN_META, active);
     }
 
     _renderCategorical(active) {
@@ -599,6 +610,8 @@
       const setR = (inp, lbl, val, sfx) => { if (inp) inp.value = String(val); if (lbl) lbl.textContent = `${val}${sfx}`; };
       setR(el.dnaFillOp, el.dnaFillOpVal, d.regionFillOpacity !== undefined ? d.regionFillOpacity : 65, '%');
       setR(el.dnaStrokeW, el.dnaStrokeWVal, d.regionStrokeWidth !== undefined ? d.regionStrokeWidth : 2.5, 'px');
+      if (el.dnaStrokeAlign) el.dnaStrokeAlign.value = d.regionStrokeAlign || 'center';
+      if (el.dnaStrokeJoin) el.dnaStrokeJoin.value = d.regionStrokeJoin || 'round';
       setR(el.dnaRouteW, el.dnaRouteWVal, d.routeStrokeWidth !== undefined ? d.routeStrokeWidth : 4.5, 'px');
       setR(el.dnaCornerR, el.dnaCornerRVal, d.labelCornerRadius !== undefined ? d.labelCornerRadius : 12, 'px');
       setR(el.dnaPlateOp, el.dnaPlateOpVal, d.labelBgOpacity !== undefined ? d.labelBgOpacity : 88, '%');
@@ -727,8 +740,14 @@
       ctx.save();
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.beginPath(); ctx.ellipse(px, py + 1, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      const pinRimCol = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveRoleTokens === 'function')
+        ? ColorPaletteCatalog.resolveRoleTokens(p).hex.pinRim
+        : t.stroke;
+      const plateBorderCol = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+        ? ColorPaletteCatalog.resolveContrastingAccent(t.primary, t.plateBg, t.plateText)
+        : t.primary;
       ctx.fillStyle = t.primary;
-      ctx.strokeStyle = t.stroke;
+      ctx.strokeStyle = pinRimCol;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(px, py);
@@ -740,7 +759,7 @@
       ctx.beginPath(); ctx.arc(px, py - 19, 3.5, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = Math.max(0.2, Math.min(1, (Number(dna.labelBgOpacity) || 88) / 100));
       ctx.fillStyle = t.plateBg;
-      ctx.strokeStyle = t.primary;
+      ctx.strokeStyle = plateBorderCol;
       ctx.lineWidth = 1.25;
       ctx.fillRect(px - 44, py - 52, 88, 19);
       ctx.globalAlpha = 1;
@@ -768,6 +787,7 @@
         routes: el.scopeRoutes ? el.scopeRoutes.checked : true,
         paths: el.scopePaths ? el.scopePaths.checked : true,
         pins: el.scopePins ? el.scopePins.checked : true,
+        labels: el.scopeLabels ? el.scopeLabels.checked : true,
         styleDna: el.scopeDna ? el.scopeDna.checked : true,
         mapStyle: el.scopeMap ? el.scopeMap.checked : false
       };
@@ -779,49 +799,32 @@
       const json = isBundle ? this._service.exportBundleJson() : this._service.exportJson(active && active.id);
       if (!json) return;
       try {
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
         const a = document.createElement('a');
-        a.href = url;
-        a.download = isBundle ? 'opengeo-theme-pack.json' : `opengeo-theme-${(active && active.id) || 'custom'}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        a.href = url; a.download = isBundle ? 'opengeo-theme-pack.json' : `opengeo-theme-${(active && active.id) || 'custom'}.json`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         this._toast(isBundle ? 'Exported OpenGeo theme pack.' : `Exported "${active.name}".`, 'success');
-      } catch (err) {
-        this._toast('Export failed: ' + err.message, 'error');
-      }
+      } catch (err) { this._toast('Export failed: ' + err.message, 'error'); }
     }
 
     _handleImportFile(file) {
       if (!this._service || !file) return;
-      if (file.size > 262144) {
-        this._toast('Theme file is too large (max 256 KB).', 'error');
-        return;
-      }
+      if (file.size > 262144) { this._toast('Theme file is too large (max 256 KB).', 'error'); return; }
       const reader = new FileReader();
       reader.onload = () => {
         try {
           const imported = this._service.importJson(String(reader.result || ''), { activate: true });
           if (imported) this._toast(`Imported theme "${imported.name}".`, 'success');
-        } catch (err) {
-          this._toast('Invalid theme file: ' + err.message, 'error');
-        }
+        } catch (err) { this._toast('Invalid theme file: ' + err.message, 'error'); }
       };
       reader.readAsText(file);
     }
 
     async _handlePullFromAE() {
-      if (!this._service || !this.app || !this.app.activeCompId) {
-        this._toast('Open an active OpenGeo composition first.', 'warning');
-        return;
-      }
+      if (!this._service || !this.app || !this.app.activeCompId) { this._toast('Open an active OpenGeo composition first.', 'warning'); return; }
       const data = await this._service.readFromAEController(this.app);
-      if (!data || !data.tokens) {
-        this._toast('No OpenGeo Theme Controller found in active comp yet.', 'info');
-        return;
-      }
+      if (!data || !data.tokens) { this._toast('No OpenGeo Theme Controller found in active comp yet.', 'info'); return; }
       this._mutateEditablePalette((p) => {
         p.tokens = Object.assign({}, p.tokens, data.tokens);
         if (data.styleDna) p.styleDna = Object.assign({}, p.styleDna, data.styleDna);
@@ -840,7 +843,8 @@
       const scope = this._readApplyScope();
       const lp = app.systemContext && app.systemContext.livePatch;
       if (lp && typeof lp.schedule === 'function') {
-        lp.schedule('palette:comp', () => app.featureManager.applyPaletteToComposition(palette, scope), { debounceMs: 140, force: true });
+        if (typeof lp.isEnabled === 'function' && !lp.isEnabled()) return;
+        lp.schedule('palette:comp', () => app.featureManager.applyPaletteToComposition(palette, scope), { debounceMs: 140 });
       } else {
         app.featureManager.applyPaletteToComposition(palette, scope).catch(() => {});
       }
@@ -878,7 +882,7 @@
     }
 
     dispose() {
-      const lp = this._ctx && this._ctx.livePatch;
+      const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
       if (lp && typeof lp.cancel === 'function') lp.cancel('palette:comp');
       this.close();
       if (this._unsubPalette) { try { this._unsubPalette(); } catch (_e) {} this._unsubPalette = null; }

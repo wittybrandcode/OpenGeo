@@ -41,17 +41,15 @@ class MetadataManager {
     if (typeof StoragePathService === 'undefined' || typeof StoragePathService.getMetadataDir !== 'function') {
       return null;
     }
-    let dir = StoragePathService.getMetadataDir();
-    if (!dir && this.aeBridge && typeof this.aeBridge.invoke === 'function') {
+    if (this.aeBridge && typeof this.aeBridge.invoke === 'function') {
       try {
         const proj = await this.aeBridge.invoke('project.getState', {}, { timeoutMs: 3000 });
-        if (proj && proj.isSaved && proj.path && typeof StoragePathService.setActiveProjectPath === 'function') {
-          StoragePathService.setActiveProjectPath(proj.path);
-          dir = StoragePathService.getMetadataDir(proj.path);
+        if (proj && typeof StoragePathService.setActiveProjectPath === 'function') {
+          StoragePathService.setActiveProjectPath(proj.isSaved && proj.path ? proj.path : null);
         }
       } catch (_projErr) {}
     }
-    return dir || null;
+    return StoragePathService.getMetadataDir() || null;
   }
 
   async _prepareCommentStateWithSidecar(state) {

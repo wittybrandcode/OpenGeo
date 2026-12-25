@@ -89,6 +89,14 @@ class ProjectMapsPanel {
     this._revision++;
     this.modal.classList.remove('visible');
     this.modal.setAttribute('aria-hidden', 'true');
+    if (this.listEl) {
+      const canvases = this.listEl.querySelectorAll('.project-map-live-canvas');
+      for (let i = 0; i < canvases.length; i++) {
+        canvases[i].width = 0;
+        canvases[i].height = 0;
+      }
+    }
+    if (typeof this._clearList === 'function') this._clearList();
     if (this._previousFocus && typeof this._previousFocus.focus === 'function') this._previousFocus.focus();
     this._previousFocus = null;
   }
@@ -244,15 +252,10 @@ class ProjectMapsPanel {
         const totalDuration = Math.max(1, Number(map.duration) || 10);
 
         const seqImages = [];
-        if (!isSequence) {
-          stripImg.style.width = `${frameCount * 100}%`;
-          stripImg.style.objectFit = 'cover';
-          stripImg.style.padding = '0';
-        } else {
-          stripImg.style.width = '100%';
-          stripImg.style.objectFit = 'contain';
-          stripImg.style.padding = '4px';
-          // Preload sequence frames into Image objects for zero-flicker canvas playback
+        let seqPreloaded = false;
+        const ensureSequencePreloaded = () => {
+          if (!isSequence || seqPreloaded) return;
+          seqPreloaded = true;
           for (let sIdx = 0; sIdx < sequenceUrls.length; sIdx++) {
             const pre = new Image();
             pre.referrerPolicy = 'no-referrer';
@@ -263,6 +266,15 @@ class ProjectMapsPanel {
             pre.src = sequenceUrls[sIdx];
             seqImages.push(pre);
           }
+        };
+        if (!isSequence) {
+          stripImg.style.width = `${frameCount * 100}%`;
+          stripImg.style.objectFit = 'cover';
+          stripImg.style.padding = '0';
+        } else {
+          stripImg.style.width = '100%';
+          stripImg.style.objectFit = 'contain';
+          stripImg.style.padding = '4px';
         }
 
         const drawCanvasFrame = (imgEl) => {
@@ -366,6 +378,7 @@ class ProjectMapsPanel {
 
         card.addEventListener('mouseenter', () => {
           isHovered = true;
+          ensureSequencePreloaded();
           scrubBar.classList.add('active');
           currentFrame = 0;
           setFrame(0);

@@ -143,6 +143,10 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         useMarkersCtrl.name = 'Use IN/OUT Markers';
         useMarkersCtrl.property(1).setValue(animateMarkers ? 1 : 0);
 
+        var followCtrl = effects.addProperty('ADBE Checkbox Control');
+        followCtrl.name = 'Follow Theme Palette';
+        followCtrl.property(1).setValue(options.followTheme === false ? 0 : 1);
+
         var popDurCtrl = effects.addProperty('ADBE Slider Control');
         popDurCtrl.name = 'Pop Duration (s)';
         popDurCtrl.property(1).setValue(popDuration);
@@ -241,7 +245,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
         '    else if (dx < -mapSize / 2) dx += mapSize;\n' +
         '    var alt = 0;\n' +
         '    try { alt = effect("Altitude (Z)")(1).value; } catch(eAlt) {}\n' +
-        '    var zOff = -(alt !== 0 ? alt : 2);\n' +
+        '    var zOff = -(' + ((typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.SPATIAL_PIN) ? OPENGEO_Z_TIERS.SPATIAL_PIN : 3.5) + ' + alt);\n' +
         '    var basePos = [ctrlPos[0] + dx * s, ctrlPos[1] + (worldY - camY) * s, ctrlZ + zOff];\n' +
         '    var aoPin = 0, suPin = 0;\n' +
         '    try { aoPin = effect("Auto-Orient to Camera")(1).value; } catch(eAoP) {}\n' +
@@ -410,8 +414,9 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
             opengeoTransformProp(textLayer, 'ADBE Anchor Point', 'Anchor Point').expression =
               'try { var r = sourceRectAtTime(time, false); [r.left + r.width / 2, r.top + r.height / 2, 0]; } catch(e) { value; }';
           } catch (pinAnchorErr) { /* anchor fallback */ }
+          var pinLblLocalZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.SPATIAL_PIN_LABEL_LOCAL_Z) ? OPENGEO_Z_TIERS.SPATIAL_PIN_LABEL_LOCAL_Z : -2.0;
           opengeoTransformProp(textLayer, 'ADBE Position', 'Position').expression =
-            'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], -0.5]; } catch(e) { [0, -76, -0.5]; }';
+            'try { var off = parent.effect("Label Offset")(1).value; [off[0], off[1], ' + pinLblLocalZ + ']; } catch(e) { [0, -76, ' + pinLblLocalZ + ']; }';
           opengeoTransformProp(textLayer, 'ADBE Opacity', 'Opacity').expression = childOpacityExpr;
 
           var plateBgRgb = opengeoParseRgbColor(options.plateBg, [0.043, 0.059, 0.09, 1]);
@@ -445,11 +450,25 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
                 plateText: plateTextRgb,
                 accentColor: markerColor,
                 borderColor: markerColor,
-                addMarkers: false,
-                applyOwnMotion: false
+                addMarkers: true,
+                applyOwnMotion: true,
+                markerStartTime: tPinIn,
+                markerDuration: pinDuration
               });
               if (labelBg) pinSubLayers.push(labelBg);
             } else {
+              if (typeof opengeoLabelEnsureMarkers === 'function') {
+                opengeoLabelEnsureMarkers(textLayer, comp, pinDuration, tPinIn, false);
+              }
+              if (typeof opengeoLabelEnsureEffect === 'function') {
+                var pTxtFx = textLayer.property('ADBE Effect Parade');
+                if (pTxtFx) {
+                  opengeoLabelEnsureEffect(pTxtFx, 'ADBE Checkbox Control', 'Use Label IN/OUT Markers', animateMarkers ? 1 : 0, comp);
+                  opengeoLabelEnsureEffect(pTxtFx, 'ADBE Checkbox Control', 'Auto-Hide at OUT Marker', 1, comp);
+                  opengeoLabelEnsureEffect(pTxtFx, 'ADBE Slider Control', 'Label Motion Duration', popDuration, comp);
+                  opengeoLabelEnsureEffect(pTxtFx, 'ADBE Slider Control', 'Label Display Duration (s)', pinDuration, comp);
+                }
+              }
               labelBg = comp.layers.addShape();
               if (labelBg) {
               labelBg.name = (name || 'Spatial Pin') + ' Label BG';
@@ -458,7 +477,7 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
               labelBg.parent = textLayer;
               try { if (typeof labelBg.moveAfter === 'function') labelBg.moveAfter(textLayer); } catch (bgMvErr) {}
               try { opengeoTransformProp(labelBg, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (bgaErr) {}
-              opengeoTransformProp(labelBg, 'ADBE Position', 'Position').setValue([0, 0, 1.5]);
+              opengeoTransformProp(labelBg, 'ADBE Position', 'Position').setValue([0, 0, 0.5]);
               opengeoTransformProp(labelBg, 'ADBE Scale', 'Scale').setValue([100, 100, 100]);
               try { opengeoTransformProp(labelBg, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (bgoErr) {}
               try { opengeoTransformProp(labelBg, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (bgrxErr) {}
@@ -497,6 +516,8 @@ function opengeoAddSpatialPin(compId, lat, lng, name, options) {
                   }
                   var bsW = bgStroke.property('ADBE Vector Stroke Width') || bgStroke.property(5);
                   if (bsW) bsW.setValue(2);
+                  try { if (bgStroke.property('ADBE Vector Stroke Line Join')) bgStroke.property('ADBE Vector Stroke Line Join').setValue(2); } catch (bsjErr) {}
+                  try { if (bgStroke.property('ADBE Vector Stroke Line Cap')) bgStroke.property('ADBE Vector Stroke Line Cap').setValue(2); } catch (bscErr) {}
                 }
 
                 var bgFill = bgC.addProperty('ADBE Vector Graphic - Fill');

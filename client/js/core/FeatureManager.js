@@ -85,7 +85,7 @@ class FeatureManager {
     const prev = this.registry.get(id);
     const sourceId = payload.sourceId || payload.sourceName || '';
     let sourcePath = prev && prev.sourcePath || null;
-    if (this._shouldPersistPayload(type, sourceId)) {
+    if (payload._forcePersist || this._shouldPersistPayload(type, sourceId)) {
       sourcePath = await this._persistPayload(id, payload);
     }
     const descriptor = {
@@ -112,7 +112,7 @@ class FeatureManager {
     const existing = this.registry.get(id);
     const sourceId = payload.sourceId || payload.sourceName || '';
     let sourcePath = existing && existing.sourcePath || null;
-    if (this._shouldPersistPayload(type, sourceId)) {
+    if (payload._forcePersist || this._shouldPersistPayload(type, sourceId)) {
       sourcePath = await this._persistPayload(id, payload);
     }
     const descriptor = {
@@ -179,13 +179,17 @@ class FeatureManager {
     }
     if (palCtx && typeof palCtx.getTokens === 'function' && typeof ColorPaletteCatalog !== 'undefined') {
       const pt = palCtx.getTokens();
-      if (!payload.plateBg && pt.plateBg) payload.plateBg = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateBg, 1, '#0b0f17');
-      if (!payload.plateText && pt.plateText) payload.plateText = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateText, 1, '#ffffff');
+      const strictPal = typeof palCtx.isStrictEnforcement === 'function' ? palCtx.isStrictEnforcement() : true;
+      if ((strictPal || !payload.plateBg) && pt.plateBg) payload.plateBg = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateBg, 1, '#0b0f17');
+      if ((strictPal || !payload.plateText) && pt.plateText) payload.plateText = ColorPaletteCatalog.hexToRgb01Alpha(pt.plateText, 1, '#ffffff');
+      if (type !== 'route' && type !== 'path' && (strictPal || !payload.labelColor) && Array.isArray(payload.plateText)) {
+        payload.labelColor = payload.plateText.slice(0, 3);
+      }
     }
     // Persist managed geometry before handing work to AE. If the user changes
     // compositions during the host call, reconciliation can still recover the
     // original composition's descriptor from managed storage.
-    if (this._shouldPersistPayload(type, payload.sourceId || payload.sourceName || '')) {
+    if (payload._forcePersist || this._shouldPersistPayload(type, payload.sourceId || payload.sourceName || '')) {
       await this._persistPayload(payload.featureId || payload.featureSignature, payload);
     }
     const jobId = this.app.jobManager && this.app.jobManager.startJob('feature_vector_import');
@@ -304,6 +308,28 @@ class FeatureManager {
         this.registry.upsert({ id: host.id, type, name: host.name || host.id, sourceId, sourcePath, visible: host.visible, hostPresent: true, wasHostPresent: true, ae: host }, { silent: true });
       }
       const existingItem = this.registry.get(host.id);
+      if (existingItem && typeof host.followTheme === 'boolean') {
+        this.registry.setColorLocked(host.id, !host.followTheme, { silent: true });
+      }
+      if (existingItem && existingItem.previewPayload && host.liveStyle && host.followTheme === false) {
+        const ls = host.liveStyle;
+        const pCopy = Object.assign({}, existingItem.previewPayload);
+        if (Array.isArray(ls.fillColor)) pCopy.fillColor = ls.fillColor.slice();
+        if (Array.isArray(ls.strokeColor)) pCopy.strokeColor = ls.strokeColor.slice();
+        if (Number.isFinite(ls.fillOpacity)) pCopy.fillOpacity = ls.fillOpacity;
+        if (Number.isFinite(ls.strokeWidth)) pCopy.strokeWidth = ls.strokeWidth;
+        if (Array.isArray(pCopy.layers)) {
+          pCopy.layers = pCopy.layers.map(l => Object.assign({}, l, {
+            fillColor: Array.isArray(ls.fillColor) && !l.perFeatureStyle ? ls.fillColor.slice() : l.fillColor,
+            strokeColor: Array.isArray(ls.strokeColor) ? ls.strokeColor.slice() : l.strokeColor,
+            fillOpacity: Number.isFinite(ls.fillOpacity) && !l.perFeatureStyle ? ls.fillOpacity : l.fillOpacity
+          }));
+        }
+        this.registry.attachPreview(host.id, pCopy, { silent: true });
+      } else if (existingItem && existingItem.type === 'pin' && host.livePinColor && host.followTheme === false) {
+        const nextPinMeta = Object.assign({}, existingItem.pinMeta || {}, { color: host.livePinColor });
+        this.registry.upsert(Object.assign({}, existingItem, { pinMeta: nextPinMeta }), { silent: true });
+      }
       if (existingItem && !existingItem.previewPayload) {
         const adapterHydrated = this.typeRegistry && typeof this.typeRegistry.hydrateFromHost === 'function'
           ? this.typeRegistry.hydrateFromHost(existingItem.type, host, this)
@@ -320,6 +346,9 @@ class FeatureManager {
             }
             if (Number.isFinite(live.archTilt)) rs.archTilt = live.archTilt;
             if (Number.isFinite(live.strokeWidth) && live.strokeWidth > 0) rs.strokeWidth = live.strokeWidth;
+            if (live.strokeColorHex) rs.color = live.strokeColorHex;
+            if (host.routeMeta.startDisc && host.routeMeta.startDisc.discColorHex) rs.startDiscColor = host.routeMeta.startDisc.discColorHex;
+            if (host.routeMeta.endDisc && host.routeMeta.endDisc.discColorHex) rs.endDiscColor = host.routeMeta.endDisc.discColorHex;
             if (Number.isFinite(live.labelCornerRadius)) {
               rs.labelCornerRadius = live.labelCornerRadius;
               rs.labelRounded = live.labelCornerRadius > 0;
@@ -369,6 +398,27 @@ class FeatureManager {
     return true;
   }
 
+  async setFeatureColorLock(id, locked) {
+    return this._queueFeatureOperation(id, async () => {
+      this._assertFeatureMutationAllowed();
+      const item = this.registry.get(id);
+      if (!item) return false;
+      const nextLocked = Boolean(locked);
+      this.registry.setColorLocked(id, nextLocked);
+      const compId = this.app && this.app.activeCompId;
+      const bridge = this.aeBridge || (this.app && this.app.aeBridge);
+      if (item.hostPresent && compId && bridge) {
+        try {
+          await bridge.invoke('feature.setColorLock', { compId, featureId: id, locked: nextLocked });
+        } catch (_lockErr) {}
+      }
+      if (this.app && this.app.compositionController && typeof this.app.compositionController.scheduleSave === 'function') {
+        this.app.compositionController.scheduleSave();
+      }
+      return true;
+    });
+  }
+
   async setVisibility(id, visible) {
     return this._queueFeatureOperation(id, async () => {
       this._assertFeatureMutationAllowed();
@@ -381,6 +431,40 @@ class FeatureManager {
       (this.app && this.app.compositionController && this.app.compositionController.scheduleSave());
       return true;
     });
+  }
+
+  async reorderFeatures(orderedIdsTopToBottom) {
+    return this._queueFeatureOperation('__stack_order__', async () => {
+      this._assertFeatureMutationAllowed();
+      if (!this.registry || typeof this.registry.reorder !== 'function') return false;
+      const updated = this.registry.reorder(orderedIdsTopToBottom);
+      const finalIds = updated.map(item => item.id);
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
+        globalEventBus.emit('overlay:changed');
+      }
+      const compId = this.app && this.app.activeCompId;
+      const bridge = this.aeBridge || (this.app && this.app.aeBridge);
+      if (compId && bridge && finalIds.length) {
+        await bridge.invoke('feature.reorderStack', { compId, orderedIds: finalIds });
+      }
+      (this.app && this.app.compositionController && this.app.compositionController.scheduleSave());
+      return true;
+    });
+  }
+
+  async moveFeatureOrder(id, direction) {
+    if (!this.registry || typeof this.registry.listTopFirst !== 'function') return false;
+    const topFirst = this.registry.listTopFirst();
+    const idx = topFirst.findIndex(item => item && item.id === id);
+    if (idx === -1) return false;
+    const delta = direction === 'up' ? -1 : (direction === 'down' ? 1 : 0);
+    const targetIdx = idx + delta;
+    if (!delta || targetIdx < 0 || targetIdx >= topFirst.length) return false;
+    const ids = topFirst.map(item => item.id);
+    const tmp = ids[idx];
+    ids[idx] = ids[targetIdx];
+    ids[targetIdx] = tmp;
+    return this.reorderFeatures(ids);
   }
 
   async deleteFeature(id) {
@@ -421,7 +505,14 @@ class FeatureManager {
         if (Array.isArray(style.strokeColor)) p.strokeColor = style.strokeColor.slice();
         if (Array.isArray(style.labelColor)) { p.labelColor = style.labelColor.slice(0, 3); if (Array.isArray(p.labels)) p.labels = p.labels.map(lb => Object.assign({}, lb, { color: style.labelColor.slice(0, 3) })); }
         if (style.strokeWidth !== undefined && Number.isFinite(Number(style.strokeWidth))) {
-          p.strokeWidth = Math.max(0, Math.min(24, Number(style.strokeWidth)));
+          p.strokeWidth = Math.round(Math.max(0, Math.min(24, Number(style.strokeWidth))) * 100) / 100;
+        }
+        if (['center', 'outside', 'inside'].includes(style.strokeAlign)) p.strokeAlign = style.strokeAlign;
+        if (['round', 'miter', 'bevel'].includes(style.strokeJoin)) p.strokeJoin = style.strokeJoin;
+        if (['round', 'butt', 'projecting'].includes(style.strokeCap)) p.strokeCap = style.strokeCap;
+        if (['solid', 'dashed', 'dotted'].includes(style.lineStyle)) p.lineStyle = style.lineStyle;
+        if (typeof style.scaleStrokeWithZoom === 'boolean') {
+          p.scaleStrokeWithZoom = style.scaleStrokeWithZoom;
         }
         const validOpacity = (style.fillOpacity !== undefined && Number.isFinite(Number(style.fillOpacity)))
           ? Math.max(0, Math.min(100, Number(style.fillOpacity)))
@@ -450,6 +541,8 @@ class FeatureManager {
           strokeColor: Array.isArray(style.strokeColor) ? style.strokeColor.slice() : layer.strokeColor
         }));
         const nextItem = Object.assign({}, latest, { previewPayload: p });
+        if (style.followTheme === false) nextItem.colorLocked = true;
+        else if (style.followTheme === true) nextItem.colorLocked = false;
         try { const sp = await this._persistPayload(nextItem.id, p); if (sp) nextItem.sourcePath = sp; } catch (_pErr) {}
         this.registry.upsert(nextItem);
         if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
@@ -471,10 +564,20 @@ class FeatureManager {
         if (!l || !l.id) continue;
         perLayer[l.id] = { fillColor: Array.isArray(l.fillColor) ? l.fillColor.slice() : undefined, fillOpacity: l.fillOpacity !== undefined ? Number(l.fillOpacity) : undefined, strokeColor: Array.isArray(l.strokeColor) ? l.strokeColor.slice() : undefined, strokeWidth: l.strokeWidth !== undefined ? Number(l.strokeWidth) : undefined };
         if (l.perFeatureStyle === true && Array.isArray(l.features)) {
-          perGroup[l.id] = l.features.map(f => ({ fillColor: Array.isArray(f.fillColor) ? f.fillColor.slice() : undefined, fillOpacity: f.fillOpacity !== undefined ? Number(f.fillOpacity) : undefined, strokeColor: Array.isArray(f.strokeColor) ? f.strokeColor.slice() : undefined }));
+          perGroup[l.id] = l.features.map(f => ({ fillColor: Array.isArray(f.fillColor) ? f.fillColor.slice() : undefined, fillOpacity: f.fillOpacity !== undefined ? Number(f.fillOpacity) : undefined, strokeColor: Array.isArray(f.strokeColor) ? f.strokeColor.slice() : undefined, visible: f.visible !== undefined ? Boolean(f.visible) : undefined }));
         }
       }
-      const style = { perLayer, perGroup, showLabel: opts.showLabel !== undefined ? Boolean(opts.showLabel) : undefined, standUpright: opts.standUpright !== undefined ? Boolean(opts.standUpright) : undefined, labelColor: Array.isArray(opts.labelColor) ? opts.labelColor : undefined };
+      const style = {
+        perLayer, perGroup,
+        strokeAlign: ['center', 'outside', 'inside'].includes(opts.strokeAlign || previewPayload.strokeAlign) ? (opts.strokeAlign || previewPayload.strokeAlign) : undefined,
+        strokeJoin: ['round', 'miter', 'bevel'].includes(opts.strokeJoin || previewPayload.strokeJoin) ? (opts.strokeJoin || previewPayload.strokeJoin) : undefined,
+        showLabel: opts.showLabel !== undefined ? Boolean(opts.showLabel) : undefined,
+        standUpright: opts.standUpright !== undefined ? Boolean(opts.standUpright) : undefined,
+        labelColor: Array.isArray(opts.labelColor) ? opts.labelColor : undefined,
+        plateBg: Array.isArray(opts.plateBg) ? opts.plateBg : (Array.isArray(previewPayload.plateBg) ? previewPayload.plateBg : undefined),
+        plateText: Array.isArray(opts.plateText) ? opts.plateText : (Array.isArray(previewPayload.plateText) ? previewPayload.plateText : undefined),
+        accentColor: Array.isArray(opts.accentColor) ? opts.accentColor : (Array.isArray(previewPayload.fillColor) ? previewPayload.fillColor : undefined)
+      };
       if (item.hostPresent && compId && this.app.aeBridge) {
         const res = await this.app.aeBridge.invoke('feature.updateStyle', { compId, featureId: id, style });
         if (!res || Number(res.updated || 0) <= 0) return false;

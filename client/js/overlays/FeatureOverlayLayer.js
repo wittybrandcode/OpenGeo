@@ -107,11 +107,15 @@ class FeatureOverlayLayer {
         if (featStrokeOpacity !== 0 || isSelected) {
           const isRoute = !closed && payload.dataset === 'geodesic-route';
           const isGroundPath = !closed && payload.dataset === 'ground-path';
-          const baseLineW = Math.max(1.25, Math.min(10, (Number(payload.strokeWidth) || 2) + (isSelected ? 1.75 : 0)));
+          const rawSW = payload.strokeWidth !== undefined ? Number(payload.strokeWidth) : 2;
+          const baseLineW = rawSW <= 0 && !isSelected ? 0 : Math.max(0.35, Math.min(10, Math.max(0, rawSW) + (isSelected ? 1.25 : 0)));
+          const sCap = payload.strokeCap === 'butt' ? 'butt' : (payload.strokeCap === 'projecting' ? 'square' : 'round');
+          const sJoin = payload.strokeJoin === 'miter' ? 'miter' : (payload.strokeJoin === 'bevel' ? 'bevel' : 'round');
+          const sAlign = closed ? (payload.strokeAlign === 'inside' ? 'inside' : (payload.strokeAlign === 'outside' ? 'outside' : 'center')) : 'center';
+          ctx.lineCap = sCap;
+          ctx.lineJoin = sJoin;
           ctx.globalAlpha = isSelected ? 1 : Math.max(0, Math.min(1, Number(featStrokeOpacity === undefined ? 100 : featStrokeOpacity) / 100));
-          if (!closed && typeof ctx.setLineDash === 'function') {
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
+          if (typeof ctx.setLineDash === 'function') {
             if (payload.lineStyle === 'dashed') ctx.setLineDash([10, 7]);
             else if (payload.lineStyle === 'dotted') ctx.setLineDash([2, 7]);
           }
@@ -145,12 +149,32 @@ class FeatureOverlayLayer {
             ctx.shadowColor = featStroke;
             ctx.shadowBlur = 10;
           }
-          ctx.stroke();
+          if (baseLineW > 0) {
+            if (sAlign === 'inside' && typeof ctx.clip === 'function') {
+              ctx.save();
+              ctx.clip('evenodd');
+              ctx.lineWidth = baseLineW * 2;
+              ctx.stroke();
+              ctx.restore();
+            } else if (sAlign === 'outside' && typeof ctx.clip === 'function') {
+              ctx.save();
+              const cw = (ctx.canvas && ctx.canvas.width) || 4096;
+              const ch = (ctx.canvas && ctx.canvas.height) || 4096;
+              ctx.rect(-cw, -ch, cw * 3, ch * 3);
+              ctx.clip('evenodd');
+              ctx.lineWidth = baseLineW * 2;
+              ctx.stroke();
+              ctx.restore();
+            } else {
+              ctx.stroke();
+            }
+          }
+          if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
 
           // Center dashed road divider for Ground Path double-road
           if (isGroundPath && payload.lineStyle === 'double-road' && !isSelected && typeof ctx.setLineDash === 'function') {
             ctx.shadowBlur = 0;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.strokeStyle = this._isLightCssColor(featStroke) ? 'rgba(15, 18, 24, 0.85)' : 'rgba(255, 255, 255, 0.85)';
             ctx.lineWidth = Math.max(1, baseLineW * 0.24);
             ctx.setLineDash([7, 7]);
             ctx.stroke();
@@ -163,7 +187,9 @@ class FeatureOverlayLayer {
             const tip = r0[r0.length - 1];
             const prev = r0[r0.length - 2];
             const ang = Math.atan2(tip.y - prev.y, tip.x - prev.x);
-            const headColor = (payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke;
+            const headColor = Array.isArray(payload.actorColor)
+              ? this._cssColor(payload.actorColor, featStroke, 1)
+              : ((payload.routeNodes && payload.routeNodes.end && payload.routeNodes.end.discColorHex) || featStroke);
             this._renderRouteHead(ctx, tip.x, tip.y, ang, payload.headStyle, payload.headSize || 20, headColor);
           } else if (isGroundPath && payload.vehicleStyle && payload.vehicleStyle !== 'none' && screenRings.length && screenRings[0].length >= 2) {
             const r0 = screenRings[0];
@@ -238,7 +264,7 @@ class FeatureOverlayLayer {
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = this._isLightCssColor(color) ? '#0a0a0a' : '#ffffff';
           ctx.beginPath();
           ctx.arc(sx, cy, pr * 0.36, 0, Math.PI * 2);
           ctx.fill();
@@ -260,6 +286,10 @@ class FeatureOverlayLayer {
         ctx.restore();
       }
       if (st.showLabel !== false && st.name && typeof ctx.fillText === 'function') {
+        const palTok = this._getActivePaletteTokens();
+        const plateBgCss = payload.plateBg ? this._cssColor(payload.plateBg, palTok.plateBg, 0.92) : palTok.plateBg;
+        const plateTextCss = payload.plateText ? this._cssColor(payload.plateText, palTok.plateText, 1) : palTok.plateText;
+        const plateBorderCss = this._resolveContrastBorder(color, plateBgCss, plateTextCss);
         ctx.save();
         ctx.font = '600 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         const tw = typeof ctx.measureText === 'function' ? ctx.measureText(st.name).width : st.name.length * 6.5;
@@ -267,12 +297,12 @@ class FeatureOverlayLayer {
         const ty = sy + (Number(st.labelOffsetY) || 0) - 16;
         const boxW = tw + 12;
         const boxH = 18;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-        ctx.strokeStyle = color;
+        ctx.fillStyle = plateBgCss;
+        ctx.strokeStyle = plateBorderCss;
         ctx.lineWidth = 1.1;
         ctx.fillRect(tx - boxW / 2, ty - boxH / 2, boxW, boxH);
         ctx.strokeRect(tx - boxW / 2, ty - boxH / 2, boxW, boxH);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = plateTextCss;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(st.name, tx, ty + 0.5);
@@ -356,6 +386,10 @@ class FeatureOverlayLayer {
         const tx = typeof ctx.translate === 'function' ? 0 : lx;
         const ty = typeof ctx.translate === 'function' ? 0 : ly;
         if (lblStyle === 'pill' || lblStyle === 'tag') {
+          const palTok = this._getActivePaletteTokens();
+          const plateBgCss = payload.plateBg ? this._cssColor(payload.plateBg, palTok.plateBg, bgAlpha) : palTok.plateBg;
+          const plateTextCss = node.labelColorHex || (payload.plateText ? this._cssColor(payload.plateText, palTok.plateText, 1) : palTok.plateText);
+          const plateBorderCss = this._resolveContrastBorder(color, plateBgCss, plateTextCss);
           const measuredW = (typeof ctx.measureText === 'function' && ctx.measureText(node.name))
             ? (Number(ctx.measureText(node.name).width) || node.name.length * 6.5)
             : (node.name.length * 6.5);
@@ -363,10 +397,8 @@ class FeatureOverlayLayer {
           const boxH = 14 + padY * 2;
           const rx = tx - boxW / 2;
           const ry = ty - boxH / 2;
-          ctx.fillStyle = lblStyle === 'tag'
-            ? `rgba(9, 13, 21, ${bgAlpha.toFixed(2)})`
-            : `rgba(11, 15, 23, ${bgAlpha.toFixed(2)})`;
-          ctx.strokeStyle = color;
+          ctx.fillStyle = plateBgCss;
+          ctx.strokeStyle = plateBorderCss;
           ctx.lineWidth = 1;
           if (radiusPx > 0.5 && typeof ctx.roundRect === 'function') {
             ctx.beginPath();
@@ -378,10 +410,10 @@ class FeatureOverlayLayer {
             ctx.strokeRect(rx, ry, boxW, boxH);
           }
           if (lblStyle === 'tag') {
-            ctx.fillStyle = color;
+            ctx.fillStyle = plateBorderCss;
             ctx.fillRect(rx, ry, 3, boxH);
           }
-          ctx.fillStyle = node.labelColorHex || '#ffffff';
+          ctx.fillStyle = plateTextCss;
           ctx.fillText(node.name, tx + (lblStyle === 'tag' ? 1 : 0), ty + 0.5);
         } else {
           ctx.lineJoin = 'round';
@@ -515,20 +547,35 @@ class FeatureOverlayLayer {
       if (overlaps) continue;
       placedBoxes.push(box);
 
-      const fill = this._cssColor(lbl.color || payload.labelColor, '#ffffff', 1);
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillStyle = fill;
+      const palTok = this._getActivePaletteTokens();
+      const plateBgCss = payload.plateBg ? this._cssColor(payload.plateBg, palTok.plateBg, 0.94) : palTok.plateBg;
+      const fill = this._cssColor(lbl.color || payload.labelColor, palTok.plateText, 1);
+      const borderCss = this._resolveContrastBorder(palTok.primary, plateBgCss, fill);
+      const boxW = measuredW + 12;
+      const boxH = 18;
+      const drawPlateAndText = (cx, cy) => {
+        if (typeof ctx.fillRect === 'function' && typeof ctx.strokeRect === 'function') {
+          ctx.fillStyle = plateBgCss;
+          ctx.strokeStyle = borderCss;
+          ctx.lineWidth = 1;
+          ctx.fillRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
+          ctx.strokeRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
+        } else if (typeof ctx.strokeText === 'function') {
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.strokeText(text, cx, cy);
+        }
+        ctx.fillStyle = fill;
+        ctx.fillText(text, cx, cy);
+      };
       if (needsCounterRotate || standUprightActive) {
         ctx.save();
         ctx.translate(sx, sy);
         if (needsCounterRotate) ctx.rotate(counterRotateRad);
         if (standUprightActive) ctx.scale(1, uprightScaleY);
-        ctx.strokeText(text, 0, standUprightActive ? -4 : 0);
-        ctx.fillText(text, 0, standUprightActive ? -4 : 0);
+        drawPlateAndText(0, standUprightActive ? -4 : 0);
         ctx.restore();
       } else {
-        ctx.strokeText(text, sx, sy);
-        ctx.fillText(text, sx, sy);
+        drawPlateAndText(sx, sy);
       }
     }
     ctx.restore();
@@ -652,6 +699,54 @@ class FeatureOverlayLayer {
       });
     }
     return points;
+  }
+
+  _getActivePaletteTokens() {
+    try {
+      const app = (typeof window !== 'undefined' && (window.app || window.openGeoApp)) || null;
+      const pal = app && (app.colorPaletteService || (app.systemContext && app.systemContext.palette));
+      if (pal && typeof pal.getActive === 'function' && typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveRoleTokens === 'function') {
+        const resolved = ColorPaletteCatalog.resolveRoleTokens(pal.getActive());
+        return resolved.hex;
+      }
+      if (pal && typeof pal.getTokens === 'function') {
+        const t = pal.getTokens() || {};
+        return {
+          plateBg: t.plateBg || '#0b0f17',
+          plateText: t.plateText || '#ffffff',
+          primary: t.primary || '#10b981',
+          secondary: t.secondary || '#f59e0b',
+          actor: t.actor || '#f59e0b',
+          stroke: t.stroke || '#ffffff',
+          plateAccent: (typeof ColorPaletteCatalog !== 'undefined' && ColorPaletteCatalog.resolveContrastingAccent)
+            ? ColorPaletteCatalog.resolveContrastingAccent(t.primary || '#10b981', t.plateBg || '#0b0f17', t.plateText || '#ffffff')
+            : (t.primary || '#10b981')
+        };
+      }
+    } catch (_e) {}
+    return { plateBg: '#0b0f17', plateText: '#ffffff', primary: '#10b981', secondary: '#f59e0b', actor: '#f59e0b', stroke: '#ffffff', plateAccent: '#10b981' };
+  }
+
+  _cssLuminance(css) {
+    const s = String(css || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) {
+      const r = parseInt(s.slice(1, 3), 16) / 255;
+      const g = parseInt(s.slice(3, 5), 16) / 255;
+      const b = parseInt(s.slice(5, 7), 16) / 255;
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    }
+    const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
+    if (m) return (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+    return 0.2;
+  }
+
+  _isLightCssColor(css) {
+    return this._cssLuminance(css) > 0.72;
+  }
+
+  _resolveContrastBorder(accentCss, bgCss, fallbackTextCss) {
+    if (Math.abs(this._cssLuminance(accentCss) - this._cssLuminance(bgCss)) >= 0.24) return accentCss;
+    return fallbackTextCss || (this._isLightCssColor(bgCss) ? '#0a0a0a' : '#ffffff');
   }
 
   _cssColor(value, fallback, alpha) {

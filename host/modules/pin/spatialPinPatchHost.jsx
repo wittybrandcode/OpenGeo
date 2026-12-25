@@ -78,6 +78,18 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
           var offY = isFinite(Number(p.labelOffset[1])) ? Number(p.labelOffset[1]) : -76;
           setFxVal(fx, 'Label Offset', [offX, offY]);
         }
+        if (p.followTheme !== undefined && fx) {
+          try {
+            var ftEff = fx.property('Follow Theme Palette') || fx.addProperty('ADBE Checkbox Control');
+            if (ftEff) {
+              ftEff.name = 'Follow Theme Palette';
+              if (ftEff.property(1)) {
+                if (typeof opengeoSafeSetPropValue === 'function') opengeoSafeSetPropValue(ftEff.property(1), comp, p.followTheme === true ? 1 : 0);
+                else ftEff.property(1).setValue(p.followTheme === true ? 1 : 0);
+              }
+            }
+          } catch (eFtP) {}
+        }
         if (typeof p.pinDuration === 'number' && isFinite(p.pinDuration)) {
           try {
             var durSec = Math.max(0.5, Math.min(60.0, p.pinDuration));
@@ -108,11 +120,29 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
         if (role === 'marker') {
           if (nextName) { try { layer.name = nextName + ' Marker'; } catch (eM) {} }
           if (p.attachGraphic !== undefined) { try { layer.enabled = p.attachGraphic !== false; } catch (eMg) {} }
-          if (p.strokeColor !== undefined) {
-            try {
+          try {
+            var mRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
+            if (mRoot && typeof p.iconStyle === 'string' && p.iconStyle && typeof opengeoPinBuildMarkerGeometry === 'function') {
+              var isCurDot = Boolean(mRoot.property('Pin Ring'));
+              var wantDot = (p.iconStyle === 'classic-dot');
+              if (isCurDot !== wantDot) {
+                for (var rmi = mRoot.numProperties; rmi >= 1; rmi--) {
+                  try { var mc = mRoot.property(rmi); if (mc && typeof mc.remove === 'function') mc.remove(); } catch (eRmc) {}
+                }
+                var swapCol = p.color !== undefined ? opengeoParseRgbColor(p.color, [0.078, 0.45, 0.9, 1]) : [0.078, 0.45, 0.9, 1];
+                var swapRim = p.strokeColor !== undefined ? opengeoParseRgbColor(p.strokeColor, [1, 1, 1, 1]) : [1, 1, 1, 1];
+                opengeoPinBuildMarkerGeometry(mRoot, p.iconStyle, swapCol, swapRim);
+              }
+            }
+            if (p.strokeColor !== undefined && mRoot) {
               var mRim = opengeoParseRgbColor(p.strokeColor, [1, 1, 1, 1]);
-              var mRoot = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
-              var mBody = mRoot && (mRoot.property('Pin Teardrop') || mRoot.property('Pin Ring'));
+              var mFillRef = p.color !== undefined ? opengeoParseRgbColor(p.color, [0.06, 0.72, 0.5, 1]) : null;
+              if (mFillRef) {
+                var fLum = 0.299 * mFillRef[0] + 0.587 * mFillRef[1] + 0.114 * mFillRef[2];
+                var rLum = 0.299 * mRim[0] + 0.587 * mRim[1] + 0.114 * mRim[2];
+                if (Math.abs(rLum - fLum) < 0.22) mRim = fLum > 0.72 ? [0.05, 0.05, 0.06, 1] : [1, 1, 1, 1];
+              }
+              var mBody = mRoot.property('Pin Teardrop') || mRoot.property('Pin Ring');
               var mBodyC = mBody && (mBody.property('ADBE Vectors Group') || mBody.property('Contents'));
               var mStr = mBodyC && mBodyC.property('ADBE Vector Graphic - Stroke');
               var mStrC = mStr && (mStr.property('ADBE Vector Stroke Color') || mStr.property(3));
@@ -120,8 +150,8 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
                 if (typeof opengeoSafeSetPropValue === 'function') opengeoSafeSetPropValue(mStrC, comp, mRim);
                 else mStrC.setValue(mRim);
               }
-            } catch (eRim) {}
-          }
+            }
+          } catch (eRim) {}
         } else if (role === 'label') {
           if (nextName) { try { layer.name = nextName + ' Label'; } catch (eL) {} }
           if (nextName || p.plateText !== undefined) {
@@ -141,9 +171,26 @@ function opengeoPatchSpatialPinLive(compId, featureId, patch) {
             } catch (eTxt) {}
           }
           if (p.attachLabel !== undefined) { try { layer.enabled = p.attachLabel !== false; } catch (eLg) {} }
+          try {
+            var lblFx = layer.property('ADBE Effect Parade');
+            if (lblFx) {
+              if (p.animateMarkers !== undefined) setFxVal(lblFx, 'Use Label IN/OUT Markers', p.animateMarkers ? 1 : 0);
+              if (typeof p.popDuration === 'number' && isFinite(p.popDuration)) setFxVal(lblFx, 'Label Motion Duration', Math.max(0.1, Math.min(3.0, p.popDuration)));
+              if (typeof p.pinDuration === 'number' && isFinite(p.pinDuration)) setFxVal(lblFx, 'Label Display Duration (s)', Math.max(0.5, Math.min(60.0, p.pinDuration)));
+            }
+            if (typeof p.pinDuration === 'number' && isFinite(p.pinDuration) && typeof opengeoLabelEnsureMarkers === 'function') {
+              opengeoLabelEnsureMarkers(layer, comp, Math.max(0.5, Math.min(60.0, p.pinDuration)), undefined, true);
+            }
+          } catch (ePinLblTim) {}
+          if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+            opengeoLabelPatchTextColorsInPlace(layer, comp, p.plateText, p.plateBg, p.color, p.color);
+          }
         } else if (role === 'label_bg') {
           if (nextName) { try { layer.name = nextName + ' Label BG'; } catch (eB) {} }
           if (p.attachLabel !== undefined) { try { layer.enabled = p.attachLabel !== false; } catch (eBg) {} }
+          if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+            opengeoLabelPatchPlateColorsInPlace(layer, comp, p.plateBg, p.color, p.color);
+          }
           if (p.plateBg !== undefined) {
             try {
               var bgRgb = opengeoParseRgbColor(p.plateBg, [0.043, 0.059, 0.09, 1]);

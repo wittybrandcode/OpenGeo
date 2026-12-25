@@ -88,6 +88,49 @@ class NetworkPolicy {
     if (typeof Buffer !== 'undefined') return Buffer.byteLength(text, 'utf8');
     return unescape(encodeURIComponent(text)).length;
   }
+
+  static async readBoundedText(response, maxBytesLimit) {
+    const limit = this.maxBytes(maxBytesLimit, 16 * 1024 * 1024);
+    if (!response) return '';
+    try {
+      const cl = response.headers && typeof response.headers.get === 'function' ? Number(response.headers.get('content-length')) : NaN;
+      if (Number.isFinite(cl) && cl > limit) {
+        throw this.createError('NETWORK_PAYLOAD_TOO_LARGE', `Response exceeds ${limit} byte limit.`);
+      }
+    } catch (clErr) {
+      if (clErr && clErr.code === 'NETWORK_PAYLOAD_TOO_LARGE') throw clErr;
+    }
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader();
+      const chunks = [];
+      let total = 0;
+      const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null;
+      try {
+        while (true) {
+          const step = await reader.read();
+          if (!step || step.done) break;
+          const chunk = step.value;
+          const len = chunk ? (chunk.byteLength || chunk.length || 0) : 0;
+          total += len;
+          if (total > limit) {
+            try { await reader.cancel(); } catch (_cErr) {}
+            throw this.createError('NETWORK_PAYLOAD_TOO_LARGE', `Response exceeded ${limit} byte limit.`);
+          }
+          if (chunk) chunks.push(decoder ? decoder.decode(chunk, { stream: true }) : String(chunk));
+        }
+        if (decoder) chunks.push(decoder.decode());
+        return chunks.join('');
+      } catch (readErr) {
+        if (readErr && readErr.code === 'NETWORK_PAYLOAD_TOO_LARGE') throw readErr;
+        throw readErr;
+      }
+    }
+    const text = typeof response.text === 'function' ? await response.text() : '';
+    if (this.utf8Bytes(text) > limit) {
+      throw this.createError('NETWORK_PAYLOAD_TOO_LARGE', `Response exceeded ${limit} byte limit.`);
+    }
+    return text;
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = NetworkPolicy;

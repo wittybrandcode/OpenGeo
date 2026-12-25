@@ -13,6 +13,7 @@ class CompositionController {
     this.saveTimer = null;
     this._isLoading = false;
     this._pendingAeCamera = null;
+    this._lastLoadedCompId = null;
   }
 
   create(settings) {
@@ -77,9 +78,13 @@ class CompositionController {
     const previewDrafts = this.app.featureManager
       ? this.app.featureManager.registry.list().filter(item => item.hostPresent === false && item.previewPayload && !item.wasHostPresent)
       : [];
-    const previousCompId = this.app.activeCompId;
+    const previousCompId = this._lastLoadedCompId;
     this.app.activeCompId = compId;
+    this._lastLoadedCompId = compId || null;
     if (String(previousCompId || '') !== String(compId || '')) {
+      if (this.app.livePatcher && typeof this.app.livePatcher.cancelAll === 'function') {
+        this.app.livePatcher.cancelAll();
+      }
       const ws = this.app.studioWorkspace || (this.app.systemContext && this.app.systemContext.workspace);
       if (ws && typeof ws.closeAll === 'function') {
         ws.closeAll({ cancelling: true });
@@ -89,6 +94,10 @@ class CompositionController {
           if (m && m.isOpen && typeof m.close === 'function') m.close({ cancelling: true });
         });
       }
+      ['cameraMotionModal', 'colorPaletteModal', 'labelStudioModal'].forEach((k) => {
+        const m = this.app[k];
+        if (m && (m.isOpen || m._isOpen) && typeof m.close === 'function') m.close({ cancelling: true });
+      });
     }
     this.cancelPendingSave();
     if (this.app.syncManager) {
@@ -137,8 +146,27 @@ class CompositionController {
         bearing: Number.isFinite(Number(liveCamera.bearing)) ? Number(liveCamera.bearing) : state.bearing
       }) : state;
       this.hydrate(mergedState, compId);
-      if (state.colorPalette && this.app.colorPaletteService && typeof this.app.colorPaletteService.restoreForComposition === 'function') {
-        try { this.app.colorPaletteService.restoreForComposition(state.colorPalette); } catch (_palRestErr) {}
+      if (this.app.colorPaletteService && typeof this.app.colorPaletteService.restoreForComposition === 'function') {
+        let aeThemeMeta = null;
+        if (typeof this.app.colorPaletteService.readFromAEController === 'function' && this.app.aeBridge) {
+          try {
+            const aeCtrl = await this.app.colorPaletteService.readFromAEController(this.app);
+            if (aeCtrl && aeCtrl.found && aeCtrl.tokens) {
+              aeThemeMeta = {
+                id: aeCtrl.themeId || (typeof state.colorPalette === 'string' ? state.colorPalette : (state.colorPalette && state.colorPalette.id)) || `ae-comp-${compId}`,
+                name: aeCtrl.themeName || 'AE Composition Theme',
+                tone: aeCtrl.tone || undefined,
+                tokens: aeCtrl.tokens,
+                styleDna: aeCtrl.styleDna || undefined,
+                mapStyle: aeCtrl.grade ? { grade: aeCtrl.grade } : undefined
+              };
+            }
+          } catch (_aeReadErr) {}
+        }
+        try {
+          // Prefer live AE OpenGeo Theme Controller if present, else saved comp metadata, else clean default (never leak prior comp's theme!)
+          this.app.colorPaletteService.restoreForComposition(aeThemeMeta || state.colorPalette || null);
+        } catch (_palRestErr) {}
       }
       if (state.labelProfiles && this.app.labelStyleService && typeof this.app.labelStyleService.restoreForComposition === 'function') {
         try { this.app.labelStyleService.restoreForComposition(state.labelProfiles); } catch (_lblRestErr) {}

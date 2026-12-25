@@ -16,6 +16,7 @@
     "FeatureManager",
     "FeatureOverlayLayer",
     "SceneContextRenderer",
+    "LayersPanelInteractions",
     "LayersPanel",
     "FeatureLivePatchBridge",
     "FeatureGeometryConverter",
@@ -34,6 +35,7 @@
       "js/core/GeoJSONEngine.js",
       "js/overlays/FeatureOverlayLayer.js",
       "js/overlays/SceneContextRenderer.js",
+      "js/ui/LayersPanelInteractions.js",
       "js/ui/LayersPanel.js",
       "js/core/FeatureLivePatchBridge.js",
       "js/core/FeatureGeometryConverter.js",
@@ -57,6 +59,8 @@
       "feature.normalizeControls",
       "feature.visibility",
       "feature.updateStyle",
+      "feature.setColorLock",
+      "feature.reorderStack",
       "feature.delete"
     ]
   },
@@ -67,6 +71,7 @@
   "tests": [
     "systems/07-feature-registry/tests/feature-registry.isolation.test.js",
     "scripts/tests/vector/vector-rigging.test.js",
-    "scripts/tests/vector/continents-and-transforms.test.js"
+    "scripts/tests/vector/continents-and-transforms.test.js",
+    "scripts/tests/vector/vector-stroke-precision.test.js"
   ]
 }

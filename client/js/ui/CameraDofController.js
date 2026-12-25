@@ -22,9 +22,9 @@
 
   function hasOpenBlockingModal() {
     if (typeof document === 'undefined' || !document.querySelectorAll) return false;
-    const modals = document.querySelectorAll('.modal-overlay.visible, .og-modal-overlay.visible, #opengeo-dialog.visible, .cm-overlay.visible');
+    const modals = document.querySelectorAll('.og-studio-overlay.visible, .geojson-modal-overlay.visible, #project-maps-modal.visible, #vector-style-modal.visible, #merge-vector-modal.visible, #opengeo-dialog.visible, .cm-overlay.visible');
     if (modals && modals.length > 0) return true;
-    const ids = ['comp-settings-modal', 'provider-settings-modal', 'spatial-pin-modal', 'route-arc-modal', 'path-studio-modal', 'opengeo-dialog'];
+    const ids = ['comp-settings-modal', 'provider-settings-modal', 'spatial-pin-modal', 'route-arc-modal', 'path-studio-modal', 'geojson-import-modal', 'og-color-palette-modal', 'og-label-studio-modal', 'opengeo-dialog'];
     for (let i = 0; i < ids.length; i++) {
       const el = document.getElementById(ids[i]);
       if (el && (el.classList.contains('visible') || (el.style && el.style.display && el.style.display !== 'none'))) {
@@ -190,8 +190,14 @@
       if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.on === 'function') {
         this._eventUnsubs.push(
           globalEventBus.on('sync:compChanged', (data) => {
-            const compId = data && data.newId ? data.newId : this.app.activeCompId;
-            if (compId) this.syncFromHost(compId);
+            if (this._pushTimer) { clearTimeout(this._pushTimer); this._pushTimer = null; }
+            const compId = data && data.newId !== undefined ? data.newId : this.app.activeCompId;
+            if (compId) {
+              this.syncFromHost(compId);
+            } else {
+              this.state.enabled = false;
+              this._renderUI();
+            }
           })
         );
         this._eventUnsubs.push(
@@ -337,6 +343,7 @@
       }
       try {
         const res = await this.app.aeBridge.invoke('camera.getDof', { compId: targetCompId });
+        if (String(this.app.activeCompId || '') !== String(targetCompId)) return null;
         if (res && res.hasComp) {
           this._hydrateFromPayload(res);
         }

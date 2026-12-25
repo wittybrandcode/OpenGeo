@@ -56,27 +56,16 @@ class SettingsPanel {
     
     if (this.themeSelect) {
       this._handlers.themeChange = () => {
-        const theme = this.themeSelect.value;
-        document.documentElement.classList.toggle('theme-light', theme === 'light');
+        document.documentElement.classList.remove('theme-light');
         if (typeof globalEventBus !== 'undefined') {
-          globalEventBus.emit('settings:themeChanged', theme);
+          globalEventBus.emit('settings:themeChanged', 'dark');
         }
       };
       this.themeSelect.addEventListener('change', this._handlers.themeChange);
     }
   }
 
-  show() {
-    if (this.overlay) this.overlay.classList.add('visible');
-    if (this.panel) this.panel.classList.add('visible');
-  }
-
-  hide() {
-    if (this.overlay) this.overlay.classList.remove('visible');
-    if (this.panel) this.panel.classList.remove('visible');
-  }
-
-  updateState(source, tileSize, theme) {
+  updateState(source, tileSize, _theme) {
     if (this.sourceSelect) this.sourceSelect.value = source;
     
     if (this.sizeSelect) this.sizeSelect.value = String(tileSize);
@@ -84,9 +73,9 @@ class SettingsPanel {
       this.sizeRadios[i].checked = parseInt(this.sizeRadios[i].value, 10) === tileSize;
     }
     
+    document.documentElement.classList.remove('theme-light');
     if (this.themeSelect) {
-      this.themeSelect.value = theme;
-      document.documentElement.classList.toggle('theme-light', theme === 'light');
+      this.themeSelect.value = 'dark';
     }
     
     this.updateAttribution(source);

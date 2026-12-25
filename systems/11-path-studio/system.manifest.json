@@ -43,6 +43,7 @@
       "modules/path/pathStopsHost.jsx",
       "modules/path/pathRoadStylingHost.jsx",
       "modules/path/pathVehicleRigHost.jsx",
+      "modules/path/pathLivePatchHost.jsx",
       "modules/pathHost.jsx"
     ],
     "commands": [

@@ -72,6 +72,7 @@ function opengeoPathPatchLive(compId, featureId, patch) {
   return withUndoGroup('OpenGeo: Live Patch Path', function() {
     var updated = 0;
     var maxStopIdx = -1;
+    var refs = { primaryShape: null, guide: null, tracker: null, vehicle: null, counter: null, counterBg: null, stopLayers: {} };
     for (var scanIdx = 1; scanIdx <= comp.numLayers; scanIdx++) {
       var scanLayer = comp.layer(scanIdx);
       if (!scanLayer) continue;
@@ -91,6 +92,12 @@ function opengeoPathPatchLive(compId, featureId, patch) {
       if (cmt.indexOf(prefix) !== 0) continue;
       var role = cmt.substring(prefix.length);
       var fx = layer.property('ADBE Effect Parade');
+      if (role.indexOf('shape:') === 0 && !refs.primaryShape) refs.primaryShape = layer;
+      else if (role === 'guide') refs.guide = layer;
+      else if (role === 'tracker') refs.tracker = layer;
+      else if (role === 'vehicle') refs.vehicle = layer;
+      else if (role === 'counter') refs.counter = layer;
+      else if (role === 'counter_bg') refs.counterBg = layer;
 
       if (role === 'controller' && p.pathState && typeof p.pathState === 'object') {
         try {
@@ -157,24 +164,35 @@ function opengeoPathPatchLive(compId, featureId, patch) {
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyV) {} }
         updated++;
       } else if (role === 'counter') {
-        if (((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
+        if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) {
           try {
             var pCntSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (pCntSrc) {
               var pCntDoc = pCntSrc.value;
-              if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { pCntDoc.applyFill = true; pCntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-              if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) { pCntDoc.applyStroke = true; pCntDoc.strokeColor = [p.plateBg[0], p.plateBg[1], p.plateBg[2]]; }
+              pCntDoc.applyFill = true;
+              pCntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]];
               opengeoSetPropValueSafe(pCntSrc, comp, pCntDoc);
             }
           } catch (ePCnt) {}
         }
+        if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+          opengeoLabelPatchTextColorsInPlace(layer, comp, p.plateText, p.plateBg, p.strokeColor, p.strokeColor);
+        }
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyPC) {} }
+        updated++;
+      } else if (role === 'counter_bg') {
+        if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+          opengeoLabelPatchPlateColorsInPlace(layer, comp, p.plateBg, p.strokeColor, p.strokeColor);
+        }
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyPCBg) {} }
         updated++;
       } else if (role.indexOf('stop_') === 0) {
         var stopMatch = /^stop_(\d+)_(disc|label|bg)$/.exec(role);
         if (stopMatch) {
           var sIdx = parseInt(stopMatch[1], 10);
           var sKind = stopMatch[2];
+          if (!refs.stopLayers[sIdx]) refs.stopLayers[sIdx] = {};
+          refs.stopLayers[sIdx][sKind] = layer;
           var hasStops = (Object.prototype.toString.call(p.stops) === '[object Array]');
           var st = (hasStops && sIdx >= 0 && sIdx < p.stops.length) ? p.stops[sIdx] : null;
           var fbDiscCol = (st && (Object.prototype.toString.call(st.discColor) === '[object Array]'))
@@ -200,25 +218,31 @@ function opengeoPathPatchLive(compId, featureId, patch) {
             }
           } else if (sKind === 'label') {
             if (st) { try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSle) {} }
-            if ((st && typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) || ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
+            if ((st && typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) || ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3)) {
               try {
                 var stSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
                 if (stSrc) {
                   var stDoc = stSrc.value;
                   if (st && typeof st.name === 'string' && st.name.replace(/^\s+|\s+$/g, '')) stDoc.text = st.name.replace(/^\s+|\s+$/g, '');
                   if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { stDoc.applyFill = true; stDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-                  if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) {
-                    var stLight = (0.299 * p.plateBg[0] + 0.587 * p.plateBg[1] + 0.114 * p.plateBg[2]) > 0.65;
-                    stDoc.applyStroke = !stLight;
-                    stDoc.strokeWidth = stLight ? 0 : 3.5;
-                    if (!stLight) stDoc.strokeColor = [0.06, 0.09, 0.14];
-                  }
                   opengeoSetPropValueSafe(stSrc, comp, stDoc);
                 }
               } catch (eStTxt) {}
             }
+            if (fx) {
+              try { if (p.labelCornerRadius !== undefined && fx.property('Label Corner Radius')) opengeoSetPropValueSafe(fx.property('Label Corner Radius').property(1), comp, Math.max(0, Math.min(40, Number(p.labelCornerRadius)))); } catch (ePlcr) {}
+              try { if (p.labelPaddingX !== undefined && fx.property('Label Padding X')) opengeoSetPropValueSafe(fx.property('Label Padding X').property(1), comp, Math.max(2, Math.min(48, Number(p.labelPaddingX)))); } catch (ePlpx) {}
+              try { if (p.labelPaddingY !== undefined && fx.property('Label Padding Y')) opengeoSetPropValueSafe(fx.property('Label Padding Y').property(1), comp, Math.max(2, Math.min(32, Number(p.labelPaddingY)))); } catch (ePlpy) {}
+              try { if (p.labelBgOpacity !== undefined && fx.property('Label BG Opacity')) opengeoSetPropValueSafe(fx.property('Label BG Opacity').property(1), comp, Math.max(0, Math.min(100, Number(p.labelBgOpacity)))); } catch (ePlbo) {}
+            }
+            if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+              opengeoLabelPatchTextColorsInPlace(layer, comp, p.plateText, p.plateBg, fbDiscCol, fbDiscCol);
+            }
           } else if (sKind === 'bg') {
             if (st) { try { if (st.showLabel !== undefined) layer.enabled = st.showLabel !== false; } catch (eSbe) {} }
+            if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+              opengeoLabelPatchPlateColorsInPlace(layer, comp, p.plateBg, fbDiscCol, fbDiscCol);
+            }
             try {
               var pbgC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
               var pbgG = pbgC && (pbgC.property('Callout Plate') || pbgC.property(1));
@@ -243,6 +267,22 @@ function opengeoPathPatchLive(compId, featureId, patch) {
       } else if (p.autoShy !== undefined && role !== 'tracker') {
         try { layer.shy = p.autoShy !== false; } catch (eShyP) {}
       }
+    }
+    if (refs.primaryShape) {
+      var mapCtrlP = typeof findLayerByComment === 'function' ? findLayerByComment(comp, 'opengeo:controller') : null;
+      var mapLayerNameP = mapCtrlP ? mapCtrlP.name : 'Map';
+      if (typeof opengeoPathPatchRoadStylingInPlace === 'function') opengeoPathPatchRoadStylingInPlace(refs.primaryShape, comp, p);
+      if (p.geometryChanged === true && typeof opengeoPathPatchGeometryInPlace === 'function') opengeoPathPatchGeometryInPlace(comp, refs.primaryShape, refs, mapLayerNameP, p);
+      if (typeof opengeoPathPatchVehicleInPlace === 'function') opengeoPathPatchVehicleInPlace(comp, refs.primaryShape, refs.tracker, refs.vehicle, mapLayerNameP, p);
+      if (p.timingChanged === true && typeof opengeoPathPatchTimingInPlace === 'function') opengeoPathPatchTimingInPlace(refs.primaryShape, comp, p);
+      if (Object.prototype.toString.call(p.stops) === '[object Array]' && typeof opengeoPathPatchStopDiscStyleInPlace === 'function') {
+        for (var dsi = 0; dsi < p.stops.length; dsi++) {
+          if (p.stops[dsi] && p.stops[dsi].discStyleChanged === true && refs.stopLayers[dsi] && refs.stopLayers[dsi].disc) {
+            opengeoPathPatchStopDiscStyleInPlace(refs.stopLayers[dsi].disc, p.stops[dsi], p);
+          }
+        }
+      }
+      if (typeof opengeoPathPatchOptionalSubLayers === 'function') opengeoPathPatchOptionalSubLayers(comp, mapLayerNameP, refs.primaryShape, refs, prefix, p);
     }
     if (p.autoShy === true) { try { comp.hideShyLayers = true; } catch (eCompShyP) {} }
     return JSON.stringify({ featureId: cleanId, updated: updated });

@@ -192,8 +192,15 @@
         this._paletteUnsub = this.app.systemContext.palette.onChange((ev) => {
           if (ev && (ev.reason === 'favorite' || ev.reason === 'strict-toggle' || ev.reason === 'composition-restore')) return;
           if (palette) this._renderDynamicPinSwatches(palette);
-          if (!this._editingFeatureId && this.app.systemContext.palette.getTokens) {
-            const t = this.app.systemContext.palette.getTokens();
+          const palCtx = this.app.systemContext.palette;
+          const strict = typeof palCtx.isStrictEnforcement === 'function' ? palCtx.isStrictEnforcement() : true;
+          const editingItem = this._editingFeatureId && this.app.featureRegistry ? this.app.featureRegistry.get(this._editingFeatureId) : null;
+          if (editingItem && (editingItem.colorLocked === true || !strict)) {
+            if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender();
+            return;
+          }
+          if (palCtx.getTokens) {
+            const t = palCtx.getTokens();
             if (t && t.primary && typeof this._applyPinColorDom === 'function') this._applyPinColorDom(t.primary);
           }
           if (this.isOpen && this.canvasEditor) this.canvasEditor.scheduleRender();
@@ -390,11 +397,32 @@
 
     _startNewPin() {
       const lp = this.app && this.app.systemContext && this.app.systemContext.livePatch;
-      if (lp && this._editingFeatureId) lp.cancel(`pin:${this._editingFeatureId}`);
+      if (lp && this._editingFeatureId) {
+        lp.cancel(`pin:${this._editingFeatureId}`);
+        if (lp.setRebuildNeeded) lp.setRebuildNeeded(`pin:${this._editingFeatureId}`, false);
+      }
       this._editingFeatureId = null;
+      this._loadedPinHasGraphic = true;
+      this._loadedPinHasLabel = true;
       this.state.name = 'Spatial Pin';
-      const nameInput = typeof document !== 'undefined' ? document.getElementById('pin-name-input') : null;
-      if (nameInput) nameInput.value = this.state.name;
+      this.state.altitude = 0;
+      this.state.iconStyle = 'teardrop';
+      const byId = id => (typeof document !== 'undefined' ? document.getElementById(id) : null);
+      const nameInput = byId('pin-name-input'); if (nameInput) nameInput.value = this.state.name;
+      const altInput = byId('pin-altitude-input'); if (altInput) altInput.value = '0';
+      const optG = byId('pin-opt-graphic'); if (optG) optG.checked = true;
+      const optL = byId('pin-opt-label'); if (optL) optL.checked = true;
+      const optO = byId('pin-opt-orient'); if (optO) optO.checked = false;
+      const optM = byId('pin-opt-markers'); if (optM) optM.checked = true;
+      const optS = byId('pin-opt-autoshy'); if (optS) optS.checked = true;
+      const durI = byId('pin-duration-input'); if (durI) durI.value = '4';
+      if (typeof document !== 'undefined') {
+        const rad = document.querySelector('input[name="pin-scale-mode"][value="maintain"]');
+        if (rad) rad.checked = true;
+      }
+      const palCtx = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palCtx && typeof palCtx.getTokens === 'function' ? palCtx.getTokens() : {};
+      if (palT.primary && typeof this._applyPinColorDom === 'function') this._applyPinColorDom(palT.primary);
       this._syncModeUI();
       this._renderPinManagerList();
       if (this.canvasEditor) this.canvasEditor.scheduleRender();
@@ -406,6 +434,9 @@
       if (lp && this._editingFeatureId && this._editingFeatureId !== pin.id) lp.cancel(`pin:${this._editingFeatureId}`);
       this._editingFeatureId = pin.id;
       const pm = pin.pinMeta || {};
+      this._loadedPinHasGraphic = pm.attachGraphic !== false;
+      this._loadedPinHasLabel = pm.attachLabel !== false;
+      this.state.iconStyle = pm.iconStyle || 'teardrop';
       this.state.name = pin.name || 'Spatial Pin';
       if (pin.anchor && Number.isFinite(Number(pin.anchor.lat)) && Number.isFinite(Number(pin.anchor.lng))) {
         this.state.lat = Number(Number(pin.anchor.lat).toFixed(5));
@@ -428,6 +459,9 @@
       }
       if (typeof this._applyPinColorDom === 'function') this._applyPinColorDom(pm.color || '#1473e6');
       this._syncCoordsDom();
+      const palCtx = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palCtx && typeof palCtx.getTokens === 'function' ? palCtx.getTokens() : {};
+      if (palT.primary && typeof this._applyPinColorDom === 'function') this._applyPinColorDom(palT.primary);
       this._syncModeUI();
       this._renderPinManagerList();
       if (pin.anchor && this.canvasEditor) {
@@ -514,6 +548,11 @@
       if (!lp || !lp.isEnabled()) return;
       const existing = app.featureRegistry && typeof app.featureRegistry.get === 'function' ? app.featureRegistry.get(fid) : null;
       if (!existing || existing.hostPresent === false) return;
+      const previewPatch = this._readPinFormOptions(fid);
+      const needsRebuild = (previewPatch.attachGraphic && this._loadedPinHasGraphic === false)
+        || (previewPatch.attachLabel && this._loadedPinHasLabel === false);
+      if (lp.setRebuildNeeded) lp.setRebuildNeeded(`pin:${fid}`, needsRebuild);
+      if (needsRebuild) return;
 
       lp.schedule(`pin:${fid}`, async () => {
         if (this._editingFeatureId !== fid || !app.activeCompId) return false;
@@ -544,10 +583,18 @@
         ? app.featureRegistry.get(this._editingFeatureId) : null;
 
       try {
-        if (existing && existing.hostPresent !== false && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
+        const draftPatch = existing ? this._readPinFormOptions(existing.id) : null;
+        const needsRebuild = Boolean(existing && draftPatch && (
+          (draftPatch.attachGraphic && this._loadedPinHasGraphic === false)
+          || (draftPatch.attachLabel && this._loadedPinHasLabel === false)
+        ));
+        if (existing && !needsRebuild && existing.hostPresent !== false && app.spatialPin && typeof app.spatialPin.patchPinLive === 'function') {
           const lp = app.systemContext && app.systemContext.livePatch;
-          if (lp) lp.cancel(`pin:${existing.id}`);
-          const patch = this._readPinFormOptions(existing.id);
+          if (lp) {
+            lp.cancel(`pin:${existing.id}`);
+            if (lp.setRebuildNeeded) lp.setRebuildNeeded(`pin:${existing.id}`, false);
+          }
+          const patch = draftPatch;
           await app.spatialPin.patchPinLive(app.activeCompId, existing.id, patch);
           if (app.featureManager && typeof app.featureManager.registerPin === 'function') {
             app.featureManager.registerPin(Object.assign({}, patch, { hostPresent: true }));
@@ -557,6 +604,9 @@
           if (this.canvasEditor) this.canvasEditor.scheduleRender();
           globalEventBus.emit('toast:show', { message: `Updated Spatial Pin "${patch.name}" live in AE!`, type: 'success' });
           return;
+        }
+        if (existing && needsRebuild && app.featureManager && typeof app.featureManager.deleteFeature === 'function') {
+          await app.featureManager.deleteFeature(existing.id);
         }
 
         const rawName = (byId('pin-name-input') && byId('pin-name-input').value.trim()) || 'Spatial Pin';

@@ -112,6 +112,8 @@
         previewCanvas: 'og-lbl-preview-canvas', catDesc: 'og-lbl-cat-desc',
         plateGrid: 'og-lbl-plate-grid', motionSelect: 'og-lbl-motion-select',
         motionDur: 'og-lbl-motion-dur', motionDurVal: 'og-lbl-motion-dur-val',
+        displayDur: 'og-lbl-display-dur', displayDurVal: 'og-lbl-display-dur-val',
+        useMarkers: 'og-lbl-use-markers', fadeOut: 'og-lbl-fade-out',
         orientSelect: 'og-lbl-orient-select', accentSide: 'og-lbl-accent-side',
         fontSize: 'og-lbl-font-size', fontSizeVal: 'og-lbl-font-size-val',
         tracking: 'og-lbl-tracking', trackingVal: 'og-lbl-tracking-val',
@@ -119,7 +121,7 @@
         padY: 'og-lbl-pad-y', padYVal: 'og-lbl-pad-y-val',
         cornerR: 'og-lbl-corner-r', cornerRVal: 'og-lbl-corner-r-val',
         bgOpacity: 'og-lbl-bg-opacity', bgOpacityVal: 'og-lbl-bg-opacity-val',
-        borderW: 'og-lbl-border-w', borderWVal: 'og-lbl-border-w-val',
+        borderW: 'og-lbl-border-w', borderWVal: 'og-lbl-border-w-val', borderAlign: 'og-lbl-border-align', borderJoin: 'og-lbl-border-join',
         uppercase: 'og-lbl-uppercase', leaderRow: 'og-lbl-leader-row',
         leaderX: 'og-lbl-leader-x', leaderXVal: 'og-lbl-leader-x-val',
         leaderY: 'og-lbl-leader-y', leaderYVal: 'og-lbl-leader-y-val',
@@ -157,11 +159,13 @@
       this._listen(el.cancelBtn, 'click', () => this.close());
       this._listen(el.modal, 'click', (e) => { if (e.target === el.modal) this.close(); });
       this._listen(document, 'keydown', (e) => {
-        if (this.isOpen && e.key === 'Escape') {
-          e.preventDefault();
-          if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-          this.close();
-        }
+        if (!this.isOpen || e.key !== 'Escape') return;
+        const dlg = document.getElementById('opengeo-dialog');
+        if (dlg && dlg.classList.contains('visible')) return;
+        if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('og-range-num')) return;
+        e.preventDefault();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+        this.close();
       }, true);
 
       if (el.catTabs) {
@@ -220,6 +224,9 @@
       };
 
       bindSlider(el.motionDur, el.motionDurVal, 'motionDuration', (n) => `${n.toFixed(2)}s`, true);
+      bindSlider(el.displayDur, el.displayDurVal, 'displayDuration', (n) => `${n.toFixed(1)}s`);
+      this._listen(el.useMarkers, 'change', () => patch({ useMarkers: Boolean(el.useMarkers.checked) }));
+      this._listen(el.fadeOut, 'change', () => patch({ fadeOut: Boolean(el.fadeOut.checked) }));
       bindSlider(el.fontSize, el.fontSizeVal, 'fontSize', (n) => `${Math.round(n)}px`);
       bindSlider(el.tracking, el.trackingVal, 'tracking', (n) => `${Math.round(n)}`);
       bindSlider(el.padX, el.padXVal, 'paddingX', (n) => `${Math.round(n)}px`);
@@ -227,6 +234,8 @@
       bindSlider(el.cornerR, el.cornerRVal, 'cornerRadius', (n) => `${Math.round(n)}px`);
       bindSlider(el.bgOpacity, el.bgOpacityVal, 'bgOpacity', (n) => `${Math.round(n)}%`);
       bindSlider(el.borderW, el.borderWVal, 'borderWidth', (n) => `${n.toFixed(1)}px`);
+      this._listen(el.borderAlign, 'change', () => patch({ borderAlign: el.borderAlign.value }));
+      this._listen(el.borderJoin, 'change', () => patch({ borderJoin: el.borderJoin.value }));
       bindSlider(el.leaderX, el.leaderXVal, 'leaderX', (n) => `${Math.round(n)}px`);
       bindSlider(el.leaderY, el.leaderYVal, 'leaderY', (n) => `${Math.round(n)}px`);
 
@@ -287,6 +296,8 @@
 
     _getActiveColors() {
       const t = this._palette && typeof this._palette.getTokens === 'function' ? this._palette.getTokens() : {};
+      const plateBg = t.plateBg || '#0b0f17';
+      const plateText = t.plateText || '#ffffff';
       const accentByCat = {
         region: t.primary || '#10b981',
         location: t.primary || '#10b981',
@@ -294,11 +305,15 @@
         pathStop: t.waypoint || '#38bdf8',
         routeHud: t.secondary || '#f59e0b'
       };
+      const rawAccent = accentByCat[this._activeCat] || t.primary || '#10b981';
+      const safeAccent = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+        ? ColorPaletteCatalog.resolveContrastingAccent(rawAccent, plateBg, plateText)
+        : rawAccent;
       return {
-        accent: accentByCat[this._activeCat] || t.primary || '#10b981',
+        accent: safeAccent,
         secondary: t.secondary || '#f59e0b',
-        plateBg: t.plateBg || '#0b0f17',
-        plateText: t.plateText || '#ffffff',
+        plateBg,
+        plateText,
         stroke: t.stroke || '#ffffff'
       };
     }
@@ -469,6 +484,9 @@
         if (valEl) valEl.textContent = txt;
       };
       setR(el.motionDur, el.motionDurVal, p.motionDuration, `${Number(p.motionDuration).toFixed(2)}s`);
+      setR(el.displayDur, el.displayDurVal, p.displayDuration || 4.0, `${Number(p.displayDuration || 4.0).toFixed(1)}s`);
+      if (el.useMarkers) el.useMarkers.checked = p.useMarkers !== false;
+      if (el.fadeOut) el.fadeOut.checked = p.fadeOut !== false;
       setR(el.fontSize, el.fontSizeVal, p.fontSize, `${p.fontSize}px`);
       setR(el.tracking, el.trackingVal, p.tracking, `${p.tracking}`);
       setR(el.padX, el.padXVal, p.paddingX, `${p.paddingX}px`);
@@ -476,6 +494,8 @@
       setR(el.cornerR, el.cornerRVal, p.cornerRadius, `${p.cornerRadius}px`);
       setR(el.bgOpacity, el.bgOpacityVal, p.bgOpacity, `${p.bgOpacity}%`);
       setR(el.borderW, el.borderWVal, p.borderWidth, `${Number(p.borderWidth).toFixed(1)}px`);
+      if (el.borderAlign) el.borderAlign.value = p.borderAlign || 'center';
+      if (el.borderJoin) el.borderJoin.value = p.borderJoin || 'round';
       setR(el.leaderX, el.leaderXVal, p.leaderX, `${p.leaderX}px`);
       setR(el.leaderY, el.leaderYVal, p.leaderY, `${p.leaderY}px`);
 
@@ -595,6 +615,7 @@
       const displayTxt = p.uppercase && !isRtl ? rawTxt.toUpperCase() : rawTxt;
       const previewFontPx = Math.max(12, Math.min(34, Math.round(p.fontSize * 0.78)));
       ctx.font = `700 ${previewFontPx}px "Segoe UI", "Inter", sans-serif`;
+      try { ctx.direction = isRtl ? 'rtl' : 'ltr'; } catch (_dirErr) {}
       const trackingPx = (Number(p.tracking) || 0) * 0.02;
       const textMetrics = ctx.measureText(displayTxt);
       const tw = textMetrics.width + Math.max(0, displayTxt.length - 1) * trackingPx;
@@ -772,6 +793,11 @@
     _importJsonFile(e) {
       const file = e && e.target && e.target.files && e.target.files[0];
       if (!file || !this._service) return;
+      if (Number(file.size) > 256 * 1024) {
+        this._toast('Label profile JSON exceeds the 256 KB safety limit.', 'error');
+        if (e.target) e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         try {

@@ -9,6 +9,19 @@
             <i data-lucide="upload"></i>
             <span class="geojson-upload-label">Upload New</span>
           </button>
+          <button type="button" class="toolbar-btn geojson-save-lib-btn" id="geojson-save-library-btn" style="display: none;" title="Save current GeoJSON to your local reusable library" aria-label="Save GeoJSON to local library">
+            <i data-lucide="bookmark"></i>
+            <span id="geojson-save-lib-label">Save</span>
+          </button>
+          <button type="button" class="toolbar-btn geojson-lib-btn" id="geojson-library-btn" title="Open Local GeoJSON Library (reuse saved maps across projects)" aria-label="Open Local GeoJSON Library">
+            <i data-lucide="library"></i>
+            <span>Library</span>
+            <span class="geojson-lib-badge" id="geojson-library-count-badge" style="display: none;">0</span>
+          </button>
+          <button type="button" class="toolbar-btn geojson-region-search-btn" id="geojson-region-search-btn" title="Search any municipality, district, city, or region boundary" aria-label="Search regions and municipalities">
+            <i data-lucide="map-pinned"></i>
+            <span>Regions</span>
+          </button>
           <select id="geojson-active-map-select" class="geojson-map-switcher" style="display: none;" title="Switch between added GeoJSON maps in this composition" aria-label="Switch added GeoJSON map"></select>
           <span id="geojson-edit-mode-badge" class="geojson-edit-badge" style="display: none;" title="Editing existing GeoJSON map in-place">Editing</span>
           <span class="geojson-brand-dot" title="GeoJSON Import &amp; Map Selector">
@@ -38,7 +51,7 @@
           <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-out" title="Zoom out" aria-label="Zoom out">
             <i data-lucide="zoom-out"></i>
           </button>
-          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-scene-refs-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins)" aria-label="Project Scene reference layers">
+          <button type="button" class="toolbar-btn geojson-map-tool-btn geojson-scene-refs-btn" id="geojson-scene-refs-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins)" aria-label="Project Scene reference layers">
             <i data-lucide="layers"></i>
             <span>Scene</span>
           </button>
@@ -116,6 +129,20 @@
         </div>
       </div>
 
+      <!-- Admin Subdivisions Context Bar (shown only when a country's ADM1/ADM2 dataset is loaded) -->
+      <div class="geojson-admin-context-bar" id="geojson-admin-context-bar" style="display:none;" role="region" aria-label="Country administrative subdivisions controls">
+        <div class="geojson-admin-context-info">
+          <span class="geojson-admin-title" id="geojson-admin-title">Country Regions</span>
+          <span class="geojson-admin-badge" id="geojson-admin-source-badge">geoBoundaries</span>
+        </div>
+        <div class="geojson-admin-context-actions">
+          <button type="button" class="geojson-admin-level-btn active" id="geojson-admin-adm1-btn" aria-pressed="true" title="Load first-level subdivisions (States / Provinces / Wilayas)">ADM1 States</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-adm2-btn" aria-pressed="false" title="Load second-level subdivisions (Districts / Counties)">ADM2 Districts</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-adm3-btn" aria-pressed="false" title="Load third-level subdivisions (Communes / Municipalities)">ADM3 Communes</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-refresh-btn" title="Force re-download from geoBoundaries (bypass cache)">Refresh</button>
+        </div>
+      </div>
+
       <!-- Full-Space Map + Persistent Right Selected Maps Panel + Search Drawer -->
       <div class="geojson-modal-body geojson-split-body">
         <!-- Interactive Selection Map Pane -->
@@ -131,6 +158,14 @@
                 <i data-lucide="folder-open"></i>
                 <span>Open GeoJSON File...</span>
               </button>
+              <div class="geojson-empty-country-picker" id="geojson-empty-country-picker">
+                <input type="text" class="geojson-empty-country-input" id="geojson-empty-country-input" list="geojson-empty-country-list" placeholder="Or pick a country (e.g. Algeria, DZA)..." aria-label="Pick a country to load its states">
+                <datalist id="geojson-empty-country-list"></datalist>
+                <button type="button" class="geojson-empty-country-btn" id="geojson-empty-country-load-btn" title="Download states / provinces GeoJSON for this country">Load States</button>
+              </div>
+              <button type="button" class="geojson-empty-region-btn" id="geojson-empty-region-search-btn" title="Search any continent, municipality, commune, district, or city boundary">Search Any Continent / Municipality / Region...</button>
+              <div class="geojson-empty-continents-quick" id="geojson-empty-continents-quick" style="display:none;"></div>
+              <div class="geojson-empty-lib-quick" id="geojson-empty-library-quick" style="display:none;"></div>
             </div>
           </div>
           <div class="geojson-map-hover-badge" id="geojson-map-hover-badge">Click regions on map to select • Shift+Drag to box select</div>
@@ -153,6 +188,41 @@
             </div>
           </aside>
         </div>
+
+        <!-- Slide-Over Local Reusable GeoJSON Library Drawer -->
+        <aside class="geojson-library-drawer" id="geojson-library-drawer" style="display:none;" aria-label="Local GeoJSON Library">
+          <div class="geojson-lib-header">
+            <div class="geojson-lib-heading">
+              <span class="geojson-lib-title">LOCAL GEOJSON LIBRARY</span>
+              <span class="geojson-lib-stats" id="geojson-lib-stats">0 files · 0 B</span>
+            </div>
+            <button type="button" class="geojson-lib-close-btn" id="geojson-lib-close-btn" title="Close Library" aria-label="Close Library">×</button>
+          </div>
+          <div class="geojson-lib-controls">
+            <input type="text" class="geojson-lib-search" id="geojson-lib-search" placeholder="Search saved GeoJSON...">
+            <button type="button" class="geojson-lib-fav-filter" id="geojson-lib-fav-filter" title="Show favorites only" aria-label="Filter favorites" aria-pressed="false">★</button>
+          </div>
+          <button type="button" class="geojson-lib-save-selected-btn" id="geojson-lib-save-selected-btn" style="display:none;" title="Save only currently selected regions as a reusable library preset" aria-label="Save selected regions to library">Save Selected</button>
+          <div class="geojson-lib-list" id="geojson-lib-list"></div>
+          <div class="geojson-lib-note">Stored compressed locally across all AE projects</div>
+        </aside>
+
+        <!-- Slide-Over Region & Municipality Boundary Search Drawer -->
+        <aside class="geojson-library-drawer geojson-region-drawer" id="geojson-region-search-drawer" style="display:none;" aria-label="Search Regions and Municipalities">
+          <div class="geojson-lib-header">
+            <div class="geojson-lib-heading">
+              <span class="geojson-lib-title">CONTINENTS, REGIONS &amp; MUNICIPALITIES</span>
+              <span class="geojson-lib-stats" id="geojson-region-search-status">Search any continent, commune, city, or district</span>
+            </div>
+            <button type="button" class="geojson-lib-close-btn" id="geojson-region-drawer-close-btn" title="Close Region Search" aria-label="Close Region Search">×</button>
+          </div>
+          <div class="geojson-lib-controls">
+            <input type="text" class="geojson-lib-search" id="geojson-region-search-input" dir="auto" placeholder="e.g. Africa, أوروبا, بلدية باب الزوار, Lyon...">
+            <button type="button" class="geojson-empty-country-btn geojson-region-submit-btn" id="geojson-region-search-submit-btn" title="Search OpenStreetMap regions">Search</button>
+          </div>
+          <div class="geojson-lib-list" id="geojson-region-search-results"></div>
+          <div class="geojson-lib-note">OpenStreetMap Nominatim · Cached locally for offline reuse</div>
+        </aside>
 
         <!-- Collapsible Slide-Over All-Features Catalog Drawer -->
         <div class="geojson-modal-picker-pane" id="geojson-picker-drawer">

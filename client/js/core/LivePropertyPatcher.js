@@ -20,6 +20,7 @@
         : (typeof localStorage !== 'undefined' ? localStorage : null);
       this._enabled = this._loadEnabled();
       this._channels = new Map();
+      this._rebuildNeededChannels = new Set();
       this._listeners = new Set();
       this._activeCount = 0;
       this._lastError = null;
@@ -61,6 +62,30 @@
       return this._activeCount > 0;
     }
 
+    setRebuildNeeded(channelKey, needed) {
+      const key = String(channelKey || 'default');
+      const had = this._rebuildNeededChannels.has(key);
+      const next = Boolean(needed);
+      if (next === had) return next;
+      if (next) this._rebuildNeededChannels.add(key);
+      else this._rebuildNeededChannels.delete(key);
+      this._emitState();
+      return next;
+    }
+
+    isRebuildNeeded(channelKey) {
+      if (channelKey !== undefined && channelKey !== null) {
+        return this._rebuildNeededChannels.has(String(channelKey));
+      }
+      return this._rebuildNeededChannels.size > 0;
+    }
+
+    clearAllRebuildNeeded() {
+      if (!this._rebuildNeededChannels.size) return;
+      this._rebuildNeededChannels.clear();
+      this._emitState();
+    }
+
     onChange(listener) {
       if (typeof listener !== 'function') return () => {};
       this._listeners.add(listener);
@@ -71,6 +96,7 @@
       const snap = {
         enabled: this._enabled,
         syncing: this._activeCount > 0,
+        rebuildNeeded: this._rebuildNeededChannels.size > 0,
         activeCount: this._activeCount,
         lastError: this._lastError
       };
@@ -158,7 +184,9 @@
     }
 
     cancel(key) {
-      const ch = this._channels.get(String(key || 'default'));
+      const id = String(key || 'default');
+      const ch = this._channels.get(id);
+      if (this._rebuildNeededChannels.delete(id)) this._emitState();
       if (!ch) return;
       if (ch.timer) {
         clearTimeout(ch.timer);
@@ -176,6 +204,7 @@
       for (const key of this._channels.keys()) {
         this.cancel(key);
       }
+      this.clearAllRebuildNeeded();
     }
 
     dispose() {

@@ -456,7 +456,7 @@ function opengeoBuildCameraFollowExpression(options) {
     '    var worldPos = null;\n' +
     '    var hasCamRetimingMarkers = false;\n' +
     '    try {\n' +
-    '      var mkCtrl = ' + ctrlVar + '.marker;\n' +
+    '      var mkCtrl = (typeof ' + ctrlVar + ' !== "undefined" && ' + ctrlVar + ') ? ' + ctrlVar + '.marker : ((typeof map !== "undefined" && map) ? map.marker : null);\n' +
     '      if (mkCtrl && mkCtrl.numKeys >= 2) {\n' +
     '        var fIn = false, fOut = false;\n' +
     '        for (var mkI = 1; mkI <= mkCtrl.numKeys; mkI++) {\n' +

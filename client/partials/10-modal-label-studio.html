@@ -1,204 +1,283 @@
-  <!-- Modal: Centralized Label & Callout Studio (Ring 0: 00-platform-kernel) -->
-  <div class="og-studio-overlay og-lbl-overlay" id="og-label-studio-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="og-lbl-modal-title">
-    <div class="og-lbl-dialog">
-      <div class="og-studio-topbar">
-        <div class="og-studio-title-group">
-          <div class="og-studio-badge"><i data-lucide="tag"></i></div>
-          <h3 class="og-studio-title" id="og-lbl-modal-title">Label &amp; Callout Studio</h3>
-          <span class="og-studio-metrics" id="og-lbl-active-badge">Regions &amp; GeoJSON</span>
-        </div>
-        <div class="og-studio-topbar-actions">
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-reset-btn" title="Reset active label category to default broadcast style">
-            <i data-lucide="rotate-ccw"></i>
-            <span>Reset Type</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-import-btn" title="Import OpenGeo label profiles JSON">
-            <i data-lucide="upload"></i>
-            <span>Import</span>
-          </button>
-          <input type="file" id="og-lbl-import-input" accept=".json,application/json" style="display: none;">
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-export-btn" title="Export all 5 label category profiles as JSON">
-            <i data-lucide="download"></i>
-            <span>Export</span>
-          </button>
-          <button type="button" class="og-studio-close-btn" id="og-lbl-close-btn" title="Close Label & Callout Studio" aria-label="Close Label & Callout Studio">
-            <i data-lucide="x"></i>
-          </button>
-        </div>
+<!-- Modal: Centralized Label & Callout Studio (Ring 0: 00-platform-kernel) -->
+<div class="og-studio-overlay og-lbl-overlay" id="og-label-studio-modal" style="display: none;" role="dialog"
+  aria-modal="true" aria-labelledby="og-lbl-modal-title">
+  <div class="og-lbl-dialog">
+    <div class="og-studio-topbar">
+      <div class="og-studio-title-group">
+        <div class="og-studio-badge"><i data-lucide="tag"></i></div>
+        <h3 class="og-studio-title" id="og-lbl-modal-title">Label &amp; Callout Studio</h3>
+        <span class="og-studio-metrics" id="og-lbl-active-badge">Regions &amp; GeoJSON</span>
       </div>
-
-      <!-- 5 Independent Label Category Tabs -->
-      <div class="og-lbl-cat-bar" id="og-lbl-cat-tabs" role="tablist" aria-label="Label categories">
-        <button type="button" class="og-lbl-cat-tab active" data-lbl-cat="region" role="tab" aria-selected="true" title="Style labels for Countries, Continents & GeoJSON polygons">
-          <i data-lucide="map"></i>
-          <span class="og-lbl-cat-name">Regions</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="region">Accent Bar</span>
+      <div class="og-studio-topbar-actions">
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-reset-btn"
+          title="Reset active label category to default broadcast style">
+          <i data-lucide="rotate-ccw"></i>
+          <span>Reset Type</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="location" role="tab" aria-selected="false" title="Style labels for Spatial Pins & georeferenced landmarks">
-          <i data-lucide="map-pin"></i>
-          <span class="og-lbl-cat-name">Locations</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="location">Pointer</span>
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-import-btn"
+          title="Import OpenGeo label profiles JSON">
+          <i data-lucide="upload"></i>
+          <span>Import</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeEndpoint" role="tab" aria-selected="false" title="Style labels for Route Arc Origin (A) & Destination (B)">
-          <i data-lucide="navigation"></i>
-          <span class="og-lbl-cat-name">Endpoints</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="routeEndpoint">Box</span>
+        <input type="file" id="og-lbl-import-input" accept=".json,application/json" style="display: none;">
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-export-btn"
+          title="Export all 5 label category profiles as JSON">
+          <i data-lucide="download"></i>
+          <span>Export</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="pathStop" role="tab" aria-selected="false" title="Style labels for Ground Path stops & waypoints">
-          <i data-lucide="route"></i>
-          <span class="og-lbl-cat-name">Path Stops</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="pathStop">Box</span>
-        </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeHud" role="tab" aria-selected="false" title="Style live KM distance counter & route info HUD badges">
-          <i data-lucide="gauge"></i>
-          <span class="og-lbl-cat-name">Info HUD</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="routeHud">Box</span>
+        <button type="button" class="og-studio-close-btn" id="og-lbl-close-btn" title="Close Label & Callout Studio"
+          aria-label="Close Label & Callout Studio">
+          <i data-lucide="x"></i>
         </button>
       </div>
+    </div>
 
-      <div class="og-lbl-workspace">
-        <!-- Live Animated Preview Stage -->
-        <div class="og-lbl-preview-wrap">
-          <div class="og-lbl-preview-toolbar">
-            <div class="og-pal-bg-switcher" id="og-lbl-bg-switcher" role="group" aria-label="Preview map backdrop">
-              <button type="button" class="og-pal-bg-btn active" data-bg="auto" title="Match active Theme Studio backdrop">Auto</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="satellite" title="Preview callout over satellite imagery">Satellite</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="dark" title="Preview callout over dark map">Dark</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="light" title="Preview callout over light editorial map">Light</button>
-            </div>
-            <div class="og-lbl-preview-controls">
-              <input type="text" class="og-studio-input og-lbl-sample-input" id="og-lbl-sample-text" value="ALGERIA / الجزائر" maxlength="42" title="Test live callout sizing and RTL/LTR auto-alignment with any Arabic or English text" placeholder="Preview text...">
-              <button type="button" class="og-studio-tiny-btn" id="og-lbl-rtl-sample-btn" title="Toggle sample text between Arabic (RTL) and English (LTR)">AR / EN</button>
-              <button type="button" class="og-studio-tiny-btn og-lbl-play-btn" id="og-lbl-play-btn" title="Replay IN motion preset animation in preview">
-                <i data-lucide="play"></i>
-                <span>Play Motion</span>
-              </button>
-            </div>
+    <!-- 5 Independent Label Category Tabs -->
+    <div class="og-lbl-cat-bar" id="og-lbl-cat-tabs" role="tablist" aria-label="Label categories">
+      <button type="button" class="og-lbl-cat-tab active" data-lbl-cat="region" role="tab" aria-selected="true"
+        title="Style labels for Countries, Continents & GeoJSON polygons">
+        <i data-lucide="map"></i>
+        <span class="og-lbl-cat-name">Regions</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="region">Accent Bar</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="location" role="tab" aria-selected="false"
+        title="Style labels for Spatial Pins & georeferenced landmarks">
+        <i data-lucide="map-pin"></i>
+        <span class="og-lbl-cat-name">Locations</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="location">Pointer</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeEndpoint" role="tab" aria-selected="false"
+        title="Style labels for Route Arc Origin (A) & Destination (B)">
+        <i data-lucide="navigation"></i>
+        <span class="og-lbl-cat-name">Endpoints</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="routeEndpoint">Box</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="pathStop" role="tab" aria-selected="false"
+        title="Style labels for Ground Path stops & waypoints">
+        <i data-lucide="route"></i>
+        <span class="og-lbl-cat-name">Path Stops</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="pathStop">Box</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeHud" role="tab" aria-selected="false"
+        title="Style live KM distance counter & route info HUD badges">
+        <i data-lucide="gauge"></i>
+        <span class="og-lbl-cat-name">Info HUD</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="routeHud">Box</span>
+      </button>
+    </div>
+
+    <div class="og-lbl-workspace">
+      <!-- Live Animated Preview Stage -->
+      <div class="og-lbl-preview-wrap">
+        <div class="og-lbl-preview-toolbar">
+          <div class="og-pal-bg-switcher" id="og-lbl-bg-switcher" role="group" aria-label="Preview map backdrop">
+            <button type="button" class="og-pal-bg-btn active" data-bg="auto"
+              title="Match active Theme Studio backdrop">Auto</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="satellite"
+              title="Preview callout over satellite imagery">Satellite</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="dark"
+              title="Preview callout over dark map">Dark</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="light"
+              title="Preview callout over light editorial map">Light</button>
           </div>
-          <canvas class="og-lbl-preview-canvas" id="og-lbl-preview-canvas" width="640" height="156"></canvas>
-          <div class="og-lbl-cat-desc" id="og-lbl-cat-desc">Countries, continents, states &amp; GeoJSON polygons — dynamic AE sourceRectAtTime vector callout + IN/OUT markers.</div>
+          <div class="og-lbl-preview-controls">
+            <input type="text" class="og-studio-input og-lbl-sample-input" id="og-lbl-sample-text" dir="auto"
+              value="ALGERIA / الجزائر" maxlength="42"
+              title="Test live callout sizing and RTL/LTR auto-alignment with any Arabic or English text"
+              placeholder="Preview text...">
+            <button type="button" class="og-studio-tiny-btn" id="og-lbl-rtl-sample-btn"
+              title="Toggle sample text between Arabic (RTL) and English (LTR)">AR / EN</button>
+            <button type="button" class="og-studio-tiny-btn og-lbl-play-btn" id="og-lbl-play-btn"
+              title="Replay IN motion preset animation in preview">
+              <i data-lucide="play"></i>
+              <span>Play Motion</span>
+            </button>
+          </div>
         </div>
+        <canvas class="og-lbl-preview-canvas" id="og-lbl-preview-canvas" width="640" height="156"></canvas>
+        <div class="og-lbl-cat-desc" id="og-lbl-cat-desc">Countries, continents, states &amp; GeoJSON polygons — dynamic
+          AE sourceRectAtTime vector callout + IN/OUT markers.</div>
+      </div>
 
-        <!-- Body: Left Plate Picker + Right Motion, Typography & Geometry -->
-        <div class="og-lbl-body">
+      <!-- Body: Left Plate Picker + Right Motion, Typography & Geometry -->
+      <div class="og-lbl-body">
+        <section class="og-lbl-section">
+          <div class="og-pal-section-title">Callout Plate Shape (Dynamic AE Vector Rig)</div>
+          <div class="og-lbl-plate-grid" id="og-lbl-plate-grid"></div>
+        </section>
+
+        <div class="og-lbl-columns">
+          <!-- Column 1: Motion & 3D -->
           <section class="og-lbl-section">
-            <div class="og-pal-section-title">Callout Plate Shape (Dynamic AE Vector Rig)</div>
-            <div class="og-lbl-plate-grid" id="og-lbl-plate-grid"></div>
+            <div class="og-pal-section-title">Motion &amp; 3D Behavior (IN / OUT Markers)</div>
+            <div class="og-lbl-form-grid">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-motion-select">Entrance / Exit Preset</label>
+                <select class="og-studio-select" id="og-lbl-motion-select"
+                  title="Select IN/OUT animation preset driven by layer markers in After Effects">
+                  <option value="none">Static (None)</option>
+                  <option value="fade">Smooth Fade</option>
+                  <option value="pop">Overshoot Pop</option>
+                  <option value="slide-up">Slide Up Reveal</option>
+                  <option value="wipe-box">Broadcast Box Wipe</option>
+                  <option value="leader-draw">Leader Draw + Reveal</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-motion-dur">Motion Duration (<span
+                    id="og-lbl-motion-dur-val">0.45s</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-motion-dur" min="0.1" max="2.0" step="0.05"
+                  value="0.45">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-display-dur">Display Duration (<span
+                    id="og-lbl-display-dur-val">4.0s</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-display-dur" min="0.5" max="60" step="0.5"
+                  value="4">
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check"
+                  title="Control label appear &amp; disappear timing via IN / OUT markers on the label layer">
+                  <input type="checkbox" id="og-lbl-use-markers" checked>
+                  <span>Enable IN / OUT Markers</span>
+                </label>
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check" title="Automatically fade/hide the label when reaching its OUT marker">
+                  <input type="checkbox" id="og-lbl-fade-out" checked>
+                  <span>Auto-Hide at OUT Marker</span>
+                </label>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-orient-select">3D Orientation Mode</label>
+                <select class="og-studio-select" id="og-lbl-orient-select"
+                  title="How the 3D callout faces the After Effects map camera">
+                  <option value="auto-orient">Auto-Orient to Camera</option>
+                  <option value="upright-90">Stand Upright (90°)</option>
+                  <option value="flat">Flat on Map Surface</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-accent-side">Accent Bar Side</label>
+                <select class="og-studio-select" id="og-lbl-accent-side"
+                  title="Automatic RTL/LTR detection places the accent bar on the right for Arabic text">
+                  <option value="auto">Auto (RTL Right / LTR Left)</option>
+                  <option value="left">Force Left</option>
+                  <option value="right">Force Right</option>
+                </select>
+              </div>
+            </div>
           </section>
 
-          <div class="og-lbl-columns">
-            <!-- Column 1: Motion & 3D -->
-            <section class="og-lbl-section">
-              <div class="og-pal-section-title">Motion &amp; 3D Behavior (IN / OUT Markers)</div>
-              <div class="og-lbl-form-grid">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-motion-select">Entrance / Exit Preset</label>
-                  <select class="og-studio-select" id="og-lbl-motion-select" title="Select IN/OUT animation preset driven by layer markers in After Effects">
-                    <option value="none">Static (None)</option>
-                    <option value="fade">Smooth Fade</option>
-                    <option value="pop">Overshoot Pop</option>
-                    <option value="slide-up">Slide Up Reveal</option>
-                    <option value="wipe-box">Broadcast Box Wipe</option>
-                    <option value="leader-draw">Leader Draw + Reveal</option>
-                  </select>
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-motion-dur">Motion Duration (<span id="og-lbl-motion-dur-val">0.45s</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-motion-dur" min="0.1" max="2.0" step="0.05" value="0.45">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-orient-select">3D Orientation Mode</label>
-                  <select class="og-studio-select" id="og-lbl-orient-select" title="How the 3D callout faces the After Effects map camera">
-                    <option value="auto-orient">Auto-Orient to Camera</option>
-                    <option value="upright-90">Stand Upright (90°)</option>
-                    <option value="flat">Flat on Map Surface</option>
-                  </select>
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-accent-side">Accent Bar Side</label>
-                  <select class="og-studio-select" id="og-lbl-accent-side" title="Automatic RTL/LTR detection places the accent bar on the right for Arabic text">
-                    <option value="auto">Auto (RTL Right / LTR Left)</option>
-                    <option value="left">Force Left</option>
-                    <option value="right">Force Right</option>
-                  </select>
-                </div>
+          <!-- Column 2: Typography & Box Geometry -->
+          <section class="og-lbl-section">
+            <div class="og-pal-section-title">Typography &amp; Plate Geometry</div>
+            <div class="og-lbl-form-grid">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-font-size">Font Size (<span
+                    id="og-lbl-font-size-val">28px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-font-size" min="12" max="72" step="1"
+                  value="28">
               </div>
-            </section>
-
-            <!-- Column 2: Typography & Box Geometry -->
-            <section class="og-lbl-section">
-              <div class="og-pal-section-title">Typography &amp; Plate Geometry</div>
-              <div class="og-lbl-form-grid">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-font-size">Font Size (<span id="og-lbl-font-size-val">28px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-font-size" min="12" max="72" step="1" value="28">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-tracking">Letter Tracking (<span id="og-lbl-tracking-val">40</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-tracking" min="-30" max="200" step="5" value="40">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-pad-x">Padding X (<span id="og-lbl-pad-x-val">16px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-pad-x" min="4" max="48" step="1" value="16">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-pad-y">Padding Y (<span id="og-lbl-pad-y-val">9px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-pad-y" min="2" max="32" step="1" value="9">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-corner-r">Corner Radius (<span id="og-lbl-corner-r-val">0px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-corner-r" min="0" max="30" step="1" value="0">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-bg-opacity">Plate BG Opacity (<span id="og-lbl-bg-opacity-val">88%</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-bg-opacity" min="0" max="100" step="1" value="88">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-border-w">Border Width (<span id="og-lbl-border-w-val">1.5px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-border-w" min="0" max="6" step="0.5" value="1.5">
-                </div>
-                <div class="og-pal-field og-pal-field-inline">
-                  <label class="og-studio-check" title="Force uppercase letters for English/Latin labels">
-                    <input type="checkbox" id="og-lbl-uppercase">
-                    <span>UPPERCASE Text</span>
-                  </label>
-                </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-tracking">Letter Tracking (<span
+                    id="og-lbl-tracking-val">40</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-tracking" min="-30" max="200" step="5"
+                  value="40">
               </div>
-              <div class="og-lbl-leader-row" id="og-lbl-leader-row">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-leader-x">Leader Offset X (<span id="og-lbl-leader-x-val">48px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-leader-x" min="-180" max="180" step="2" value="48">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-leader-y">Leader Offset Y (<span id="og-lbl-leader-y-val">-44px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-leader-y" min="-180" max="180" step="2" value="-44">
-                </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-pad-x">Padding X (<span
+                    id="og-lbl-pad-x-val">16px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-pad-x" min="4" max="48" step="1" value="16">
               </div>
-            </section>
-          </div>
-        </div>
-      </div>
-
-      <div class="og-studio-footer og-lbl-footer">
-        <div class="og-studio-footer-left">
-          <label class="og-studio-check og-pal-strict-check" title="When switching themes in Theme Studio, automatically apply the matching curated label plate & motion pairing">
-            <input type="checkbox" id="og-lbl-sync-theme" checked>
-            <span>Sync with Theme Studio</span>
-          </label>
-          <span class="og-lbl-theme-note" id="og-lbl-theme-note">Colors follow active Theme Studio palette</span>
-        </div>
-        <div class="og-studio-footer-actions">
-          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-lbl-cancel-btn" title="Close Label & Callout Studio">Close</button>
-          <button type="button" class="og-studio-btn og-studio-btn-secondary og-lbl-apply-cat-btn" id="og-lbl-apply-cat-btn" title="Live-update all unlocked labels of this category in the active AE composition">
-            <i data-lucide="wand-2"></i>
-            <span id="og-lbl-apply-cat-label">Apply This Type</span>
-          </button>
-          <button type="button" class="og-studio-btn og-studio-btn-primary" id="og-lbl-apply-all-btn" title="Live-update all 5 unlocked label categories across the active AE composition">
-            <i data-lucide="check"></i>
-            <span id="og-lbl-apply-all-label">Apply All Types to Comp</span>
-          </button>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-pad-y">Padding Y (<span
+                    id="og-lbl-pad-y-val">9px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-pad-y" min="2" max="32" step="1" value="9">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-corner-r">Corner Radius (<span
+                    id="og-lbl-corner-r-val">0px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-corner-r" min="0" max="30" step="1" value="0">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-bg-opacity">Plate BG Opacity (<span
+                    id="og-lbl-bg-opacity-val">88%</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-bg-opacity" min="0" max="100" step="1"
+                  value="88">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-w">Border Width (<span
+                    id="og-lbl-border-w-val">1.5px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-border-w" min="0" max="6" step="0.1"
+                  value="1.5">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-align">Border Align</label>
+                <select class="og-studio-select" id="og-lbl-border-align">
+                  <option value="center">Center</option>
+                  <option value="outside">Outside</option>
+                  <option value="inside">Inside</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-join">Border Join</label>
+                <select class="og-studio-select" id="og-lbl-border-join">
+                  <option value="round">Round</option>
+                  <option value="miter">Miter</option>
+                  <option value="bevel">Bevel</option>
+                </select>
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check" title="Force uppercase letters for English/Latin labels">
+                  <input type="checkbox" id="og-lbl-uppercase">
+                  <span>UPPERCASE Text</span>
+                </label>
+              </div>
+            </div>
+            <div class="og-lbl-leader-row" id="og-lbl-leader-row">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-leader-x">Leader Offset X (<span
+                    id="og-lbl-leader-x-val">48px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-leader-x" min="-180" max="180" step="2"
+                  value="48">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-leader-y">Leader Offset Y (<span
+                    id="og-lbl-leader-y-val">-44px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-leader-y" min="-180" max="180" step="2"
+                  value="-44">
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
-  </div>
 
+    <div class="og-studio-footer og-lbl-footer">
+      <div class="og-studio-footer-left">
+        <label class="og-studio-check og-pal-strict-check"
+          title="When switching themes in Theme Studio, automatically apply the matching curated label plate & motion pairing">
+          <input type="checkbox" id="og-lbl-sync-theme" checked>
+          <span>Sync with Theme Studio</span>
+        </label>
+        <span class="og-lbl-theme-note" id="og-lbl-theme-note">Colors follow active Theme Studio palette</span>
+      </div>
+      <div class="og-studio-footer-actions">
+        <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-lbl-cancel-btn"
+          title="Close Label & Callout Studio">Close</button>
+        <button type="button" class="og-studio-btn og-studio-btn-secondary og-lbl-apply-cat-btn"
+          id="og-lbl-apply-cat-btn"
+          title="Live-update all unlocked labels of this category in the active AE composition">
+          <i data-lucide="wand-2"></i>
+          <span id="og-lbl-apply-cat-label">Apply This Type</span>
+        </button>
+        <button type="button" class="og-studio-btn og-studio-btn-primary" id="og-lbl-apply-all-btn"
+          title="Live-update all 5 unlocked label categories across the active AE composition">
+          <i data-lucide="check"></i>
+          <span id="og-lbl-apply-all-label">Apply All Types to Comp</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

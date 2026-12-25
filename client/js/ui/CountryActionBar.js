@@ -11,9 +11,9 @@
 
   function hasOpenBlockingModal() {
     if (typeof document === 'undefined' || !document.querySelectorAll) return false;
-    const modals = document.querySelectorAll('.modal-overlay.visible, .og-modal-overlay.visible, #opengeo-dialog.visible, .cm-overlay.visible');
+    const modals = document.querySelectorAll('.og-studio-overlay.visible, .geojson-modal-overlay.visible, #project-maps-modal.visible, #vector-style-modal.visible, #merge-vector-modal.visible, #opengeo-dialog.visible, .cm-overlay.visible');
     if (modals && modals.length > 0) return true;
-    const ids = ['comp-settings-modal', 'provider-settings-modal', 'spatial-pin-modal', 'route-arc-modal', 'path-studio-modal', 'opengeo-dialog'];
+    const ids = ['comp-settings-modal', 'provider-settings-modal', 'spatial-pin-modal', 'route-arc-modal', 'path-studio-modal', 'geojson-import-modal', 'og-color-palette-modal', 'og-label-studio-modal', 'opengeo-dialog'];
     for (let i = 0; i < ids.length; i++) {
       const el = document.getElementById(ids[i]);
       if (el && (el.classList.contains('visible') || (el.style && el.style.display && el.style.display !== 'none'))) {
@@ -57,6 +57,7 @@
         const action = btn.getAttribute('data-action');
         if (action === 'draw') this._handleDraw(false);
         else if (action === 'draw-studio') this._handleDraw(true);
+        else if (action === 'regions') this._handleRegions();
         else if (action === 'draw-all') this._handleDrawAll();
         else if (action === 'zoom') this._handleZoom();
         else if (action === 'clear') this._handleClear();
@@ -133,6 +134,7 @@
 
         actions.appendChild(this._makeButton('+ Draw', 'draw', 'search-country-btn search-country-btn-primary', 'Draw local 10m country outline in After Effects'));
         actions.appendChild(this._makeButton('Studio 10m', 'draw-studio', 'search-country-btn', 'Draw high-resolution Studio 10m outline'));
+        actions.appendChild(this._makeButton('Regions', 'regions', 'search-country-btn', 'Download states / provinces GeoJSON and open in GeoJSON Studio'));
         actions.appendChild(this._makeButton('Zoom', 'zoom', 'search-country-btn', 'Fit camera to country bounds'));
         actions.appendChild(this._makeButton('×', 'clear', 'search-country-btn search-country-btn-close', 'Clear selection (Esc)'));
       } else {
@@ -189,6 +191,21 @@
       } finally {
         this._drawing = false;
         this.update(this._selected);
+      }
+    }
+
+    _handleRegions() {
+      if (this._drawing || !this._selected.length) return;
+      const entry = this._selected[0];
+      if (!entry || !entry.iso3) return;
+      const c = entry.country || {};
+      if (typeof globalEventBus !== 'undefined' && typeof globalEventBus.emit === 'function') {
+        globalEventBus.emit('geojson:loadCountryRegions', {
+          iso3: entry.iso3,
+          name: c.name || entry.iso3,
+          nameAr: c.nameAr || '',
+          level: 'ADM1'
+        });
       }
     }
 

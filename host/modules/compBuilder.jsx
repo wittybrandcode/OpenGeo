@@ -115,6 +115,12 @@ function opengeoBuildComposition(jsonData) {
     // STEP 5/6: Controller rig and dynamic MapPivot expressions.
     var controllerLayer = opengeoEnsureMapController(containingComp, mapComp, mapComp.name, compWidth, compHeight, camera, documentId);
     opengeoInstallMapPivotExpressions(mapPivot, containingComp.name, controllerLayer ? controllerLayer.name : mapComp.name, compWidth, compHeight);
+    if (typeof opengeoThemeEnsureInitialController === 'function') {
+      try { opengeoThemeEnsureInitialController(containingComp, data.theme || null); } catch (thInitErr) {}
+    }
+    if (typeof opengeoOrganizeCompStack === 'function') {
+      try { opengeoOrganizeCompStack(containingComp); } catch (orgInitErr) {}
+    }
 
     containingComp.openInViewer();
     

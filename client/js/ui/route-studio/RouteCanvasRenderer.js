@@ -816,13 +816,25 @@
         ctx.rotate((rotDeg * Math.PI) / 180);
       }
 
+      const toHex = (v, fb) => (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.rgb01ToHex === 'function')
+        ? ColorPaletteCatalog.rgb01ToHex(v, fb) : (typeof v === 'string' ? v : fb);
+      const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : {};
+      const bgHex = toHex(cfg.plateBg || (this.state && this.state.plateBg) || palT.plateBg, '#0b0f17');
+      const txtHex = toHex(cfg.plateText || (this.state && this.state.plateText) || palT.plateText, '#ffffff');
+      const safeBorder = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+        ? ColorPaletteCatalog.resolveContrastingAccent(accentColor || palT.primary || '#10b981', bgHex, txtHex)
+        : (accentColor || '#10b981');
+
       if (style === 'plain') {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        const isLightTxt = (typeof ColorPaletteCatalog !== 'undefined' && ColorPaletteCatalog.getLuminance)
+          ? ColorPaletteCatalog.getLuminance(txtHex) > 0.5 : true;
+        ctx.strokeStyle = isLightTxt ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)';
         ctx.strokeText(text, 0, 0.5);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = txtHex;
         ctx.fillText(text, 0, 0.5);
         ctx.restore();
         return { x, y, w: tw + 12, h: 18 };
@@ -830,25 +842,31 @@
 
       const rx = -w / 2;
       const ry = -h / 2;
-      ctx.fillStyle = style === 'tag'
-        ? `rgba(9, 13, 21, ${bgAlpha.toFixed(2)})`
-        : `rgba(11, 15, 23, ${bgAlpha.toFixed(2)})`;
-      ctx.strokeStyle = accentColor || '#10b981';
-      ctx.lineWidth = 1.25;
+      ctx.save();
+      ctx.globalAlpha = bgAlpha;
+      ctx.fillStyle = bgHex;
       if (radiusPx > 0.5 && typeof ctx.roundRect === 'function') {
         ctx.beginPath();
         ctx.roundRect(rx, ry, w, h, Math.min(radiusPx, h / 2));
         ctx.fill();
-        ctx.stroke();
       } else {
         ctx.fillRect(rx, ry, w, h);
+      }
+      ctx.restore();
+      ctx.strokeStyle = safeBorder;
+      ctx.lineWidth = 1.25;
+      if (radiusPx > 0.5 && typeof ctx.roundRect === 'function') {
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, w, h, Math.min(radiusPx, h / 2));
+        ctx.stroke();
+      } else {
         ctx.strokeRect(rx, ry, w, h);
       }
       if (style === 'tag') {
-        ctx.fillStyle = accentColor || '#10b981';
+        ctx.fillStyle = safeBorder;
         ctx.fillRect(rx, ry, 3, h);
       }
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = txtHex;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, style === 'tag' ? 1 : 0, 0.5);

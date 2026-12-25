@@ -11,9 +11,16 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
     var stroke = contents.property('ADBE Vector Graphic - Stroke');
     if (!stroke) return;
 
+    var sEng = ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) ? $._opengeo.vector.styleEngine : null;
+    var capCode = (sEng && typeof sEng.resolveLineCapCode === 'function') ? sEng.resolveLineCapCode(payload.strokeCap) : 2;
+    var joinCode = (sEng && typeof sEng.resolveLineJoinCode === 'function') ? sEng.resolveLineJoinCode(payload.strokeJoin) : 2;
     try {
       var cap = stroke.property('ADBE Vector Stroke Line Cap');
-      if (cap) cap.setValue(2);
+      if (cap) cap.setValue(capCode);
+      var join = stroke.property('ADBE Vector Stroke Line Join');
+      if (join) join.setValue(joinCode);
+      var ml = stroke.property('ADBE Vector Stroke Miter Limit');
+      if (ml) ml.setValue(2.5);
     } catch (capErr) {}
 
     var lineStyle = String(payload.lineStyle || 'solid');
@@ -23,8 +30,8 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
         if (dashes) {
           var dashVal = lineStyle === 'dotted' ? 2 : Math.max(2, Math.min(80, Number(payload.dashLength) || 16));
           var gapVal = Math.max(2, Math.min(80, Number(payload.dashGap) || 10));
-          var dProp = dashes.addProperty('ADBE Vector Stroke Dash 1');
-          var gProp = dashes.addProperty('ADBE Vector Stroke Gap 1');
+          var dProp = dashes.property('ADBE Vector Stroke Dash 1') || dashes.addProperty('ADBE Vector Stroke Dash 1');
+          var gProp = dashes.property('ADBE Vector Stroke Gap 1') || dashes.addProperty('ADBE Vector Stroke Gap 1');
           if (dProp) {
             dProp.setValue(dashVal);
             dProp.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? (' + dashVal + ' / Math.abs(s)) : ' + dashVal + '; } catch(e) { value; }';
@@ -49,28 +56,37 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
       } catch (taperErr) {}
     }
 
-    // A4: High-contrast dark casing stroke behind main stroke
+    // A4: High-contrast adaptive casing stroke behind main stroke
     if (payload.casingEnabled === true) {
       try {
         var casing = contents.addProperty('ADBE Vector Graphic - Stroke');
         if (casing) {
           casing.name = 'Casing Stroke';
           var cCol = casing.property('ADBE Vector Stroke Color') || casing.property(3);
-          if (cCol) cCol.setValue([0.04, 0.06, 0.1, 1]);
+          if (cCol) {
+            cCol.setValue([0.04, 0.06, 0.1, 1]);
+            cCol.expression = typeof opengeoThemeContrastCasingExpr === 'function'
+              ? opengeoThemeContrastCasingExpr('Theme Secondary', 'Stroke Color')
+              : 'try { var c = effect("Stroke Color")(1).value; (0.299*c[0]+0.587*c[1]+0.114*c[2]) < 0.22 ? [0.94,0.95,0.97,1] : [0.04,0.06,0.1,1]; } catch(e) { [0.04,0.06,0.1,1]; }';
+          }
           var cOp = casing.property('ADBE Vector Stroke Opacity') || casing.property(4);
           if (cOp) cOp.expression = 'try { effect("Show Stroke")(1).value == 1 ? Math.min(85, effect("Stroke Opacity")(1).value) : 0; } catch(e) { value; }';
           var cW = casing.property('ADBE Vector Stroke Width') || casing.property(5);
           if (cW) cW.expression = 'try { var s = transform.scale[0] / 100; (s > 0.001 || s < -0.001) ? (effect("Stroke Width")(1).value * 1.9 + 2) / Math.abs(s) : 0; } catch(e) { value; }';
           try {
             var cCap = casing.property('ADBE Vector Stroke Line Cap');
-            if (cCap) cCap.setValue(2);
+            if (cCap) cCap.setValue(capCode);
+            var cJoin = casing.property('ADBE Vector Stroke Line Join');
+            if (cJoin) cJoin.setValue(joinCode);
+            var cMl = casing.property('ADBE Vector Stroke Miter Limit');
+            if (cMl) cMl.setValue(2.5);
           } catch (cCapErr) {}
         }
       } catch (casingErr) {}
     }
 
     var fx = shapeLayer.property('ADBE Effect Parade');
-    // A2: Gradient Ramp A -> B along the route stroke
+    // A2: Gradient Ramp A -> B aligned to route endpoints and bound to Theme Origin/Destination
     if (payload.gradientStroke === true && fx) {
       try {
         var ramp = fx.addProperty('ADBE Ramp');
@@ -79,8 +95,20 @@ function opengeoRouteApplyStrokeDecorations(shapeLayer, payload) {
             ? payload.routeNodes.start.discColor : [0.06, 0.72, 0.5, 1];
           var eColRgb = (payload.routeNodes && payload.routeNodes.end && (Object.prototype.toString.call(payload.routeNodes.end.discColor) === '[object Array]'))
             ? payload.routeNodes.end.discColor : [0.96, 0.62, 0.04, 1];
-          if (ramp.property(2)) ramp.property(2).setValue([sColRgb[0], sColRgb[1], sColRgb[2], 1]);
-          if (ramp.property(4)) ramp.property(4).setValue([eColRgb[0], eColRgb[1], eColRgb[2], 1]);
+          if (ramp.property(1)) {
+            ramp.property(1).expression = 'try { var r = sourceRectAtTime(time, false); [r.left, r.top + r.height * 0.5]; } catch(e) { value; }';
+          }
+          if (ramp.property(3)) {
+            ramp.property(3).expression = 'try { var r = sourceRectAtTime(time, false); [r.left + r.width, r.top + r.height * 0.5]; } catch(e) { value; }';
+          }
+          if (ramp.property(2)) {
+            ramp.property(2).setValue([sColRgb[0], sColRgb[1], sColRgb[2], 1]);
+            if (typeof opengeoThemeColorExpr === 'function') ramp.property(2).expression = opengeoThemeColorExpr('Theme Origin', 'Stroke Color');
+          }
+          if (ramp.property(4)) {
+            ramp.property(4).setValue([eColRgb[0], eColRgb[1], eColRgb[2], 1]);
+            if (typeof opengeoThemeColorExpr === 'function') ramp.property(4).expression = opengeoThemeColorExpr('Theme Destination', 'Stroke Color');
+          }
         }
       } catch (rampErr) {}
     }
@@ -262,7 +290,8 @@ function opengeoRouteCreateGroundShadow(outerComp, mapLayerName, primaryShape, p
       if (to) to.expression = 'try { thisComp.layer("' + safePrimaryName + '").effect("Trim Offset")(1).value; } catch(e) { value; }';
     }
 
-    opengeoVectorBindToMap(shadow, mapLayerName);
+    var shadowZ = (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.ROUTE_SHADOW) ? OPENGEO_Z_TIERS.ROUTE_SHADOW : 1.2;
+    opengeoVectorBindToMap(shadow, mapLayerName, null, shadowZ);
     var opProp = opengeoTransformProp(shadow, 'ADBE Opacity', 'Opacity');
     if (opProp) opProp.expression = 'try { thisComp.layer("' + safePrimaryName + '").effect("Visible")(1).value == 1 ? 100 : 0; } catch(e) { value; }';
 
@@ -457,6 +486,7 @@ function opengeoRouteConvertTo3DArch(primaryShape, mapLayerName, payload) {
         lonVar: 'lonEff',
         zoomVar: 'zoomEff',
         timeVar: 'myTime',
+        ctrlVar: 'map',
         mapSizeValue: 262144
       }) +
       '    var zoom = Math.max(0, Math.min(' + maxZ + ', currentZoom));\n' +
@@ -471,7 +501,7 @@ function opengeoRouteConvertTo3DArch(primaryShape, mapLayerName, payload) {
       '    var ox = 0, oy = 0, oz = 0;\n' +
       '    try { var pOff = effect("Position Offset")(1); ox = pOff[0]; oy = pOff[1]; } catch(ePO) {}\n' +
       '    try { oz = effect("Altitude (Z Offset)")(1).value; } catch(eOZ) {}\n' +
-      '    [mapPos[0] + dx * s + ox, mapPos[1] + (' + midY + ' - camY) * s + oy, mapZ - 2 - oz];\n' +
+      '    [mapPos[0] + dx * s + ox, mapPos[1] + (' + midY + ' - camY) * s + oy, mapZ - ' + ((typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.ROUTE_ARCH_BASE) ? OPENGEO_Z_TIERS.ROUTE_ARCH_BASE : 2.2) + ' - oz];\n' +
       '  } catch(archPosErr) { value; }\n' +
       '}';
 
@@ -499,7 +529,7 @@ function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, 
     // CRITICAL: Reset ALL transforms AFTER setting head.parent = tracker to clear AE's automatic
     // inverse-compensation angles/offsets that AE injects when parenting to an already-oriented layer!
     try { opengeoTransformProp(head, 'ADBE Anchor Point', 'Anchor Point').setValue([0, 0, 0]); } catch (haErr) {}
-    try { opengeoTransformProp(head, 'ADBE Position', 'Position').setValue([0, 0, -0.5]); } catch (hpErr) {}
+    try { opengeoTransformProp(head, 'ADBE Position', 'Position').setValue([0, 0, (typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.ROUTE_HEAD_LOCAL_Z) ? OPENGEO_Z_TIERS.ROUTE_HEAD_LOCAL_Z : -0.6]); } catch (hpErr) {}
     try { opengeoTransformProp(head, 'ADBE Scale', 'Scale').setValue([100, 100, 100]); } catch (hsErr) {}
     try { opengeoTransformProp(head, 'ADBE Orientation', 'Orientation').setValue([0, 0, 0]); } catch (hoErr) {}
     try { opengeoTransformProp(head, 'ADBE Rotate X', 'X Rotation').setValue(0); } catch (hrxErr) {}
@@ -561,13 +591,20 @@ function opengeoRouteCreateHeadLayer(outerComp, primaryShape, tracker, payload, 
         var hfCol = hFill.property('ADBE Vector Fill Color') || hFill.property(4);
         if (hfCol) {
           hfCol.setValue(headColInit);
-          hfCol.expression = 'try { effect("Head Color")(1).value; } catch(eH) { try { thisComp.layer("' + safePrimaryName + '").effect("Stroke Color")(1).value; } catch(e) { [1, 1, 1, 1]; } }';
+          hfCol.expression = typeof opengeoThemeFollowOnLayerExpr === 'function'
+            ? opengeoThemeFollowOnLayerExpr('Theme Actor', 'Head Color', 'thisComp.layer("' + safePrimaryName + '")')
+            : 'try { effect("Head Color")(1).value; } catch(eH) { [1, 1, 1, 1]; }';
         }
       }
       var hStr = gc.addProperty('ADBE Vector Graphic - Stroke');
       if (hStr) {
         var hsCol = hStr.property('ADBE Vector Stroke Color') || hStr.property(3);
-        if (hsCol) hsCol.setValue(headRimInit);
+        if (hsCol) {
+          hsCol.setValue(headRimInit);
+          if (typeof opengeoThemeContrastRimExpr === 'function') {
+            hsCol.expression = opengeoThemeContrastRimExpr('thisProperty.propertyGroup(2).content("Fill 1").color', 'thisComp.layer("' + safePrimaryName + '")');
+          }
+        }
         var hsW = hStr.property('ADBE Vector Stroke Width') || hStr.property(5);
         if (hsW) hsW.setValue(1.5);
       }

@@ -23,6 +23,7 @@
         }
         this._updateStats();
         this._syncMapPreview();
+        if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
       });
 
       this._listen(tbody, 'input', (e) => {
@@ -501,6 +502,8 @@
           : `Browse & search all GeoJSON components (${this.features.length})`;
       }
       if (this.isListOpen) {
+        if (this._libOpen && typeof this._toggleLibraryDrawer === 'function') this._toggleLibraryDrawer(false);
+        if (this._regionDrawerOpen && typeof this._toggleRegionSearchDrawer === 'function') this._toggleRegionSearchDrawer(false);
         this._renderVisibleWindow();
       }
       if (typeof requestAnimationFrame === 'function') {
@@ -527,6 +530,7 @@
       this._applyFilters({ preserveScroll: true });
       this._updateStats();
       this._syncMapPreview();
+      if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
     },
 
     invertSelection() {
@@ -537,6 +541,7 @@
       this._applyFilters({ preserveScroll: true });
       this._updateStats();
       this._syncMapPreview();
+      if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
     },
 
     isolateFeature(rawIndex) {
@@ -564,6 +569,7 @@
         }
       }
       this._highlightFeatureOnMap(rawIndex);
+      if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
       return true;
     },
 
@@ -617,6 +623,7 @@
       if (this._elements.mapHoverBadge) {
         this._elements.mapHoverBadge.textContent = `${item.name} (${item.geometryType}) — ${item.selected ? 'Selected' : 'Unselected'}`;
       }
+      if (typeof this._scheduleGeoJSONLivePatch === 'function') this._scheduleGeoJSONLivePatch({ immediate: true });
       return item.selected;
     },
 

@@ -78,10 +78,15 @@
           anchors.push(list[i]);
         }
       }
-      // If user only has Start & End plus a few via points, include up to MAX_WAYPOINTS total anchors
-      const routingNodes = (anchors.length >= 2 && anchors.length <= MAX_WAYPOINTS)
-        ? anchors
-        : this._subsampleAnchors(list, MAX_WAYPOINTS);
+      // Preserve user via-points whenever total nodes <= MAX_WAYPOINTS; otherwise prioritize explicit stops
+      let routingNodes;
+      if (list.length <= MAX_WAYPOINTS) {
+        routingNodes = list;
+      } else if (anchors.length >= 2 && anchors.length <= MAX_WAYPOINTS) {
+        routingNodes = anchors;
+      } else {
+        routingNodes = this._subsampleAnchors(anchors.length >= 2 ? anchors : list, MAX_WAYPOINTS);
+      }
 
       const profile = ALLOWED_PROFILES.has(options.profile) ? options.profile : 'driving';
       const url = this.buildOsrmUrl(routingNodes, profile);
@@ -116,6 +121,11 @@
       const timeout = policy.timeoutMs(options.timeoutMs || this.timeoutMs, 10000);
       const maxBytes = policy.maxBytes(options.maxBytes || MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES);
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const onCallerAbort = () => { if (controller) controller.abort(); };
+      if (options.signal) {
+        if (options.signal.aborted) return { ok: false, error: 'Road snap cancelled.' };
+        if (typeof options.signal.addEventListener === 'function') options.signal.addEventListener('abort', onCallerAbort, { once: true });
+      }
       const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
 
       try {
@@ -133,7 +143,9 @@
           return { ok: false, error: `Road router HTTP ${res ? res.status : 'error'}.` };
         }
 
-        const rawText = await res.text();
+        const rawText = typeof policy.readBoundedText === 'function'
+          ? await policy.readBoundedText(res, maxBytes)
+          : await res.text();
         if (policy.utf8Bytes(rawText) > maxBytes) {
           return { ok: false, error: 'Road router response exceeded safety size limit.' };
         }
@@ -258,8 +270,11 @@
         let bestD2 = Infinity;
         for (let i = searchFrom; i < roadNodes.length - 1; i++) {
           const dLat = roadNodes[i].lat - stop.lat;
-          const dLng = roadNodes[i].lng - stop.lng;
-          const d2 = dLat * dLat + dLng * dLng;
+          let dLng = roadNodes[i].lng - stop.lng;
+          if (dLng > 180) dLng -= 360;
+          else if (dLng < -180) dLng += 360;
+          const cosLat = Math.cos((stop.lat * Math.PI) / 180);
+          const d2 = dLat * dLat + (dLng * cosLat) * (dLng * cosLat);
           if (d2 < bestD2) {
             bestD2 = d2;
             bestIdx = i;
@@ -276,7 +291,10 @@
             showDisc: stop.showDisc !== false,
             showLabel: stop.showLabel !== false,
             labelOffsetX: Number(stop.labelOffsetX) || 0,
-            labelOffsetY: Number(stop.labelOffsetY) || 0
+            labelOffsetY: Number(stop.labelOffsetY) || 0,
+            pointType: stop.pointType || undefined,
+            labelPosition: stop.labelPosition || undefined,
+            handleMode: stop.handleMode || undefined
           });
           searchFrom = bestIdx + 1;
         }

@@ -630,31 +630,47 @@ class GeoPathMath {
   /**
    * Samples position [x, y] and screen/world heading angle (rad) along a Mercator ring at fraction t in [0, 1].
    */
-  static sampleRingAtProgress(ring, cumArc, t) {
+  static sampleRingAtProgress(ring, cumArc, t, turnSmoothing) {
     if (!Array.isArray(ring) || ring.length < 2) return null;
-    const total = (Array.isArray(cumArc) && cumArc.length === ring.length)
-      ? Math.max(1e-6, cumArc[cumArc.length - 1])
-      : 1;
-    const clampedT = Math.max(0, Math.min(1, Number(t) || 0));
-    const targetDist = clampedT * total;
-
-    // Binary search for segment containing targetDist
-    let lo = 0;
-    let hi = ring.length - 2;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (cumArc[mid + 1] < targetDist) lo = mid + 1;
-      else hi = mid;
+    let arc = (Array.isArray(cumArc) && cumArc.length === ring.length) ? cumArc : null;
+    if (!arc) {
+      arc = [0];
+      for (let i = 1; i < ring.length; i++) {
+        arc.push(arc[i - 1] + Math.hypot(ring[i][0] - ring[i - 1][0], ring[i][1] - ring[i - 1][1]));
+      }
     }
-    const segStart = cumArc[lo];
-    const segLen = Math.max(1e-6, cumArc[lo + 1] - segStart);
-    const localT = Math.max(0, Math.min(1, (targetDist - segStart) / segLen));
-    const a = ring[lo];
-    const b = ring[lo + 1];
-    const x = a[0] + (b[0] - a[0]) * localT;
-    const y = a[1] + (b[1] - a[1]) * localT;
-    const angleRad = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    return { x, y, angleRad, segmentIndex: lo };
+    const total = Math.max(1e-6, arc[arc.length - 1]);
+    const samplePos = (frac) => {
+      const cl = Math.max(0, Math.min(1, Number(frac) || 0));
+      const targetDist = cl * total;
+      let lo = 0, hi = ring.length - 2;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (arc[mid + 1] < targetDist) lo = mid + 1;
+        else hi = mid;
+      }
+      const segStart = arc[lo];
+      const segLen = Math.max(1e-6, arc[lo + 1] - segStart);
+      const localT = Math.max(0, Math.min(1, (targetDist - segStart) / segLen));
+      const a = ring[lo], b = ring[lo + 1];
+      return { x: a[0] + (b[0] - a[0]) * localT, y: a[1] + (b[1] - a[1]) * localT, lo, a, b };
+    };
+    const clampedT = Math.max(0, Math.min(1, Number(t) || 0));
+    const cur = samplePos(clampedT);
+    const sm = Number.isFinite(Number(turnSmoothing)) ? Math.max(0, Math.min(100, Number(turnSmoothing))) : 0;
+    let angleRad = Math.atan2(cur.b[1] - cur.a[1], cur.b[0] - cur.a[0]);
+    if (sm > 0) {
+      const halfWin = 0.004 + (sm / 100) * 0.025;
+      let pA = Math.max(0, clampedT - halfWin), pB = Math.min(1, clampedT + halfWin);
+      if (pB - pA < 0.004) {
+        if (clampedT < 0.5) { pA = 0; pB = Math.min(1, halfWin * 2); }
+        else { pA = Math.max(0, 1 - halfWin * 2); pB = 1; }
+      }
+      const ptA = samplePos(pA), ptB = samplePos(pB);
+      const vx = ptB.x - ptA.x, vy = ptB.y - ptA.y;
+      if (vx * vx + vy * vy > 1e-8) angleRad = Math.atan2(vy, vx);
+    }
+    return { x: cur.x, y: cur.y, angleRad, segmentIndex: cur.lo };
   }
 
   /**
@@ -672,11 +688,15 @@ class GeoPathMath {
 
     const colorHex = this.normalizeHex(options.color, '#3b82f6');
     const strokeColor = Array.isArray(options.strokeColor) ? options.strokeColor : this.hexToRgb01Alpha(colorHex);
-    const strokeWidth = this.clamp(options.strokeWidth, 1, 24, 5);
+    const strokeWidth = this.clamp(options.strokeWidth, 0.25, 32, 5);
     const strokeOpacity = this.clamp(options.strokeOpacity, 5, 100, 100);
     const lineStyle = ['solid', 'dashed', 'dotted', 'double-road'].includes(String(options.lineStyle || ''))
       ? String(options.lineStyle)
       : 'solid';
+    const strokeCap = ['round', 'butt', 'projecting'].includes(String(options.strokeCap || '').toLowerCase())
+      ? String(options.strokeCap).toLowerCase() : 'round';
+    const strokeJoin = ['round', 'miter', 'bevel'].includes(String(options.strokeJoin || '').toLowerCase())
+      ? String(options.strokeJoin).toLowerCase() : 'round';
 
     const casingEnabled = options.casingEnabled !== undefined ? Boolean(options.casingEnabled) : true;
     const glowEnabled = options.glowEnabled === true;
@@ -733,7 +753,7 @@ class GeoPathMath {
       color: colorHex,
       strokeWidth,
       strokeOpacity,
-      lineStyle,
+      lineStyle, strokeCap, strokeJoin,
       casingEnabled,
       glowEnabled,
       gradientStroke,
@@ -754,8 +774,9 @@ class GeoPathMath {
       labelAutoOrient,
       standUpright,
       labelRotation,
-      plateBg: Array.isArray(options.plateBg) ? options.plateBg : (typeof options.plateBg === 'string' ? this.hexToRgb01Alpha(options.plateBg, '#0b0f17') : undefined),
-      plateText: Array.isArray(options.plateText) ? options.plateText : (typeof options.plateText === 'string' ? this.hexToRgb01Alpha(options.plateText, '#ffffff') : undefined),
+      plateBg: Array.isArray(options.plateBg) ? options.plateBg.slice(0, 4) : (typeof options.plateBg === 'string' ? this.hexToRgb01Alpha(options.plateBg, '#0b0f17') : undefined),
+      plateText: Array.isArray(options.plateText) ? options.plateText.slice(0, 4) : (typeof options.plateText === 'string' ? this.hexToRgb01Alpha(options.plateText, '#ffffff') : undefined),
+      rimStrokeColor: Array.isArray(options.rimStrokeColor) ? options.rimStrokeColor.slice(0, 4) : (typeof options.rimStrokeColor === 'string' ? this.hexToRgb01Alpha(options.rimStrokeColor, '#ffffff') : undefined),
       animateReveal,
       revealDuration,
       easing,
@@ -785,7 +806,7 @@ class GeoPathMath {
       strokeWidth,
       strokeColor,
       strokeOpacity,
-      lineStyle,
+      lineStyle, strokeCap, strokeJoin,
       casingEnabled,
       glowEnabled,
       gradientStroke,
@@ -807,8 +828,9 @@ class GeoPathMath {
       labelAutoOrient,
       standUpright,
       labelRotation,
-      plateBg: Array.isArray(options.plateBg) ? options.plateBg : (typeof options.plateBg === 'string' ? this.hexToRgb01Alpha(options.plateBg, '#0b0f17') : undefined),
-      plateText: Array.isArray(options.plateText) ? options.plateText : (typeof options.plateText === 'string' ? this.hexToRgb01Alpha(options.plateText, '#ffffff') : undefined),
+      plateBg: pathState.plateBg,
+      plateText: pathState.plateText,
+      rimStrokeColor: pathState.rimStrokeColor,
       animateReveal,
       revealDuration,
       easing,
@@ -843,7 +865,8 @@ class GeoPathMath {
         .map(st => ({
           name: st.name,
           point: st.point,
-          color: [1, 1, 1],
+          color: Array.isArray(pathState.plateText) && pathState.plateText.length >= 3
+            ? pathState.plateText.slice(0, 3) : [1, 1, 1],
           role: `path-${st.role}`,
           handledByPathRig: true
         }))
@@ -1048,7 +1071,8 @@ class GeoPathMath {
 
     // 1. GeoJSON
     if (lower.endsWith('.geojson') || lower.endsWith('.json') || raw.startsWith('{')) {
-      const parsed = JSON.parse(raw);
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch (_jsonErr) { return { format: 'geojson', name: '', nodes: [], paths: [] }; }
       const lineFeatures = [];
       const pointFeatures = [];
       const collect = (obj, inheritedProps) => {
@@ -1128,7 +1152,8 @@ class GeoPathMath {
         };
       };
 
-      const paths = lineFeatures.map((lf, idx) => toNodes(lf, idx));
+      const paths = lineFeatures.map((lf, idx) => toNodes(lf, idx)).filter(p => p && Array.isArray(p.nodes) && p.nodes.length >= 2);
+      if (!paths.length) return { format: 'geojson', name: '', nodes: [], paths: [] };
       return {
         format: 'geojson',
         name: paths[0].name,
@@ -1141,20 +1166,21 @@ class GeoPathMath {
     if (lower.endsWith('.gpx') || raw.indexOf('<gpx') !== -1 || raw.indexOf('<trkpt') !== -1) {
       const trkPts = [];
       const wpts = [];
-      const tagRe = /<(trkpt|rtept|wpt)\b([^>]*)>([\s\S]*?)<\/\1>|<(trkpt|rtept|wpt)\b([^>]*)\/>/gi;
+      const tagRe = /<(trkpt|rtept|wpt)\b([^>]{0,512})>(?:([\s\S]{0,4096}?)<\/\1>)?|<(trkpt|rtept|wpt)\b([^>]{0,512})\/>/gi;
       let m;
       while ((m = tagRe.exec(raw)) !== null) {
         const tag = (m[1] || m[4] || '').toLowerCase();
         const attrs = m[2] || m[5] || '';
         const body = m[3] || '';
-        const latM = /\blat=["'](-?[0-9.]+)["']/i.exec(attrs);
-        const lonM = /\blon=["'](-?[0-9.]+)["']/i.exec(attrs);
+        const latM = /\blat=["']([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)["']/i.exec(attrs);
+        const lonM = /\blon=["']([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)["']/i.exec(attrs);
         if (!latM || !lonM) continue;
         const lat = Number(latM[1]);
         const lng = Number(lonM[1]);
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        const nmM = /<name>([^<]+)<\/name>/i.exec(body);
-        const item = { lat, lng, name: nmM ? nmM[1].trim() : '' };
+        const nmM = /<name>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]+))<\/name>/i.exec(body);
+        const rawNm = nmM ? (nmM[1] !== undefined ? nmM[1] : nmM[2]) : '';
+        const item = { lat, lng, name: String(rawNm || '').trim() };
         if (tag === 'wpt') wpts.push(item);
         else trkPts.push(item);
       }
@@ -1188,18 +1214,25 @@ class GeoPathMath {
 
     // 3. KML (<coordinates>lng,lat[,alt] ...</coordinates>)
     if (lower.endsWith('.kml') || raw.indexOf('<kml') !== -1 || raw.indexOf('<coordinates>') !== -1) {
-      const coordMatch = /<coordinates>([\s\S]*?)<\/coordinates>/i.exec(raw);
-      if (!coordMatch) return { format: 'kml', name: '', nodes: [], paths: [] };
-      const tokens = coordMatch[1].trim().split(/\s+/);
-      const nodes = [];
-      for (let i = 0; i < tokens.length; i++) {
-        const parts = tokens[i].split(',');
-        if (parts.length < 2) continue;
-        const lng = Number(parts[0]);
-        const lat = Number(parts[1]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        nodes.push({ lat, lng, isStop: false, name: '' });
+      const coordRe = /<coordinates>([\s\S]*?)<\/coordinates>/gi;
+      let bestNodes = [];
+      const kmlPts = [];
+      let cm;
+      while ((cm = coordRe.exec(raw)) !== null) {
+        const tokens = cm[1].trim().split(/\s+/);
+        const block = [];
+        for (let i = 0; i < tokens.length; i++) {
+          const parts = tokens[i].split(',');
+          if (parts.length < 2) continue;
+          const lng = Number(parts[0]);
+          const lat = Number(parts[1]);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+          block.push({ lat, lng, isStop: false, name: '' });
+        }
+        if (block.length === 1) kmlPts.push(block[0]);
+        else if (block.length > bestNodes.length) bestNodes = block;
       }
+      const nodes = bestNodes.length >= 2 ? bestNodes : kmlPts;
       if (nodes.length < 2) return { format: 'kml', name: '', nodes: [], paths: [] };
       const normalized = this.normalizeNodes(nodes);
       const name = this.sanitizeName(fileName.replace(/\.[^.]+$/, ''), 'KML Path', 80);

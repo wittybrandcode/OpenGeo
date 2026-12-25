@@ -265,6 +265,7 @@ function opengeoGetActiveState() {
       var camStatePayload = {
         compId: comp.id,
         controllerId: controller.index,
+        projectPath: (typeof getProjectPath === 'function' ? (getProjectPath() || '') : ''),
         appliedRevision: opengeoGetSyncRevision(effects),
         camera: {
           lat: isFinite(Number(lat)) ? Number(lat) : 0,

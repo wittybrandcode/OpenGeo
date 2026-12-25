@@ -268,13 +268,14 @@
       return hslToHex(rot(deg), clamp(baseS - (idx % 2) * 8, 34, 84), cl);
     });
 
-    const stops = [
+    const lightStops = [
       hslToHex(h0, clamp(baseS * 0.55, 16, 65), 92),
       hslToHex(h0, clamp(baseS * 0.78, 22, 76), 74),
       hslToHex(h0, clamp(baseS, 28, 84), 54),
       hslToHex(h0, clamp(baseS * 0.95, 28, 84), 38),
       hslToHex(h0, clamp(baseS * 0.88, 24, 80), 22)
     ];
+    const stops = isLight ? lightStops : lightStops.slice().reverse();
 
     return {
       tone: isLight ? 'light' : 'dark',

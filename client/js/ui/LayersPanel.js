@@ -12,6 +12,9 @@ class LayersPanel {
     this.countBadge = typeof document !== 'undefined' ? document.getElementById('vector-layers-count-badge') : null;
     this.countLabel = typeof document !== 'undefined' ? document.getElementById('feature-layers-count-label') : null;
     this.closeButton = typeof document !== 'undefined' ? document.getElementById('feature-layers-close') : null;
+    this.resizer = typeof document !== 'undefined' ? document.getElementById('feature-layers-resizer') : null;
+    this.widthHud = typeof document !== 'undefined' ? document.getElementById('feature-layers-width-hud') : null;
+    this.stackBar = typeof document !== 'undefined' ? document.getElementById('feature-layers-stack-bar') : null;
 
     // Merge toolbar elements
     this.selectAllCheckbox = typeof document !== 'undefined' ? document.getElementById('feature-layers-select-all') : null;
@@ -36,6 +39,10 @@ class LayersPanel {
     this._selectedMergeColor = '#10b981';
     this._paletteColors = ['#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#ef4444', '#06b6d4', '#84cc16'];
     this._activeStyleFeatureId = null;
+    this._widthStorageKey = 'opengeo.layersPanelWidth';
+    this._resizeState = null;
+    this._dragState = null;
+    this._lastDroppedId = null;
 
     // Style modal elements (UPG-C1)
     this.styleModal = typeof document !== 'undefined' ? document.getElementById('vector-style-modal') : null;
@@ -47,6 +54,11 @@ class LayersPanel {
     this.styleFillOpacity = typeof document !== 'undefined' ? document.getElementById('style-fill-opacity') : null;
     this.styleStrokeColor = typeof document !== 'undefined' ? document.getElementById('style-stroke-color') : null;
     this.styleStrokeWidth = typeof document !== 'undefined' ? document.getElementById('style-stroke-width') : null;
+    this.styleStrokeAlign = typeof document !== 'undefined' ? document.getElementById('style-stroke-align') : null;
+    this.styleStrokeJoin = typeof document !== 'undefined' ? document.getElementById('style-stroke-join') : null;
+    this.styleStrokeCap = typeof document !== 'undefined' ? document.getElementById('style-stroke-cap') : null;
+    this.styleLineStyle = typeof document !== 'undefined' ? document.getElementById('style-line-style') : null;
+    this.styleScaleStrokeZoom = typeof document !== 'undefined' ? document.getElementById('style-scale-stroke-zoom') : null;
     this.styleAltitudeZ = typeof document !== 'undefined' ? document.getElementById('style-altitude-z') : null;
     this.styleShowLabel = typeof document !== 'undefined' ? document.getElementById('style-show-label') : null;
     this.styleStandUpright = typeof document !== 'undefined' ? document.getElementById('style-stand-upright') : null;
@@ -65,6 +77,10 @@ class LayersPanel {
     this._onStyleBackdropClick = (e) => { if (this.styleModal && e.target === this.styleModal) this._closeStyleModal(); };
     this._onKeyDown = (e) => {
       if (!e || e.key !== 'Escape') return;
+      if (this._dragState) {
+        this._cancelRowDrag();
+        return;
+      }
       if (this.styleModal && (this.styleModal.classList.contains('visible') || this.styleModal.style.display === 'flex')) {
         this._closeStyleModal();
         return;
@@ -74,13 +90,39 @@ class LayersPanel {
         return;
       }
       if (this.panel && this.panel.classList.contains('visible')) {
+        if (typeof document !== 'undefined' && document.querySelector('.og-studio-overlay.visible, .geojson-modal-overlay.visible, #project-maps-modal.visible, #opengeo-dialog.visible, .cm-overlay.visible, #og-color-palette-modal.visible, #og-label-studio-modal.visible')) {
+          return;
+        }
         this.close();
       }
+    };
+
+    this._onResizerDown = (e) => this._startResize(e);
+    this._onResizerDblClick = () => this._resetPanelWidth();
+    this._onWindowResize = () => this._clampCurrentWidth();
+    this._onDocPointerMove = (e) => {
+      if (this._resizeState) this._handleResizeMove(e);
+      else if (this._dragState) this._handleDragMove(e);
+    };
+    this._onDocPointerUp = (e) => {
+      if (this._resizeState) this._endResize(e);
+      else if (this._dragState) this._endRowDrag(e);
     };
 
     if (this.toggleButton) this.toggleButton.addEventListener('click', this._onToggle);
     if (this.headerToggleButton) this.headerToggleButton.addEventListener('click', this._onToggle);
     if (this.closeButton) this.closeButton.addEventListener('click', this._onClose);
+    if (this.resizer) {
+      this.resizer.addEventListener('pointerdown', this._onResizerDown);
+      this.resizer.addEventListener('dblclick', this._onResizerDblClick);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', this._onWindowResize);
+      window.addEventListener('pointermove', this._onDocPointerMove);
+      window.addEventListener('pointerup', this._onDocPointerUp);
+      window.addEventListener('pointercancel', this._onDocPointerUp);
+    }
+    this._restorePanelWidth();
     if (this.selectAllCheckbox) this.selectAllCheckbox.addEventListener('change', this._onSelectAll);
     if (this.mergeButton) this.mergeButton.addEventListener('click', this._onOpenMerge);
     if (this.mergeModal) this.mergeModal.addEventListener('click', this._onMergeBackdropClick);
@@ -111,6 +153,18 @@ class LayersPanel {
     if (this.toggleButton) this.toggleButton.removeEventListener('click', this._onToggle);
     if (this.headerToggleButton) this.headerToggleButton.removeEventListener('click', this._onToggle);
     if (this.closeButton) this.closeButton.removeEventListener('click', this._onClose);
+    if (this.resizer) {
+      this.resizer.removeEventListener('pointerdown', this._onResizerDown);
+      this.resizer.removeEventListener('dblclick', this._onResizerDblClick);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this._onWindowResize);
+      window.removeEventListener('pointermove', this._onDocPointerMove);
+      window.removeEventListener('pointerup', this._onDocPointerUp);
+      window.removeEventListener('pointercancel', this._onDocPointerUp);
+    }
+    this._cancelRowDrag();
+    this._endResize();
     if (this.selectAllCheckbox) this.selectAllCheckbox.removeEventListener('change', this._onSelectAll);
     if (this.mergeButton) this.mergeButton.removeEventListener('click', this._onOpenMerge);
     if (this.mergeModal) this.mergeModal.removeEventListener('click', this._onMergeBackdropClick);
@@ -130,12 +184,17 @@ class LayersPanel {
 
   toggle() { if (this.panel && this.panel.classList.contains('visible')) this.close(); else this.open(); }
   open() {
-    if (this.panel) { this.panel.classList.add('visible'); this.panel.setAttribute('aria-hidden', 'false'); }
+    if (this.panel) {
+      this._clampCurrentWidth();
+      this.panel.classList.add('visible');
+      this.panel.setAttribute('aria-hidden', 'false');
+    }
     if (this.toggleButton) this.toggleButton.setAttribute('aria-expanded', 'true');
     if (this.headerToggleButton) this.headerToggleButton.setAttribute('aria-expanded', 'true');
     if (this.app.featureManager) this._run(() => this.app.featureManager.refresh());
   }
   close() {
+    this._cancelRowDrag();
     if (this.panel) { this.panel.classList.remove('visible'); this.panel.setAttribute('aria-hidden', 'true'); }
     if (this.toggleButton) this.toggleButton.setAttribute('aria-expanded', 'false');
     if (this.headerToggleButton) this.headerToggleButton.setAttribute('aria-expanded', 'false');
@@ -163,6 +222,10 @@ class LayersPanel {
     }
     this._updateSelectionState(safeItems);
 
+    if (this.stackBar) {
+      this.stackBar.classList.toggle('hidden', totalCount < 2);
+    }
+
     if (!this.listElement) return;
     while (this.listElement.firstChild) this.listElement.removeChild(this.listElement.firstChild);
 
@@ -175,7 +238,12 @@ class LayersPanel {
       return;
     }
 
-    safeItems.forEach(item => this.listElement.appendChild(this._createRow(item)));
+    const displayItems = (this.featureRegistry && typeof this.featureRegistry.listTopFirst === 'function')
+      ? this.featureRegistry.listTopFirst()
+      : safeItems.slice().reverse();
+    displayItems.forEach((item, idx) => this.listElement.appendChild(this._createRow(item, idx, displayItems.length)));
+    if (this._lastDroppedId) this._lastDroppedId = null;
+    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: this.panel || this.listElement }), 0);
   }
 
   _updateSelectionState(items = []) {
@@ -203,10 +271,39 @@ class LayersPanel {
     this.render(items);
   }
 
-  _createRow(item) {
-    const row = document.createElement('div'); row.className = 'feature-layer-row'; row.dataset.featureId = item.id;
+  _createRow(item, rowIndex = 0, totalRows = 1) {
+    const row = document.createElement('div');
+    row.className = 'feature-layer-row';
+    row.dataset.featureId = item.id;
+    if (!item.visible) row.classList.add('is-hidden');
+    if (this._selectedIds.has(item.id)) row.classList.add('is-selected');
+    if (this._lastDroppedId && this._lastDroppedId === item.id) row.classList.add('is-dropped');
 
-    // Checkbox for selection & merge
+    // Resolve color swatch & type meta
+    const preview = item.previewPayload;
+    const firstLayer = preview && Array.isArray(preview.layers) && preview.layers[0] ? preview.layers[0] : null;
+    const firstLayerCol = firstLayer && (Array.isArray(firstLayer.fillColor) ? firstLayer.fillColor : (Array.isArray(firstLayer.strokeColor) ? firstLayer.strokeColor : null));
+    const rawFill = firstLayerCol || (preview && (Array.isArray(preview.fillColor) ? preview.fillColor : (Array.isArray(preview.strokeColor) ? preview.strokeColor : null))) || null;
+    let colorHex = '#10b981';
+    if (rawFill && rawFill.length >= 3) {
+      colorHex = `rgb(${Math.round(rawFill[0] * 255)},${Math.round(rawFill[1] * 255)},${Math.round(rawFill[2] * 255)})`;
+    }
+    row.style.setProperty('--feature-accent', colorHex);
+    const typeMeta = this._resolveTypeMeta(item);
+    const mgr = this.featureManager || (this.app && this.app.featureManager);
+
+    // Left rail: Drag Grip + Custom 0px Checkbox
+    const rail = document.createElement('div'); rail.className = 'feature-layer-rail';
+    const dragHandle = document.createElement('button');
+    dragHandle.type = 'button';
+    dragHandle.className = 'feature-layer-drag-handle';
+    dragHandle.title = 'Drag to reorder layer priority';
+    dragHandle.setAttribute('aria-label', `Drag ${item.name} to reorder`);
+    const gripIcon = document.createElement('i'); gripIcon.setAttribute('data-lucide', 'grip-vertical');
+    dragHandle.appendChild(gripIcon);
+    dragHandle.addEventListener('pointerdown', (e) => this._beginRowPointerDrag(e, item, row, true));
+    row.addEventListener('pointerdown', (e) => this._beginRowPointerDrag(e, item, row, false));
+
     const checkWrap = document.createElement('label'); checkWrap.className = 'feature-layer-check-wrap';
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -217,44 +314,113 @@ class LayersPanel {
     checkbox.addEventListener('change', (e) => {
       if (e.target.checked) this._selectedIds.add(item.id);
       else this._selectedIds.delete(item.id);
+      row.classList.toggle('is-selected', e.target.checked);
       this._updateSelectionState(this.featureRegistry ? this.featureRegistry.list() : []);
     });
     checkWrap.appendChild(checkbox);
+    rail.appendChild(dragHandle);
+    rail.appendChild(checkWrap);
+
+    // Main 2-tier column
+    const main = document.createElement('div'); main.className = 'feature-layer-main';
+
+    // Tier 1: Type Icon Badge + Stack Rank + Full Name + Sync Pill
+    const top = document.createElement('div'); top.className = 'feature-layer-top';
+    const typeBadge = document.createElement('span');
+    typeBadge.className = 'feature-layer-type-badge';
+    typeBadge.title = typeMeta.tag;
+    const typeIcon = document.createElement('i'); typeIcon.setAttribute('data-lucide', typeMeta.icon);
+    typeBadge.appendChild(typeIcon);
+
+    const titleWrap = document.createElement('div'); titleWrap.className = 'feature-layer-title-wrap';
+    const rankTag = document.createElement('span'); rankTag.className = 'feature-layer-rank';
+    rankTag.textContent = String(rowIndex + 1).padStart(2, '0');
+    rankTag.title = rowIndex === 0 ? 'Top-most layer (renders above all)' : `Stack slot #${rowIndex + 1}`;
+    const name = document.createElement('div'); name.className = 'feature-layer-name'; name.textContent = item.name; name.title = item.name;
+    name.addEventListener('dblclick', () => { if (mgr && typeof mgr.focusFeature === 'function') mgr.focusFeature(item.id); });
+    titleWrap.appendChild(rankTag);
+    titleWrap.appendChild(name);
+
+    const syncPill = document.createElement('span');
+    syncPill.className = 'feature-layer-sync-pill' + (item.hostPresent ? '' : ' preview-only');
+    syncPill.textContent = item.hostPresent ? 'AE' : 'PRE';
+    syncPill.title = item.hostPresent
+      ? (item.previewAvailable ? 'Synced with After Effects' : 'Present in After Effects only')
+      : 'Preview only — click Send to draw in AE';
+
+    top.appendChild(typeBadge);
+    top.appendChild(titleWrap);
+    top.appendChild(syncPill);
+
+    // Tier 2: Category Meta + Fill-Only Action Cluster
+    const bottom = document.createElement('div'); bottom.className = 'feature-layer-bottom';
+    const meta = document.createElement('div'); meta.className = 'feature-layer-meta';
+    const swatch = document.createElement('span'); swatch.className = 'feature-layer-swatch'; swatch.style.backgroundColor = colorHex;
+    const metaText = document.createElement('span'); metaText.textContent = typeMeta.tag;
+    meta.appendChild(swatch);
+    meta.appendChild(metaText);
+
+    const actions = document.createElement('div'); actions.className = 'feature-layer-actions';
+
+    // Quick precision ↑ / ↓ nudges
+    if (totalRows > 1) {
+      const moveUpBtn = this._button('chevron-up', 'Bring forward (place on top)');
+      moveUpBtn.classList.add('feature-layer-nudge');
+      moveUpBtn.dataset.action = 'move-up';
+      moveUpBtn.disabled = rowIndex <= 0;
+      moveUpBtn.addEventListener('click', () => {
+        if (mgr && typeof mgr.moveFeatureOrder === 'function') {
+          this._lastDroppedId = item.id;
+          this._run(() => mgr.moveFeatureOrder(item.id, 'up'));
+        }
+      });
+      const moveDownBtn = this._button('chevron-down', 'Send backward (place underneath)');
+      moveDownBtn.classList.add('feature-layer-nudge');
+      moveDownBtn.dataset.action = 'move-down';
+      moveDownBtn.disabled = rowIndex >= totalRows - 1;
+      moveDownBtn.addEventListener('click', () => {
+        if (mgr && typeof mgr.moveFeatureOrder === 'function') {
+          this._lastDroppedId = item.id;
+          this._run(() => mgr.moveFeatureOrder(item.id, 'down'));
+        }
+      });
+      actions.appendChild(moveUpBtn);
+      actions.appendChild(moveDownBtn);
+    }
 
     // Visibility toggle
-    const visibility = this._button(item.visible ? 'eye' : 'eye-off', item.visible ? 'Hide' : 'Show');
-    visibility.classList.toggle('muted', !item.visible);
+    const visibility = this._button(item.visible ? 'eye' : 'eye-off', item.visible ? 'Hide layer' : 'Show layer');
+    visibility.classList.add(item.visible ? 'feature-layer-vis-on' : 'muted');
     visibility.addEventListener('click', async () => this._run(() => this.app.featureManager.setVisibility(item.id, !item.visible)));
-
-    // Color Swatch
-    const swatch = document.createElement('span'); swatch.className = 'feature-layer-swatch';
-    const preview = item.previewPayload;
-    const firstLayer = preview && Array.isArray(preview.layers) && preview.layers[0] ? preview.layers[0] : null;
-    const firstLayerCol = firstLayer && (Array.isArray(firstLayer.fillColor) ? firstLayer.fillColor : (Array.isArray(firstLayer.strokeColor) ? firstLayer.strokeColor : null));
-    const rawFill = firstLayerCol || (preview && (Array.isArray(preview.fillColor) ? preview.fillColor : (Array.isArray(preview.strokeColor) ? preview.strokeColor : null))) || null;
-    let colorHex = '#10b981';
-    if (rawFill && rawFill.length >= 3) {
-      const r = Math.round(rawFill[0] * 255);
-      const g = Math.round(rawFill[1] * 255);
-      const b = Math.round(rawFill[2] * 255);
-      colorHex = `rgb(${r},${g},${b})`;
-    }
-    swatch.style.backgroundColor = colorHex;
-
-    // Body
-    const body = document.createElement('div'); body.className = 'feature-layer-body';
-    const name = document.createElement('div'); name.className = 'feature-layer-name'; name.textContent = item.name;
-    const status = document.createElement('div'); status.className = 'feature-layer-status';
-    status.textContent = item.hostPresent
-      ? (item.previewAvailable ? `${item.type} · Synced with AE` : `${item.type} · AE only`)
-      : `${item.type} · Preview only`;
-    body.appendChild(name); body.appendChild(status);
+    actions.appendChild(visibility);
 
     // Focus
     const focus = this._button('crosshair', 'Focus in preview');
-    focus.addEventListener('click', () => this.app.featureManager.focusFeature(item.id));
+    focus.addEventListener('click', () => mgr.focusFeature(item.id));
+    actions.appendChild(focus);
 
-    // Open in dedicated Feature Studio (via FeatureTypeRegistry adapter bus)
+    // Per-Layer Theme Color Lock
+    const isColorLocked = item.colorLocked === true;
+    const lockBtn = this._button(
+      isColorLocked ? 'lock' : 'unlock',
+      isColorLocked
+        ? 'Color locked — protected from active Theme Palette changes (click to unlock)'
+        : 'Following active Theme Palette — click to lock custom color'
+    );
+    lockBtn.classList.add('feature-layer-color-lock');
+    if (isColorLocked) lockBtn.classList.add('locked');
+    lockBtn.addEventListener('click', () => {
+      if (mgr && typeof mgr.setFeatureColorLock === 'function') {
+        this._run(() => mgr.setFeatureColorLock(item.id, !isColorLocked));
+      } else if (this.featureRegistry && typeof this.featureRegistry.setColorLocked === 'function') {
+        this.featureRegistry.setColorLocked(item.id, !isColorLocked);
+        const compCtx = this.app && this.app.systemContext && this.app.systemContext.comp;
+        if (compCtx && typeof compCtx.scheduleMetadataSave === 'function') compCtx.scheduleMetadataSave();
+      }
+    });
+    actions.appendChild(lockBtn);
+
+    // Open in dedicated Feature Studio
     let editStudioBtn = null;
     const typeReg = this.app && this.app.featureTypeRegistry;
     const adapter = typeReg && typeof typeReg.get === 'function' ? typeReg.get(item.type) : null;
@@ -287,43 +453,47 @@ class LayersPanel {
         }
       });
     }
+    if (editStudioBtn) actions.appendChild(editStudioBtn);
 
-    // Edit Style (UPG-C1)
-    let editStyle = null;
+    // Edit Style
     const canEditStyle = adapter ? adapter.canEditStyle !== false : item.type !== 'pin';
     if (canEditStyle) {
-      editStyle = this._button('sliders-horizontal', 'Edit style, label & reveal animation');
+      const editStyle = this._button('sliders-horizontal', 'Edit style, label & reveal animation');
       editStyle.addEventListener('click', () => this._openStyleModal(item));
+      actions.appendChild(editStyle);
     }
 
-    // Per-Layer Theme Color Lock (protects custom colors from Strict Theme Enforcement)
-    const isColorLocked = item.colorLocked === true;
-    const lockBtn = this._button(
-      isColorLocked ? 'lock' : 'unlock',
-      isColorLocked
-        ? 'Color locked — protected from active Theme Palette changes (click to unlock)'
-        : 'Following active Theme Palette — click to lock custom color'
-    );
-    lockBtn.classList.add('feature-layer-color-lock');
-    if (isColorLocked) lockBtn.classList.add('locked');
-    lockBtn.addEventListener('click', () => {
-      if (this.featureRegistry && typeof this.featureRegistry.setColorLocked === 'function') {
-        this.featureRegistry.setColorLocked(item.id, !isColorLocked);
-        const compCtx = this.app && this.app.systemContext && this.app.systemContext.comp;
-        if (compCtx && typeof compCtx.scheduleMetadataSave === 'function') compCtx.scheduleMetadataSave();
+    // Duplicate layer (all feature types supported in LayersPanel)
+    const duplicateBtn = this._button('copy', 'Duplicate layer (creates an independent copy)');
+    duplicateBtn.classList.add('feature-layer-duplicate');
+    duplicateBtn.dataset.action = 'duplicate';
+    duplicateBtn.addEventListener('click', async () => {
+      if (!mgr || typeof mgr.duplicateFeature !== 'function') return;
+      duplicateBtn.disabled = true;
+      try {
+        let dup = null;
+        await this._run(async () => { dup = await mgr.duplicateFeature(item.id); });
+        if (dup && dup.id && this.listElement) {
+          const dupRow = this.listElement.querySelector(`.feature-layer-row[data-feature-id="${dup.id}"]`);
+          if (dupRow) dupRow.classList.add('is-dropped');
+        }
+      } finally {
+        duplicateBtn.disabled = false;
       }
     });
+    actions.appendChild(duplicateBtn);
 
     // Send to AE if preview-only
-    let send = null;
     if (!item.hostPresent && this.app.activeCompId) {
-      send = this._button('upload-cloud', 'Draw this preview map in After Effects');
+      const send = this._button('upload-cloud', 'Draw this preview map in After Effects');
       send.classList.add('feature-layer-send');
-      send.addEventListener('click', async () => this._run(() => this.app.featureManager.importPreviewToAE(item.id)));
+      send.addEventListener('click', async () => this._run(() => mgr.importPreviewToAE(item.id)));
+      actions.appendChild(send);
     }
 
     // Delete
     const remove = this._button('trash-2', 'Delete from AE and OpenGeo');
+    remove.classList.add('feature-layer-delete');
     remove.addEventListener('click', async () => {
       const confirmed = await this.app.dialog.confirm({
         title: 'Delete vector map',
@@ -334,19 +504,15 @@ class LayersPanel {
       });
       if (confirmed) await this._run(() => this.app.featureManager.deleteFeature(item.id));
     });
+    actions.appendChild(remove);
 
-    row.appendChild(checkWrap);
-    row.appendChild(visibility);
-    row.appendChild(swatch);
-    row.appendChild(body);
-    row.appendChild(focus);
-    row.appendChild(lockBtn);
-    if (editStudioBtn) row.appendChild(editStudioBtn);
-    if (editStyle) row.appendChild(editStyle);
-    if (send) row.appendChild(send);
-    row.appendChild(remove);
+    bottom.appendChild(meta);
+    bottom.appendChild(actions);
+    main.appendChild(top);
+    main.appendChild(bottom);
 
-    if (typeof lucide !== 'undefined') setTimeout(() => lucide.createIcons({ root: row }), 0);
+    row.appendChild(rail);
+    row.appendChild(main);
     return row;
   }
 
@@ -513,7 +679,12 @@ class LayersPanel {
     if (this.styleFillColor) this.styleFillColor.value = this._rgbArrayToHex(firstLayer.fillColor || payload.fillColor, '#10b981');
     if (this.styleStrokeColor) this.styleStrokeColor.value = this._rgbArrayToHex(firstLayer.strokeColor || payload.strokeColor, '#ffffff');
     if (this.styleFillOpacity) this.styleFillOpacity.value = String(firstLayer.fillOpacity !== undefined ? firstLayer.fillOpacity : (payload.fillOpacity !== undefined ? payload.fillOpacity : 75));
-    if (this.styleStrokeWidth) this.styleStrokeWidth.value = String(payload.strokeWidth !== undefined ? payload.strokeWidth : 3);
+    if (this.styleStrokeWidth) this.styleStrokeWidth.value = String(payload.strokeWidth !== undefined ? payload.strokeWidth : 2.5);
+    if (this.styleStrokeAlign) this.styleStrokeAlign.value = payload.strokeAlign || 'center';
+    if (this.styleStrokeJoin) this.styleStrokeJoin.value = payload.strokeJoin || 'round';
+    if (this.styleStrokeCap) this.styleStrokeCap.value = payload.strokeCap || 'round';
+    if (this.styleLineStyle) this.styleLineStyle.value = payload.lineStyle || 'solid';
+    if (this.styleScaleStrokeZoom) this.styleScaleStrokeZoom.checked = payload.scaleStrokeWithZoom === true;
     if (this.styleAltitudeZ) this.styleAltitudeZ.value = String(payload.altitude !== undefined ? payload.altitude : 0);
     if (this.styleShowLabel) this.styleShowLabel.checked = payload.showLabel !== false;
     if (this.styleStandUpright) this.styleStandUpright.checked = payload.standUpright === true;
@@ -546,13 +717,30 @@ class LayersPanel {
         fillColor: this._hexToRgbArray(this.styleFillColor ? this.styleFillColor.value : '#10b981'),
         fillOpacity: clamp(this.styleFillOpacity ? this.styleFillOpacity.value : 75, 0, 100, 75),
         strokeColor: this._hexToRgbArray(this.styleStrokeColor ? this.styleStrokeColor.value : '#ffffff'),
-        strokeWidth: clamp(this.styleStrokeWidth ? this.styleStrokeWidth.value : 3, 0, 24, 3),
+        strokeWidth: Math.round(clamp(this.styleStrokeWidth ? this.styleStrokeWidth.value : 2.5, 0, 24, 2.5) * 100) / 100,
+        strokeAlign: this.styleStrokeAlign ? this.styleStrokeAlign.value : 'center',
+        strokeJoin: this.styleStrokeJoin ? this.styleStrokeJoin.value : 'round',
+        strokeCap: this.styleStrokeCap ? this.styleStrokeCap.value : 'round',
+        lineStyle: this.styleLineStyle ? this.styleLineStyle.value : 'solid',
+        scaleStrokeWithZoom: this.styleScaleStrokeZoom ? Boolean(this.styleScaleStrokeZoom.checked) : false,
         altitude: clamp(this.styleAltitudeZ ? this.styleAltitudeZ.value : 0, -5000, 5000, 0),
         showLabel: this.styleShowLabel ? this.styleShowLabel.checked : true,
         standUpright: this.styleStandUpright ? Boolean(this.styleStandUpright.checked) : false,
         animateReveal: this.styleAnimateReveal ? this.styleAnimateReveal.checked : false,
         revealDuration: clamp(this.styleRevealDuration ? this.styleRevealDuration.value : 2, 0.2, 30, 2)
       };
+      // Smart Auto-Lock: if user picked custom fill/stroke colors different from active theme, protect layer automatically
+      const palCtx = this.app && this.app.systemContext && this.app.systemContext.palette;
+      const palT = palCtx && typeof palCtx.getTokens === 'function' ? palCtx.getTokens() : null;
+      if (palT) {
+        const pickedFill = String(this.styleFillColor ? this.styleFillColor.value : '').toLowerCase();
+        const pickedStroke = String(this.styleStrokeColor ? this.styleStrokeColor.value : '').toLowerCase();
+        const themeFill = String(palT.primary || '').toLowerCase();
+        const themeStroke = String(palT.stroke || '').toLowerCase();
+        if ((pickedFill && themeFill && pickedFill !== themeFill) || (pickedStroke && themeStroke && pickedStroke !== themeStroke)) {
+          style.followTheme = false;
+        }
+      }
       const result = await this._run(() => this.app.featureManager.updateFeatureStyle(id, style));
       if (result === false) return;
       this._closeStyleModal();
@@ -589,6 +777,8 @@ class LayersPanel {
     }
   }
 }
+
+if (typeof LayersPanelInteractions !== 'undefined') Object.assign(LayersPanel.prototype, LayersPanelInteractions);
 
 if (typeof module !== 'undefined' && module.exports) module.exports = LayersPanel;
 

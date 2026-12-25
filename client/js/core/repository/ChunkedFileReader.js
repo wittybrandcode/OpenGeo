@@ -88,7 +88,7 @@ class ChunkedFileReader {
       if (isGzip || ChunkedFileReader._isGzipBuffer(rawBuf)) {
         const zlib = ChunkedFileReader._getZlib();
         if (!zlib) return null;
-        dataStr = zlib.gunzipSync(rawBuf).toString('utf8');
+        dataStr = zlib.gunzipSync(rawBuf, { maxOutputLength: 32 * 1024 * 1024 }).toString('utf8');
       } else {
         dataStr = Buffer.isBuffer(rawBuf) ? rawBuf.toString('utf8') : String(rawBuf);
       }
@@ -159,7 +159,7 @@ class ChunkedFileReader {
             resolve(null);
             return;
           }
-          zlib.gunzip(rawBuf, (gzErr, inflated) => {
+          zlib.gunzip(rawBuf, { maxOutputLength: maxInflatedBytes }, (gzErr, inflated) => {
             if (gzErr || !inflated) {
               console.error(`[ChunkedFileReader] Failed to decompress ${targetPath}:`, gzErr);
               resolve(null);

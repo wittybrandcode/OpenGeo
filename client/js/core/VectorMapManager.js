@@ -42,7 +42,9 @@ class VectorMapManager {
       stroke: toRgba(t.stroke, '#ffffff', [1.0, 1.0, 1.0, 1.0]),
       label: toRgba(t.plateText, '#ffffff', [1.0, 1.0, 1.0, 1.0]).slice(0, 3),
       fillOpacity: Number.isFinite(dna.regionFillOpacity) ? dna.regionFillOpacity : 75,
-      strokeWidth: Number.isFinite(dna.regionStrokeWidth) ? dna.regionStrokeWidth : 3
+      strokeWidth: Number.isFinite(dna.regionStrokeWidth) ? dna.regionStrokeWidth : 3,
+      strokeJoin: dna.regionStrokeJoin || 'round',
+      strokeAlign: dna.regionStrokeAlign || 'center'
     };
   }
 
@@ -99,6 +101,8 @@ class VectorMapManager {
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
       strokeWidth: palC.strokeWidth,
+      strokeJoin: palC.strokeJoin,
+      strokeAlign: palC.strokeAlign,
       strokeColor: palC.stroke.slice(),
       fillColor: palC.fill.slice(),
       fillOpacity: palC.fillOpacity,
@@ -187,6 +191,8 @@ class VectorMapManager {
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
       strokeWidth: palC.strokeWidth,
+      strokeJoin: palC.strokeJoin,
+      strokeAlign: palC.strokeAlign,
       strokeColor: palC.stroke.slice(),
       fillColor: palC.fill.slice(),
       fillOpacity: palC.fillOpacity,
@@ -276,6 +282,8 @@ class VectorMapManager {
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
       strokeWidth: palC.strokeWidth,
+      strokeJoin: palC.strokeJoin,
+      strokeAlign: palC.strokeAlign,
       strokeColor: palC.stroke.slice(),
       fillColor: palC.fill.slice(),
       fillOpacity: palC.fillOpacity,
@@ -397,6 +405,8 @@ class VectorMapManager {
       referenceZoom: currentZoom,
       anchor: labelLatLng ? { lat: labelLatLng.lat, lng: labelLatLng.lng, point: labelPoint } : null,
       strokeWidth: palC.strokeWidth,
+      strokeJoin: palC.strokeJoin,
+      strokeAlign: palC.strokeAlign,
       strokeColor: palC.stroke.slice(),
       fillColor: palC.fill.slice(),
       fillOpacity: palC.fillOpacity,

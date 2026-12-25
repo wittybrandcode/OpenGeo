@@ -100,6 +100,8 @@
         strokeColor: byId('route-color-input'),
         strokeWidth: byId('route-width-input'),
         lineStyle: byId('route-line-style'),
+        strokeCap: byId('route-stroke-cap'),
+        strokeJoin: byId('route-stroke-join'),
         headStyle: byId('route-head-style'),
         headSize: byId('route-head-size'),
         labelStyle: byId('route-label-style'),
@@ -329,7 +331,7 @@
           if (!btn) return;
           const nextMode = btn.getAttribute('data-arc-mode') || 'arch3d';
           this.state.arcMode = nextMode;
-          if (nextMode === 'line') {
+          if (nextMode === 'line' || nextMode === 'geodesic') {
             this.state.curveBend = 0;
             if (el.bendInput) el.bendInput.value = 0;
           } else if (nextMode === 'curved2d' && Math.abs(Number(this.state.curveBend) || 0) < 1) {
@@ -342,6 +344,7 @@
           this._syncArcModeUI();
           this._updateMetricsAndFooter();
           this._scheduleMapRender();
+          if (typeof this._scheduleLivePatch === 'function') this._scheduleLivePatch({ immediate: true });
         });
       }
 
@@ -358,7 +361,7 @@
         el.endColor, el.endName, el.endLat, el.endLng, el.endDiscStyle, el.endDiscSize,
         el.endLabelPos, el.endLabelOx, el.endLabelOy, el.endShowDisc, el.endShowLabel,
         el.archCurveInput, el.archHeight, el.archTilt, el.bendInput, el.autoHeightCheck, el.shadowCheck, el.uprightCheck,
-        el.strokeColor, el.strokeWidth, el.lineStyle, el.headStyle, el.headSize, el.labelStyle,
+        el.strokeColor, el.strokeWidth, el.lineStyle, el.strokeCap, el.strokeJoin, el.headStyle, el.headSize, el.labelStyle,
         el.labelRoundedCheck, el.labelRadiusInput, el.labelPadX, el.labelPadY, el.labelBgOpacity,
         el.labelRotationInput, el.labelAutoOrientCheck,
         el.revealInput, el.easingSelect, el.trailSelect, el.distUnitSelect, el.counterCheck,
@@ -441,12 +444,6 @@
           if (t.plateText) this.state.plateText = t.plateText;
           if (dna && typeof palSvc.isStrictEnforcement === 'function' && palSvc.isStrictEnforcement()) {
             if (Number.isFinite(dna.routeStrokeWidth)) this.state.strokeWidth = dna.routeStrokeWidth;
-            if (dna.labelStyle) this.state.labelStyle = dna.labelStyle;
-            if (Number.isFinite(dna.labelCornerRadius)) {
-              this.state.labelCornerRadius = dna.labelCornerRadius;
-              this.state.labelRounded = dna.labelCornerRadius > 0;
-            }
-            if (Number.isFinite(dna.labelBgOpacity)) this.state.labelBgOpacity = dna.labelBgOpacity;
             this.state.glowEnabled = Boolean(dna.glowEnabled);
             this.state.casingEnabled = Boolean(dna.casingEnabled);
           }
@@ -507,6 +504,8 @@
       if (el.strokeColor) el.strokeColor.value = s.color;
       if (el.strokeWidth) el.strokeWidth.value = s.strokeWidth;
       if (el.lineStyle) el.lineStyle.value = s.lineStyle;
+      if (el.strokeCap) el.strokeCap.value = s.strokeCap || 'round';
+      if (el.strokeJoin) el.strokeJoin.value = s.strokeJoin || 'round';
       if (el.headStyle) el.headStyle.value = s.headStyle || 'none';
       if (el.headSize) el.headSize.value = s.headSize || 22;
       if (el.labelStyle) el.labelStyle.value = s.labelStyle || 'plain';
@@ -588,6 +587,8 @@
       if (el.strokeColor) s.color = el.strokeColor.value;
       s.strokeWidth = num(el.strokeWidth, s.strokeWidth);
       if (el.lineStyle) s.lineStyle = el.lineStyle.value;
+      if (el.strokeCap) s.strokeCap = el.strokeCap.value;
+      if (el.strokeJoin) s.strokeJoin = el.strokeJoin.value;
       if (el.headStyle) s.headStyle = el.headStyle.value;
       s.headSize = num(el.headSize, s.headSize || 22);
       if (el.labelStyle) s.labelStyle = el.labelStyle.value;
@@ -680,7 +681,8 @@
       if (!preset) return false;
       this._activePreset = presetKey;
       const palSvc = this.app && this.app.systemContext && this.app.systemContext.palette;
-      const palT = palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
+      const strict = palSvc && typeof palSvc.isStrictEnforcement === 'function' ? palSvc.isStrictEnforcement() : false;
+      const palT = strict && palSvc && typeof palSvc.getTokens === 'function' ? palSvc.getTokens() : null;
       const preserve = {
         name: this.state.name,
         startLat: this.state.startLat,
@@ -688,15 +690,17 @@
         startName: this.state.startName,
         endLat: this.state.endLat,
         endLng: this.state.endLng,
-        endName: this.state.endName,
-        color: (palT && palT.secondary) || this.state.color,
-        startDiscColor: (palT && palT.origin) || this.state.startDiscColor,
-        endDiscColor: (palT && palT.destination) || this.state.endDiscColor,
-        actorColor: (palT && palT.actor) || this.state.actorColor,
-        rimStrokeColor: (palT && palT.stroke) || this.state.rimStrokeColor,
-        plateBg: (palT && palT.plateBg) || this.state.plateBg,
-        plateText: (palT && palT.plateText) || this.state.plateText
+        endName: this.state.endName
       };
+      if (palT) {
+        if (palT.secondary) preserve.color = palT.secondary;
+        if (palT.origin) preserve.startDiscColor = palT.origin;
+        if (palT.destination) preserve.endDiscColor = palT.destination;
+        if (palT.actor) preserve.actorColor = palT.actor;
+        if (palT.stroke) preserve.rimStrokeColor = palT.stroke;
+        if (palT.plateBg) preserve.plateBg = palT.plateBg;
+        if (palT.plateText) preserve.plateText = palT.plateText;
+      }
       Object.assign(this.state, preset, preserve);
       delete this.state.label;
       if (this._elements.presetsBar) {
@@ -766,6 +770,31 @@
       const pct = Math.round(this._previewProgress * 100);
       if (this._elements.scrubInput) this._elements.scrubInput.value = String(pct);
       if (this._elements.scrubVal) this._elements.scrubVal.textContent = `${pct}%`;
+    },
+
+    _computeRoutePatchDiff(a, b) {
+      if (!a || !b) return {};
+      const sameNum = (x, y) => Math.abs((Number(x) || 0) - (Number(y) || 0)) < 1e-5;
+      const geometryChanged = !(
+        sameNum(a.startLat, b.startLat) &&
+        sameNum(a.startLng, b.startLng) &&
+        sameNum(a.endLat, b.endLat) &&
+        sameNum(a.endLng, b.endLng) &&
+        String(a.arcMode || '') === String(b.arcMode || '') &&
+        Boolean(a.autoArchHeight) === Boolean(b.autoArchHeight) &&
+        sameNum(a.zArchElevation, b.zArchElevation) &&
+        String(a.startLabelPosition || 'auto') === String(b.startLabelPosition || 'auto') &&
+        String(a.endLabelPosition || 'auto') === String(b.endLabelPosition || 'auto')
+      );
+      return {
+        geometryChanged,
+        startDiscStyleChanged: String(a.startDiscStyle || '') !== String(b.startDiscStyle || ''),
+        endDiscStyleChanged: String(a.endDiscStyle || '') !== String(b.endDiscStyle || ''),
+        animateRevealChanged: Boolean(a.animateReveal) !== Boolean(b.animateReveal) ||
+          String(a.easing || '') !== String(b.easing || '') ||
+          String(a.trailMode || '') !== String(b.trailMode || '') ||
+          !sameNum(a.cometLength, b.cometLength)
+      };
     }
 
     /**

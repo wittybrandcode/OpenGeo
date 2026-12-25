@@ -66,8 +66,35 @@
     justify-content: space-between;
   }
   .feature-layers-panel {
-    top: 96px;
-    bottom: 62px;
+    top: 108px;
+    bottom: 78px;
+  }
+}
+
+@media (max-width: 560px) {
+  .feature-layers-panel {
+    top: 112px;
+    bottom: 104px;
+  }
+}
+
+@media (max-width: 500px) {
+  .map-scale-bar {
+    display: none;
+  }
+  .sub-header-right {
+    gap: 3px;
+  }
+  .map-compass,
+  .center-btn,
+  .hud-reset-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+  }
+  .map-pitch-control {
+    padding: 1px 4px;
+    gap: 2px;
   }
 }
 

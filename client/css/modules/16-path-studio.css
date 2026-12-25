@@ -11,14 +11,14 @@
 }
 
 .path-studio-badge {
-  background: rgba(56, 189, 248, 0.16);
+  background: var(--btn-fill-selected, #143d2f);
   border: none;
-  color: #38bdf8;
+  color: var(--btn-fill-selected-text, #6ee7b7);
 }
 
 .path-studio-metrics {
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.12);
+  color: var(--btn-fill-selected-text, #6ee7b7);
+  background: var(--btn-fill-selected, #143d2f);
   border: none;
 }
 

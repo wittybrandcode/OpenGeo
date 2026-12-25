@@ -19,7 +19,7 @@ class SearchPanel {
     this.detectedCoordsText = document.getElementById('detected-coords-text');
     this.detectedJumpBtn = document.getElementById('detected-jump-btn');
     this.detectedPinBtn = document.getElementById('detected-pin-btn');
-    
+
     this._setupEvents();
   }
 
@@ -100,7 +100,7 @@ class SearchPanel {
 
   _setupEvents() {
     if (!this.input || !this.results) return;
-    
+
     // Bind Close Button if it exists
     const closeBtn = document.getElementById('search-close-btn');
     if (closeBtn) {
@@ -108,7 +108,7 @@ class SearchPanel {
         this.hideResults();
       });
     }
-    
+
     this.resultsList = document.getElementById('search-results-list');
 
     // Paste from Clipboard Action
@@ -214,7 +214,7 @@ class SearchPanel {
         }
       });
     }
-    
+
     // Live Input Event
     this._listen(this.input, 'input', () => {
       const query = this.input.value.trim();
@@ -226,7 +226,7 @@ class SearchPanel {
         this.showResults();
       }
     });
-    
+
     this._listen(this.input, 'keydown', (event) => {
       if (event.key === 'Escape') {
         this.hideResults();
@@ -351,7 +351,7 @@ class SearchPanel {
   }
 
   _listen(target, eventName, callback, options) {
-    if (!target || typeof target.addEventListener !== 'function') return () => {};
+    if (!target || typeof target.addEventListener !== 'function') return () => { };
     target.addEventListener(eventName, callback, options);
     let active = true;
     const unsubscribe = () => {
@@ -472,7 +472,7 @@ class SearchPanel {
       }
       return;
     }
-    
+
     // Fetch from Nominatim with bounded HTTPS transport. CEP's XHR follows
     // redirects internally, so the final response URL is verified as well.
     const request = new XMLHttpRequest();
@@ -501,7 +501,7 @@ class SearchPanel {
         try { request.abort(); } catch (_ignoreAbort) { /* request abort fallback */ }
       }
     };
-    
+
     request.onload = () => {
       if (generation !== this._requestGeneration) return;
       const finalValidation = typeof NetworkPolicy !== 'undefined'
@@ -543,9 +543,9 @@ class SearchPanel {
         };
         items.unshift(contItem);
       }
-      
+
       if (this.resultsList) this.resultsList.textContent = '';
-      
+
       if (!items.length) {
         this.hideResults();
         if (typeof globalEventBus !== 'undefined') {
@@ -553,14 +553,14 @@ class SearchPanel {
         }
         return;
       }
-      
+
       items.forEach(item => {
         const row = document.createElement('div');
         row.className = 'search-result-item';
         row.style.display = 'flex';
         row.style.justifyContent = 'flex-start'; // Align left, next to name
         row.style.alignItems = 'center';
-        
+
         const identity = this.identityResolver
           ? this.identityResolver.resolve(item, query)
           : { drawingIso3: 'UNKNOWN', displayLabel: String(item.display_name || item.name || ''), confidence: 0, ruleId: 'identity.resolver-unavailable' };
@@ -569,7 +569,7 @@ class SearchPanel {
           displayName = this.identityResolver.formatCountryName(identity.drawingIso3) || displayName;
         }
         const name = item.isContinent ? item.name : (displayName.split(',')[0] || item.name || 'Location');
-        
+
         // Left side: Name
         const nameDiv = document.createElement('div');
         nameDiv.style.textOverflow = 'ellipsis';
@@ -580,14 +580,14 @@ class SearchPanel {
         nameDiv.style.marginRight = '12px'; // Gap between name and icons
         nameDiv.title = displayName;
         nameDiv.textContent = displayName || name;
-        
+
         // Right side: Action icons
         const actionsDiv = document.createElement('div');
         actionsDiv.style.display = 'flex';
         actionsDiv.style.alignItems = 'center';
         actionsDiv.style.gap = '8px'; // Increased gap
         actionsDiv.style.flexShrink = '0';
-        
+
         const createBtn = (iconName, title, colorClass, btnWidth, onClick) => {
           const btn = document.createElement('button');
           btn.className = 'toolbar-btn';
@@ -597,14 +597,16 @@ class SearchPanel {
           btn.style.display = 'flex';
           btn.style.alignItems = 'center';
           btn.style.justifyContent = 'center';
-          
+
           const defaultColor = colorClass || 'var(--text-secondary)';
           const hoverBg = colorClass || 'var(--accent-color)';
-          
+
+          btn.type = 'button';
           btn.style.color = defaultColor;
           btn.style.transition = 'all 0.15s ease';
           btn.style.borderRadius = '0px';
           btn.title = title;
+          btn.setAttribute('aria-label', title);
           const icon = typeof SecurityPolicy !== 'undefined'
             ? SecurityPolicy.createLucideIcon(document, iconName, 14)
             : document.createElement('i');
@@ -612,16 +614,16 @@ class SearchPanel {
           icon.style.width = '14px';
           icon.style.height = '14px';
           btn.appendChild(icon);
-          
+
           btn.addEventListener('mouseenter', () => {
-             btn.style.backgroundColor = hoverBg;
-             btn.style.color = '#ffffff';
+            btn.style.backgroundColor = hoverBg;
+            btn.style.color = '#ffffff';
           });
           btn.addEventListener('mouseleave', () => {
-             btn.style.backgroundColor = 'transparent';
-             btn.style.color = defaultColor;
+            btn.style.backgroundColor = '';
+            btn.style.color = defaultColor;
           });
-          
+
           btn.addEventListener('mousedown', (e) => {
             e.preventDefault();
           });
@@ -631,7 +633,7 @@ class SearchPanel {
           });
           return btn;
         };
-        
+
         const jumpToLocation = () => {
           if (this._highlightedIso3 && typeof globalEventBus !== 'undefined') {
             globalEventBus.emit('search:countryJump', { countryCode: this._highlightedIso3 });
@@ -646,12 +648,12 @@ class SearchPanel {
           }
           this.hideResults();
         };
-        
+
         // 1. Jump Button
         actionsDiv.appendChild(createBtn('crosshair', 'Jump to location', '', '24px', () => {
           jumpToLocation();
         }));
-        
+
         // 2. Pin Button
         actionsDiv.appendChild(createBtn('map-pin', 'Drop Spatial Pin', '', '24px', () => {
           jumpToLocation();
@@ -660,10 +662,27 @@ class SearchPanel {
             globalEventBus.emit('toast:show', { message: 'Pin added at ' + name, type: 'success' });
           }
         }));
-        
+
+        // 2b. Load Region / Municipality / Commune Polygon Boundary in GeoJSON Studio
+        if (!item.isContinent && (item.osm_type === 'relation' || item.osm_type === 'way') && item.osm_id) {
+          actionsDiv.appendChild(createBtn('map', 'Load region / municipality boundary in GeoJSON Studio', '#10b981', '24px', () => {
+            this.hideResults();
+            if (typeof globalEventBus !== 'undefined') {
+              globalEventBus.emit('geojson:loadOsmRegion', {
+                osmType: item.osm_type,
+                osmId: String(item.osm_id),
+                name,
+                displayName: displayName || name,
+                adminType: item.addresstype || item.type || item.class || 'region',
+                append: false
+              });
+            }
+          }));
+        }
+
         // 3. Draw continent action if this is a detected continent item
         if (item.isContinent) {
-          const continentBtn = createBtn('globe', 'Draw continent outline (No country borders)', '#10b981', '24px', () => {
+          const continentBtn = createBtn('globe', 'Draw continent outline in After Effects (No country borders)', '#081510', 'auto', () => {
             this.hideResults();
             if (this._highlightedIso3) {
               this._highlightedIso3 = null;
@@ -678,6 +697,16 @@ class SearchPanel {
               });
             }
           });
+          continentBtn.style.padding = '0 8px';
+          continentBtn.style.gap = '4px';
+          continentBtn.style.background = '#10b981';
+          continentBtn.style.color = '#081510';
+          continentBtn.style.fontWeight = '700';
+          continentBtn.style.fontSize = '10.5px';
+          continentBtn.style.whiteSpace = 'nowrap';
+          const drawLbl = document.createElement('span');
+          drawLbl.textContent = 'Draw';
+          continentBtn.appendChild(drawLbl);
           actionsDiv.appendChild(continentBtn);
         }
 
@@ -756,10 +785,10 @@ class SearchPanel {
             actionsDiv.appendChild(ultraBtn);
           }
         }
-        
+
         row.appendChild(nameDiv);
         row.appendChild(actionsDiv);
-        
+
         // Default click on row = Jump
         row.addEventListener('mousedown', (e) => {
           if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
@@ -768,26 +797,26 @@ class SearchPanel {
         row.addEventListener('click', () => {
           jumpToLocation();
         });
-        
+
         if (this.resultsList) this.resultsList.appendChild(row);
       });
-      
+
       this.showResults();
       if (document.activeElement === this.input) {
         this.input.focus();
       }
-      
+
       if (typeof lucide !== 'undefined' && this.resultsList) {
         lucide.createIcons({ root: this.resultsList });
       }
     };
-    
+
     request.onerror = () => {
       reportNetworkFailure('Search network unavailable — enter lat,lng');
     };
     request.ontimeout = () => reportNetworkFailure('Search timed out — enter lat,lng or retry');
-    request.onabort = () => {};
-    
+    request.onabort = () => { };
+
     request.send();
   }
 

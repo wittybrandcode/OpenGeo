@@ -278,7 +278,7 @@
     <div class="search-bar">
       <div class="search-input-wrapper">
         <i data-lucide="search" class="search-icon"></i>
-        <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
+        <input class="search-input" type="text" id="search-input" dir="auto" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
         <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;" aria-label="Clear search input">
           <i data-lucide="x"></i>
         </button>
@@ -394,15 +394,19 @@
     </div>
 
     <aside id="feature-layers-panel" class="feature-layers-panel" aria-hidden="true" aria-label="Composition vector maps">
+      <div id="feature-layers-resizer" class="feature-layers-resizer" role="separator" aria-orientation="vertical" aria-label="Resize layers panel (max 1/3 window width)" title="Drag to resize · Double-click to reset">
+        <span class="feature-layers-resizer-grip" aria-hidden="true"></span>
+        <span id="feature-layers-width-hud" class="feature-layers-width-hud" aria-hidden="true"></span>
+      </div>
       <div class="feature-layers-header">
         <div class="feature-layers-title-group">
-          <i data-lucide="layers" class="feature-layers-header-icon"></i>
-          <div>
+          <span class="feature-layers-header-badge" aria-hidden="true"><i data-lucide="layers" class="feature-layers-header-icon"></i></span>
+          <div class="feature-layers-title-text">
             <strong>Vector Maps</strong>
             <span id="feature-layers-count-label">Preview and AE composition</span>
           </div>
         </div>
-        <button id="feature-layers-close" class="feature-layer-action" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+        <button id="feature-layers-close" class="feature-layer-action feature-layer-close-btn" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="feature-layers-toolbar" id="feature-layers-toolbar">
         <div class="feature-layers-select-wrap">
@@ -414,8 +418,11 @@
         </div>
         <button type="button" id="feature-layers-merge-btn" class="feature-layers-merge-btn" disabled title="Merge selected maps into a new unified bloc" aria-label="Merge selected maps into a new unified bloc">
           <i data-lucide="merge"></i>
-          <span>Merge Selected</span>
+          <span>Merge</span>
         </button>
+      </div>
+      <div class="feature-layers-stack-bar" id="feature-layers-stack-bar">
+        <span class="feature-layers-stack-hint"><i data-lucide="grip-vertical"></i> Drag layers or use ↑↓ · Top renders first</span>
       </div>
       <div id="feature-layers-list" class="feature-layers-list"></div>
     </aside>

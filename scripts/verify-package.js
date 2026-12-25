@@ -41,7 +41,19 @@ coreFiles.forEach(file => {
   }
 });
 
-// 2. Parse index.html and ensure assets exist
+function existsExactCase(rootDir, relPath) {
+  const parts = String(relPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  let cur = rootDir;
+  for (const part of parts) {
+    if (!fs.existsSync(cur)) return false;
+    const entries = fs.readdirSync(cur);
+    if (!entries.includes(part)) return false;
+    cur = path.join(cur, part);
+  }
+  return fs.existsSync(cur);
+}
+
+// 2. Parse index.html and ensure assets exist (exact macOS case-sensitive match)
 const htmlPath = path.join(STAGE_DIR, 'client', 'index.html');
 if (fs.existsSync(htmlPath)) {
   const html = fs.readFileSync(htmlPath, 'utf8');
@@ -52,11 +64,9 @@ if (fs.existsSync(htmlPath)) {
   while ((match = scriptRegex.exec(html)) !== null) {
     const src = match[1];
     if (src.startsWith('http')) continue;
-    
-    // Resolve relative to client/
-    const assetPath = path.join(STAGE_DIR, 'client', src.split(/[?#]/)[0]);
-    if (!fs.existsSync(assetPath)) {
-      console.error(`❌ Broken script link in index.html: ${src}`);
+    const cleanRel = src.split(/[?#]/)[0];
+    if (!existsExactCase(path.join(STAGE_DIR, 'client'), cleanRel)) {
+      console.error(`❌ Broken or case-mismatched script link in index.html: ${src}`);
       failed = true;
     }
   }
@@ -66,10 +76,9 @@ if (fs.existsSync(htmlPath)) {
   while ((match = linkRegex.exec(html)) !== null) {
     const href = match[1];
     if (href.startsWith('http')) continue;
-    
-    const assetPath = path.join(STAGE_DIR, 'client', href.split(/[?#]/)[0]);
-    if (!fs.existsSync(assetPath)) {
-      console.error(`❌ Broken style link in index.html: ${href}`);
+    const cleanRel = href.split(/[?#]/)[0];
+    if (!existsExactCase(path.join(STAGE_DIR, 'client'), cleanRel)) {
+      console.error(`❌ Broken or case-mismatched style link in index.html: ${href}`);
       failed = true;
     }
   }
@@ -101,6 +110,22 @@ try {
     const pkgLockVer = lock.packages && lock.packages[''] ? lock.packages[''].version : rootLockVer;
     if (rootLockVer !== expectedVer || pkgLockVer !== expectedVer) {
       console.error(`❌ package-lock.json version mismatch: package=${expectedVer}, lock=${rootLockVer}, packages[""]=${pkgLockVer}`);
+      failed = true;
+    }
+  }
+  const cfgPath = path.join(STAGE_DIR, 'client', 'js', 'config.js');
+  if (fs.existsSync(cfgPath)) {
+    const cfgVer = (fs.readFileSync(cfgPath, 'utf8').match(/version\s*:\s*['"]([^'"]+)['"]/) || [])[1];
+    if (cfgVer !== expectedVer) {
+      console.error(`❌ client/js/config.js version mismatch: expected=${expectedVer}, got=${cfgVer}`);
+      failed = true;
+    }
+  }
+  const vmPath = path.join(STAGE_DIR, 'client', 'js', 'core', 'VersionMigrations.js');
+  if (fs.existsSync(vmPath)) {
+    const vmVer = (fs.readFileSync(vmPath, 'utf8').match(/app\s*:\s*['"]([^'"]+)['"]/) || [])[1];
+    if (vmVer !== expectedVer) {
+      console.error(`❌ VersionMigrations.js app version mismatch: expected=${expectedVer}, got=${vmVer}`);
       failed = true;
     }
   }

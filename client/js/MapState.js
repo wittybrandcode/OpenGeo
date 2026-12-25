@@ -71,6 +71,11 @@ class MapState {
     this.compZoom = Math.max(1, Math.min(22, this.compZoom));
   }
 
+  // Get the actual composition zoom level
+  getCompZoom() {
+    return this.compZoom;
+  }
+
   // Get the zoom that the UI should render at
   getUIZoom() {
     if (this.frameWidth > 0 && this.compWidth > 0 && this.frameHeight > 0 && this.compHeight > 0) {

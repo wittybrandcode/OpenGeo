@@ -130,6 +130,8 @@
         // Open new tab BEFORE closing previous tab to eliminate visual flicker
         const scene = this._app && this._app.systemContext && this._app.systemContext.scene;
         if (scene && typeof scene.closePopover === 'function') scene.closePopover();
+        const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+        if (lp && typeof lp.clearAllRebuildNeeded === 'function') lp.clearAllRebuildNeeded();
 
         this._activeTabId = target.id;
         target.open(openOpts);
@@ -161,6 +163,8 @@
       }
       this._activeTabId = null;
       this._sharedCamera = null;
+      const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+      if (lp && typeof lp.clearAllRebuildNeeded === 'function') lp.clearAllRebuildNeeded();
     }
 
     jumpToFeature(featureId) {
@@ -214,14 +218,20 @@
       const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
       const enabled = snap ? Boolean(snap.enabled) : Boolean(lp && lp.isEnabled());
       const syncing = snap ? Boolean(snap.syncing) : Boolean(lp && lp.isSyncing());
+      const rebuildNeeded = snap ? Boolean(snap.rebuildNeeded) : Boolean(lp && typeof lp.isRebuildNeeded === 'function' && lp.isRebuildNeeded());
       const btns = document.querySelectorAll('.og-studio-live-toggle');
       for (let i = 0; i < btns.length; i++) {
         const b = btns[i];
         b.classList.toggle('active', enabled);
         b.classList.toggle('syncing', enabled && syncing);
+        b.classList.toggle('rebuild-needed', enabled && !syncing && rebuildNeeded);
         b.setAttribute('aria-pressed', enabled ? 'true' : 'false');
         const txt = b.querySelector('.og-studio-live-label');
-        if (txt) txt.textContent = enabled ? (syncing ? 'Syncing…' : 'Live Sync') : 'Live Sync: OFF';
+        if (txt) {
+          txt.textContent = !enabled
+            ? 'Live Sync: OFF'
+            : (syncing ? 'Syncing…' : (rebuildNeeded ? 'Apply to Rebuild' : 'Live Sync'));
+        }
       }
     }
 
@@ -326,17 +336,18 @@
       const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
       const liveOn = lp ? lp.isEnabled() : true;
       const liveSyncing = lp ? lp.isSyncing() : false;
+      const liveRebuild = lp && typeof lp.isRebuildNeeded === 'function' ? lp.isRebuildNeeded() : false;
       const liveBtn = document.createElement('button');
       liveBtn.type = 'button';
-      liveBtn.className = 'og-studio-live-toggle' + (liveOn ? ' active' : '') + (liveOn && liveSyncing ? ' syncing' : '');
+      liveBtn.className = 'og-studio-live-toggle' + (liveOn ? ' active' : '') + (liveOn && liveSyncing ? ' syncing' : '') + (liveOn && !liveSyncing && liveRebuild ? ' rebuild-needed' : '');
       liveBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
-      liveBtn.title = 'Instant Live Sync: inject color, text, and style changes directly into After Effects without rebuilding layers';
+      liveBtn.title = 'Instant Live Sync: inject color, text, geometry, and style changes directly into After Effects without rebuilding layers';
       const liveDot = document.createElement('span');
       liveDot.className = 'og-studio-live-dot';
       liveBtn.appendChild(liveDot);
       const liveLbl = document.createElement('span');
       liveLbl.className = 'og-studio-live-label';
-      liveLbl.textContent = liveOn ? (liveSyncing ? 'Syncing…' : 'Live Sync') : 'Live Sync: OFF';
+      liveLbl.textContent = !liveOn ? 'Live Sync: OFF' : (liveSyncing ? 'Syncing…' : (liveRebuild ? 'Apply to Rebuild' : 'Live Sync'));
       liveBtn.appendChild(liveLbl);
       liveBtn.addEventListener('click', () => {
         const patcher = this._app && this._app.systemContext && this._app.systemContext.livePatch;
@@ -381,6 +392,8 @@
       this._tabs.clear();
       this._activeTabId = null;
       this._sharedCamera = null;
+      const lp = this._app && this._app.systemContext && this._app.systemContext.livePatch;
+      if (lp && typeof lp.clearAllRebuildNeeded === 'function') lp.clearAllRebuildNeeded();
     }
   }
 

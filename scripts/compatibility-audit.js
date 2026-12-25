@@ -63,6 +63,9 @@ function findEs3AntiPatterns(hostCode) {
   if (/\.(?:forEach|map|filter|some|every|reduce)\s*\(/.test(codeNoStrings)) issues.push('ES5 Array iteration method in host JSX');
   if (/\.\s*(?:trim|startsWith|endsWith|includes)\s*\(/.test(codeNoStrings)) issues.push('ES5/ES6 String helper in host JSX');
   if (/,\s*[}\]]/.test(codeNoStrings)) issues.push('Trailing comma in object/array literal breaks ES3');
+  if (/(?:return|[(,=!?&|:;])\s*\/(?:\\.|[^\/\\\r\n\[])*\[(?:\\.|[^\]\/\r\n])*\/(?:\\.|[^\]\r\n])*\](?:\\.|[^\/\\\r\n])*\/[gim]*(?:\s*[.;,)\]}])/.test(codeNoStrings)) {
+    issues.push('Unescaped slash (/) inside regex character class [...] causes Syntax Error in ExtendScript ES3');
+  }
   return issues;
 }
 

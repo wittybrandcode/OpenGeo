@@ -101,7 +101,7 @@
             if (!app.aeBridge || typeof app.aeBridge.invokeWithPayloadFile !== 'function') {
               return Promise.reject(new Error('AEBridge is unavailable.'));
             }
-            return app.aeBridge.invokeWithPayloadFile(command, payload, opts);
+            return app.aeBridge.invokeWithPayloadFile(command, payload, app.jobManager, opts);
           }
         }),
         dialog: Object.freeze({
@@ -313,6 +313,131 @@
               try { return hud.resolveOfflineCountry(lat, lng); } catch (_e) { return null; }
             }
             return null;
+          },
+          listCountries() {
+            const repo = app.geoDataRepository;
+            if (!repo || typeof repo.loadDataset !== 'function') return [];
+            try {
+              const index = repo.loadDataset('vectors/country-index-10m.json');
+              if (!index || !index.countries || typeof index.countries !== 'object') return [];
+              return Object.keys(index.countries)
+                .map((iso3) => {
+                  const c = index.countries[iso3] || {};
+                  return {
+                    iso3: String(iso3).toUpperCase(),
+                    name: String(c.name || iso3),
+                    nameAr: String(c.nameAr || '')
+                  };
+                })
+                .sort((a, b) => a.name.localeCompare(b.name));
+            } catch (_e) {
+              return [];
+            }
+          },
+          listContinents() {
+            const repo = app.geoDataRepository;
+            if (!repo || typeof repo.loadDataset !== 'function') return [];
+            try {
+              const index = repo.loadDataset('vectors/continents-index-10m.json');
+              if (!index || !index.continents || typeof index.continents !== 'object') return [];
+              const order = ['AFR', 'EUR', 'ASI', 'NAM', 'SAM', 'OCE', 'ATA', 'WLD'];
+              return Object.keys(index.continents)
+                .map((code) => {
+                  const c = index.continents[code] || {};
+                  return {
+                    code: String(code).toUpperCase(),
+                    name: String(c.name || code),
+                    nameAr: String(c.nameAr || ''),
+                    aliases: Array.isArray(c.aliases) ? c.aliases.slice() : [],
+                    pointCount: Number(c.pointCount) || 0,
+                    ringCount: Number(c.ringCount) || 0
+                  };
+                })
+                .sort((a, b) => {
+                  const ia = order.indexOf(a.code);
+                  const ib = order.indexOf(b.code);
+                  return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                });
+            } catch (_e) {
+              return [];
+            }
+          },
+          async loadContinentGeoJSON(continentCode) {
+            const repo = app.geoDataRepository;
+            if (!repo || typeof repo.resolveContinentOutlineAsync !== 'function') {
+              return { ok: false, message: 'Offline continent data is unavailable.' };
+            }
+            const rawCode = String(continentCode || '').trim().toUpperCase();
+            if (!rawCode) return { ok: false, message: 'Continent code is required.' };
+            const codes = rawCode === 'ALL' ? ['AFR', 'EUR', 'ASI', 'NAM', 'SAM', 'OCE', 'ATA'] : [rawCode];
+            const MAP_SIZE = 262144;
+            const unprojectRing = (ring) => {
+              if (!Array.isArray(ring) || ring.length < 3) return null;
+              const out = [];
+              for (let i = 0; i < ring.length; i++) {
+                const pt = ring[i];
+                if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+                const lng = Math.max(-180, Math.min(180, (pt[0] / MAP_SIZE) * 360 - 180));
+                const n = Math.PI - (2 * Math.PI * pt[1]) / MAP_SIZE;
+                const lat = Math.max(-85.05, Math.min(85.05, (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))));
+                out.push([Math.round(lng * 10000) / 10000, Math.round(lat * 10000) / 10000]);
+              }
+              if (out.length < 3) return null;
+              const first = out[0];
+              const last = out[out.length - 1];
+              if (first[0] !== last[0] || first[1] !== last[1]) out.push([first[0], first[1]]);
+              return out;
+            };
+            try {
+              const features = [];
+              let primaryName = rawCode === 'ALL' ? 'All Continents' : rawCode;
+              let primaryNameAr = rawCode === 'ALL' ? 'كل القارات' : '';
+              for (let ci = 0; ci < codes.length; ci++) {
+                const resolved = await repo.resolveContinentOutlineAsync(codes[ci]);
+                if (!resolved || !resolved.continent || !Array.isArray(resolved.features)) continue;
+                const polygons = [];
+                for (let fi = 0; fi < resolved.features.length; fi++) {
+                  const rings = (resolved.features[fi] && resolved.features[fi].rings) || [];
+                  for (let ri = 0; ri < rings.length; ri++) {
+                    const closed = unprojectRing(rings[ri]);
+                    if (closed) polygons.push([closed]);
+                  }
+                }
+                if (!polygons.length) continue;
+                const c = resolved.continent;
+                if (codes.length === 1) {
+                  primaryName = c.name || codes[ci];
+                  primaryNameAr = c.nameAr || '';
+                }
+                features.push({
+                  type: 'Feature',
+                  properties: {
+                    name: c.name || codes[ci],
+                    NAME: c.name || codes[ci],
+                    nameAr: c.nameAr || '',
+                    continentCode: c.code || codes[ci],
+                    category: 'continent'
+                  },
+                  geometry: { type: 'MultiPolygon', coordinates: polygons }
+                });
+              }
+              if (!features.length) return { ok: false, message: `Continent outline not found: ${rawCode}` };
+              const geojson = { type: 'FeatureCollection', features };
+              const rawText = JSON.stringify(geojson);
+              return {
+                ok: true,
+                code: rawCode,
+                name: primaryName,
+                nameAr: primaryNameAr,
+                fileName: `${rawCode === 'ALL' ? 'world_continents' : ('continent_' + rawCode.toLowerCase())}.geojson`,
+                bytes: rawText.length,
+                rawText,
+                geojson,
+                featureCount: features.length
+              };
+            } catch (err) {
+              return { ok: false, message: (err && err.message) || 'Failed to load continent outline.' };
+            }
           }
         }),
         studios: Object.freeze({
@@ -463,6 +588,20 @@
           },
           cancelAll() {
             if (self._livePatcher && typeof self._livePatcher.cancelAll === 'function') self._livePatcher.cancelAll();
+          },
+          setRebuildNeeded(channelKey, needed) {
+            if (self._livePatcher && typeof self._livePatcher.setRebuildNeeded === 'function') {
+              self._livePatcher.setRebuildNeeded(channelKey, needed);
+            }
+          },
+          isRebuildNeeded(channelKey) {
+            return Boolean(self._livePatcher && typeof self._livePatcher.isRebuildNeeded === 'function'
+              && self._livePatcher.isRebuildNeeded(channelKey));
+          },
+          clearAllRebuildNeeded() {
+            if (self._livePatcher && typeof self._livePatcher.clearAllRebuildNeeded === 'function') {
+              self._livePatcher.clearAllRebuildNeeded();
+            }
           },
           onChange(listener) {
             return self._livePatcher && typeof self._livePatcher.onChange === 'function'

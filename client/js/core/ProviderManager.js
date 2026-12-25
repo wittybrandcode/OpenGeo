@@ -36,19 +36,65 @@ class ProviderManager {
       }
     } catch (_e) {}
     const env = typeof process !== 'undefined' && process && process.env ? process.env : {};
-    const base = env.APPDATA || env.LOCALAPPDATA || (typeof mods.os.homedir === 'function' ? mods.os.homedir() : null);
+    const platform = typeof process !== 'undefined' && process ? process.platform : '';
+    let base = env.APPDATA || env.LOCALAPPDATA || null;
+    if (!base && typeof mods.os.homedir === 'function') {
+      const home = mods.os.homedir();
+      if (home) {
+        base = platform === 'darwin'
+          ? mods.path.join(home, 'Library', 'Application Support')
+          : (platform === 'linux' ? (env.XDG_DATA_HOME || mods.path.join(home, '.local', 'share')) : home);
+      }
+    }
     return base ? mods.path.join(base, 'OpenGeo', 'credentials.enc') : null;
   }
 
-  _deriveVaultKey(mods) {
-    if (this._vaultKeyCache) return this._vaultKeyCache;
+  _deriveLegacyVaultKey(mods) {
     let host = 'opengeo-host';
     let user = 'opengeo-user';
     try { if (typeof mods.os.hostname === 'function') host = String(mods.os.hostname() || host); } catch (_e) {}
     try { if (typeof mods.os.userInfo === 'function') user = String((mods.os.userInfo() || {}).username || user); } catch (_e) {}
-    const secret = `${host}|${user}|opengeo-vault-v1`;
-    this._vaultKeyCache = mods.crypto.scryptSync(secret, 'opengeo-cred-salt-v1', 32);
+    return mods.crypto.scryptSync(`${host}|${user}|opengeo-vault-v1`, 'opengeo-cred-salt-v1', 32);
+  }
+
+  _deriveVaultKey(mods, vaultPath) {
+    if (this._vaultKeyCache) return this._vaultKeyCache;
+    if (vaultPath) {
+      try {
+        const dir = mods.path.dirname(vaultPath);
+        const keyPath = mods.path.join(dir, 'vault.key');
+        if (mods.fs.existsSync(keyPath)) {
+          const raw = mods.fs.readFileSync(keyPath);
+          if (raw && raw.length >= 32) {
+            this._vaultKeyCache = raw.slice(0, 32);
+            return this._vaultKeyCache;
+          }
+        }
+        if (!mods.fs.existsSync(dir)) mods.fs.mkdirSync(dir, { recursive: true });
+        const generated = mods.crypto.randomBytes(32);
+        const tmpKey = `${keyPath}.tmp.${Date.now().toString(36)}`;
+        mods.fs.writeFileSync(tmpKey, generated, { mode: 0o600 });
+        try { mods.fs.renameSync(tmpKey, keyPath); } catch (_rK) {
+          mods.fs.writeFileSync(keyPath, generated, { mode: 0o600 });
+          try { mods.fs.unlinkSync(tmpKey); } catch (_uK) {}
+        }
+        this._vaultKeyCache = generated;
+        return this._vaultKeyCache;
+      } catch (_kfErr) {}
+    }
+    this._vaultKeyCache = this._deriveLegacyVaultKey(mods);
     return this._vaultKeyCache;
+  }
+
+  _decryptEnvelopeWithKey(mods, envelope, key) {
+    const decipher = mods.crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+    const plain = Buffer.concat([
+      decipher.update(Buffer.from(envelope.data, 'base64')),
+      decipher.final()
+    ]).toString('utf8');
+    const parsed = JSON.parse(plain);
+    return parsed && typeof parsed === 'object' ? parsed : null;
   }
 
   _readEncryptedVault() {
@@ -58,18 +104,23 @@ class ProviderManager {
     try {
       if (!mods.fs.existsSync(vaultPath)) return null;
       const envelope = JSON.parse(mods.fs.readFileSync(vaultPath, 'utf8'));
-      if (!envelope || envelope.v !== 1 || envelope.alg !== 'aes-256-gcm' || !envelope.iv || !envelope.tag || !envelope.data) {
+      if (!envelope || (envelope.v !== 1 && envelope.v !== 2) || envelope.alg !== 'aes-256-gcm' || !envelope.iv || !envelope.tag || !envelope.data) {
         return null;
       }
-      const key = this._deriveVaultKey(mods);
-      const decipher = mods.crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'));
-      decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-      const plain = Buffer.concat([
-        decipher.update(Buffer.from(envelope.data, 'base64')),
-        decipher.final()
-      ]).toString('utf8');
-      const parsed = JSON.parse(plain);
-      return parsed && typeof parsed === 'object' ? parsed : null;
+      try {
+        const key = this._deriveVaultKey(mods, vaultPath);
+        return this._decryptEnvelopeWithKey(mods, envelope, key);
+      } catch (_primaryErr) {
+        if (envelope.v === 1) {
+          const legacyKey = this._deriveLegacyVaultKey(mods);
+          const migrated = this._decryptEnvelopeWithKey(mods, envelope, legacyKey);
+          if (migrated && migrated.keys) {
+            try { this._writeEncryptedVault(migrated.keys); } catch (_migErr) {}
+          }
+          return migrated;
+        }
+        return null;
+      }
     } catch (_vaultReadErr) {
       return null;
     }
@@ -79,14 +130,15 @@ class ProviderManager {
     const mods = this._getVaultModules();
     const vaultPath = this._resolveVaultPath(mods);
     if (!mods || !vaultPath) return false;
+    const tmpPath = `${vaultPath}.tmp.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
     try {
-      const key = this._deriveVaultKey(mods);
+      const key = this._deriveVaultKey(mods, vaultPath);
       const iv = mods.crypto.randomBytes(12);
       const cipher = mods.crypto.createCipheriv('aes-256-gcm', key, iv);
       const plain = JSON.stringify({ keys: keys || {} });
       const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
       const envelope = {
-        v: 1,
+        v: 2,
         alg: 'aes-256-gcm',
         iv: iv.toString('base64'),
         tag: cipher.getAuthTag().toString('base64'),
@@ -94,9 +146,17 @@ class ProviderManager {
       };
       const dir = mods.path.dirname(vaultPath);
       if (!mods.fs.existsSync(dir)) mods.fs.mkdirSync(dir, { recursive: true });
-      mods.fs.writeFileSync(vaultPath, JSON.stringify(envelope), { encoding: 'utf8', mode: 0o600 });
+      const encoded = JSON.stringify(envelope);
+      mods.fs.writeFileSync(tmpPath, encoded, { encoding: 'utf8', mode: 0o600 });
+      try {
+        mods.fs.renameSync(tmpPath, vaultPath);
+      } catch (_renErr) {
+        mods.fs.writeFileSync(vaultPath, encoded, { encoding: 'utf8', mode: 0o600 });
+        try { mods.fs.unlinkSync(tmpPath); } catch (_ulErr) {}
+      }
       return true;
     } catch (_vaultWriteErr) {
+      try { if (mods.fs.existsSync(tmpPath)) mods.fs.unlinkSync(tmpPath); } catch (_clErr) {}
       return false;
     }
   }
@@ -165,17 +225,21 @@ class ProviderManager {
     this.userSettings = { keys, customUrl };
     this.providers = this._buildRegistry(customUrl);
     const savedToVault = this._writeEncryptedVault(keys);
+    const hasAnyKey = Object.keys(keys).some((k) => Boolean(keys[k]));
     try {
       if (this.storage && this.storage.setItem) {
         const storagePayload = savedToVault
           ? { keys: {}, customUrl, vaultProtected: true }
-          : this.userSettings;
+          : (hasAnyKey ? { keys: {}, customUrl, vaultProtected: false, vaultWriteFailed: true } : { keys: {}, customUrl, vaultProtected: false });
         this.storage.setItem(this.storageKey, JSON.stringify(storagePayload));
       }
     } catch (error) {
       console.error('[ProviderManager] Failed to save settings', error);
     }
     if (this.eventBus) this.eventBus.emit('providers:updated');
+    if (hasAnyKey && !savedToVault) {
+      return { ok: true, vaultWarning: 'Encrypted credential vault could not be written to disk; API keys are active for this session only.' };
+    }
     return { ok: true };
   }
 

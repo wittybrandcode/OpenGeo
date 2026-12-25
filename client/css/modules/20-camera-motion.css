@@ -44,13 +44,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 12px;
+  padding: 7px 10px;
   min-width: 0;
   box-sizing: border-box;
-  background: #1c1c1c;
-  border-bottom: 1px solid #282828;
+  background: var(--bg-toolbar, #1f1f1f);
+  border-bottom: 1px solid var(--border-color, #363636);
 }
-.cm-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.cm-title-wrap { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .cm-logo { width: 20px; height: 20px; flex-shrink: 0; display: block; }
 .cm-title-copy { min-width: 0; }
 .cm-title-row { display: flex; align-items: center; gap: 7px; }
@@ -529,6 +529,7 @@
 /* Responsive Layouts for Narrow CEP Docked Panels */
 @media (max-width: 980px) {
   .cm-workspace { grid-template-columns: 164px minmax(0, 1fr) 222px; }
+  .cm-tri-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 780px) {
   .cm-workspace { grid-template-columns: minmax(0, 1fr) 216px; grid-template-rows: auto minmax(0, 1fr); }

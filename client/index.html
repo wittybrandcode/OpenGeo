@@ -288,7 +288,7 @@
     <div class="search-bar">
       <div class="search-input-wrapper">
         <i data-lucide="search" class="search-icon"></i>
-        <input class="search-input" type="text" id="search-input" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
+        <input class="search-input" type="text" id="search-input" dir="auto" placeholder="Search place, coordinates, or paste any map link..." autocomplete="off" spellcheck="false" />
         <button class="search-action-btn search-clear-btn" id="search-clear-btn" title="Clear search input" type="button" style="display:none;" aria-label="Clear search input">
           <i data-lucide="x"></i>
         </button>
@@ -404,15 +404,19 @@
     </div>
 
     <aside id="feature-layers-panel" class="feature-layers-panel" aria-hidden="true" aria-label="Composition vector maps">
+      <div id="feature-layers-resizer" class="feature-layers-resizer" role="separator" aria-orientation="vertical" aria-label="Resize layers panel (max 1/3 window width)" title="Drag to resize · Double-click to reset">
+        <span class="feature-layers-resizer-grip" aria-hidden="true"></span>
+        <span id="feature-layers-width-hud" class="feature-layers-width-hud" aria-hidden="true"></span>
+      </div>
       <div class="feature-layers-header">
         <div class="feature-layers-title-group">
-          <i data-lucide="layers" class="feature-layers-header-icon"></i>
-          <div>
+          <span class="feature-layers-header-badge" aria-hidden="true"><i data-lucide="layers" class="feature-layers-header-icon"></i></span>
+          <div class="feature-layers-title-text">
             <strong>Vector Maps</strong>
             <span id="feature-layers-count-label">Preview and AE composition</span>
           </div>
         </div>
-        <button id="feature-layers-close" class="feature-layer-action" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
+        <button id="feature-layers-close" class="feature-layer-action feature-layer-close-btn" type="button" title="Close" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
       <div class="feature-layers-toolbar" id="feature-layers-toolbar">
         <div class="feature-layers-select-wrap">
@@ -424,8 +428,11 @@
         </div>
         <button type="button" id="feature-layers-merge-btn" class="feature-layers-merge-btn" disabled title="Merge selected maps into a new unified bloc" aria-label="Merge selected maps into a new unified bloc">
           <i data-lucide="merge"></i>
-          <span>Merge Selected</span>
+          <span>Merge</span>
         </button>
+      </div>
+      <div class="feature-layers-stack-bar" id="feature-layers-stack-bar">
+        <span class="feature-layers-stack-hint"><i data-lucide="grip-vertical"></i> Drag layers or use ↑↓ · Top renders first</span>
       </div>
       <div id="feature-layers-list" class="feature-layers-list"></div>
     </aside>
@@ -627,7 +634,7 @@
 
           <div class="comp-form-col">
             <label class="comp-label" for="comp-duration">Duration</label>
-            <div class="comp-dim-input-group">
+            <div class="comp-dim-input-group comp-dim-duration-group">
               <input type="number" class="comp-dim-input editable" id="comp-duration" value="30" min="1" max="3600" title="Composition duration in seconds">
               <span class="comp-unit">sec</span>
             </div>
@@ -714,7 +721,7 @@
         
         <div class="settings-modal-actions">
           <button type="button" class="bottom-btn" id="provider-settings-cancel" title="Cancel and discard changes" aria-label="Cancel and discard changes">Cancel</button>
-          <button type="button" class="bottom-btn finalize-btn" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
+          <button type="button" class="bottom-btn comp-btn-primary" id="provider-settings-save" title="Save provider API keys and settings" aria-label="Save provider API keys and settings">Save Settings</button>
         </div>
       </div>
     </div>
@@ -942,6 +949,19 @@
             <i data-lucide="upload"></i>
             <span class="geojson-upload-label">Upload New</span>
           </button>
+          <button type="button" class="toolbar-btn geojson-save-lib-btn" id="geojson-save-library-btn" style="display: none;" title="Save current GeoJSON to your local reusable library" aria-label="Save GeoJSON to local library">
+            <i data-lucide="bookmark"></i>
+            <span id="geojson-save-lib-label">Save</span>
+          </button>
+          <button type="button" class="toolbar-btn geojson-lib-btn" id="geojson-library-btn" title="Open Local GeoJSON Library (reuse saved maps across projects)" aria-label="Open Local GeoJSON Library">
+            <i data-lucide="library"></i>
+            <span>Library</span>
+            <span class="geojson-lib-badge" id="geojson-library-count-badge" style="display: none;">0</span>
+          </button>
+          <button type="button" class="toolbar-btn geojson-region-search-btn" id="geojson-region-search-btn" title="Search any municipality, district, city, or region boundary" aria-label="Search regions and municipalities">
+            <i data-lucide="map-pinned"></i>
+            <span>Regions</span>
+          </button>
           <select id="geojson-active-map-select" class="geojson-map-switcher" style="display: none;" title="Switch between added GeoJSON maps in this composition" aria-label="Switch added GeoJSON map"></select>
           <span id="geojson-edit-mode-badge" class="geojson-edit-badge" style="display: none;" title="Editing existing GeoJSON map in-place">Editing</span>
           <span class="geojson-brand-dot" title="GeoJSON Import &amp; Map Selector">
@@ -971,7 +991,7 @@
           <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-map-zoom-out" title="Zoom out" aria-label="Zoom out">
             <i data-lucide="zoom-out"></i>
           </button>
-          <button type="button" class="toolbar-btn geojson-map-tool-btn" id="geojson-scene-refs-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins)" aria-label="Project Scene reference layers">
+          <button type="button" class="toolbar-btn geojson-map-tool-btn geojson-scene-refs-btn" id="geojson-scene-refs-btn" title="Configure Project Scene reference layers (Arcs, Paths, Regions, Pins)" aria-label="Project Scene reference layers">
             <i data-lucide="layers"></i>
             <span>Scene</span>
           </button>
@@ -1049,6 +1069,20 @@
         </div>
       </div>
 
+      <!-- Admin Subdivisions Context Bar (shown only when a country's ADM1/ADM2 dataset is loaded) -->
+      <div class="geojson-admin-context-bar" id="geojson-admin-context-bar" style="display:none;" role="region" aria-label="Country administrative subdivisions controls">
+        <div class="geojson-admin-context-info">
+          <span class="geojson-admin-title" id="geojson-admin-title">Country Regions</span>
+          <span class="geojson-admin-badge" id="geojson-admin-source-badge">geoBoundaries</span>
+        </div>
+        <div class="geojson-admin-context-actions">
+          <button type="button" class="geojson-admin-level-btn active" id="geojson-admin-adm1-btn" aria-pressed="true" title="Load first-level subdivisions (States / Provinces / Wilayas)">ADM1 States</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-adm2-btn" aria-pressed="false" title="Load second-level subdivisions (Districts / Counties)">ADM2 Districts</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-adm3-btn" aria-pressed="false" title="Load third-level subdivisions (Communes / Municipalities)">ADM3 Communes</button>
+          <button type="button" class="geojson-admin-level-btn" id="geojson-admin-refresh-btn" title="Force re-download from geoBoundaries (bypass cache)">Refresh</button>
+        </div>
+      </div>
+
       <!-- Full-Space Map + Persistent Right Selected Maps Panel + Search Drawer -->
       <div class="geojson-modal-body geojson-split-body">
         <!-- Interactive Selection Map Pane -->
@@ -1064,6 +1098,14 @@
                 <i data-lucide="folder-open"></i>
                 <span>Open GeoJSON File...</span>
               </button>
+              <div class="geojson-empty-country-picker" id="geojson-empty-country-picker">
+                <input type="text" class="geojson-empty-country-input" id="geojson-empty-country-input" list="geojson-empty-country-list" placeholder="Or pick a country (e.g. Algeria, DZA)..." aria-label="Pick a country to load its states">
+                <datalist id="geojson-empty-country-list"></datalist>
+                <button type="button" class="geojson-empty-country-btn" id="geojson-empty-country-load-btn" title="Download states / provinces GeoJSON for this country">Load States</button>
+              </div>
+              <button type="button" class="geojson-empty-region-btn" id="geojson-empty-region-search-btn" title="Search any continent, municipality, commune, district, or city boundary">Search Any Continent / Municipality / Region...</button>
+              <div class="geojson-empty-continents-quick" id="geojson-empty-continents-quick" style="display:none;"></div>
+              <div class="geojson-empty-lib-quick" id="geojson-empty-library-quick" style="display:none;"></div>
             </div>
           </div>
           <div class="geojson-map-hover-badge" id="geojson-map-hover-badge">Click regions on map to select • Shift+Drag to box select</div>
@@ -1086,6 +1128,41 @@
             </div>
           </aside>
         </div>
+
+        <!-- Slide-Over Local Reusable GeoJSON Library Drawer -->
+        <aside class="geojson-library-drawer" id="geojson-library-drawer" style="display:none;" aria-label="Local GeoJSON Library">
+          <div class="geojson-lib-header">
+            <div class="geojson-lib-heading">
+              <span class="geojson-lib-title">LOCAL GEOJSON LIBRARY</span>
+              <span class="geojson-lib-stats" id="geojson-lib-stats">0 files · 0 B</span>
+            </div>
+            <button type="button" class="geojson-lib-close-btn" id="geojson-lib-close-btn" title="Close Library" aria-label="Close Library">×</button>
+          </div>
+          <div class="geojson-lib-controls">
+            <input type="text" class="geojson-lib-search" id="geojson-lib-search" placeholder="Search saved GeoJSON...">
+            <button type="button" class="geojson-lib-fav-filter" id="geojson-lib-fav-filter" title="Show favorites only" aria-label="Filter favorites" aria-pressed="false">★</button>
+          </div>
+          <button type="button" class="geojson-lib-save-selected-btn" id="geojson-lib-save-selected-btn" style="display:none;" title="Save only currently selected regions as a reusable library preset" aria-label="Save selected regions to library">Save Selected</button>
+          <div class="geojson-lib-list" id="geojson-lib-list"></div>
+          <div class="geojson-lib-note">Stored compressed locally across all AE projects</div>
+        </aside>
+
+        <!-- Slide-Over Region & Municipality Boundary Search Drawer -->
+        <aside class="geojson-library-drawer geojson-region-drawer" id="geojson-region-search-drawer" style="display:none;" aria-label="Search Regions and Municipalities">
+          <div class="geojson-lib-header">
+            <div class="geojson-lib-heading">
+              <span class="geojson-lib-title">CONTINENTS, REGIONS &amp; MUNICIPALITIES</span>
+              <span class="geojson-lib-stats" id="geojson-region-search-status">Search any continent, commune, city, or district</span>
+            </div>
+            <button type="button" class="geojson-lib-close-btn" id="geojson-region-drawer-close-btn" title="Close Region Search" aria-label="Close Region Search">×</button>
+          </div>
+          <div class="geojson-lib-controls">
+            <input type="text" class="geojson-lib-search" id="geojson-region-search-input" dir="auto" placeholder="e.g. Africa, أوروبا, بلدية باب الزوار, Lyon...">
+            <button type="button" class="geojson-empty-country-btn geojson-region-submit-btn" id="geojson-region-search-submit-btn" title="Search OpenStreetMap regions">Search</button>
+          </div>
+          <div class="geojson-lib-list" id="geojson-region-search-results"></div>
+          <div class="geojson-lib-note">OpenStreetMap Nominatim · Cached locally for offline reuse</div>
+        </aside>
 
         <!-- Collapsible Slide-Over All-Features Catalog Drawer -->
         <div class="geojson-modal-picker-pane" id="geojson-picker-drawer">
@@ -1195,7 +1272,43 @@
           </div>
           <div>
             <label class="vstyle-field-label" for="style-stroke-width">Stroke Width (px)</label>
-            <input type="number" id="style-stroke-width" class="vstyle-num-input" min="0" max="24" step="0.5" value="3">
+            <input type="number" id="style-stroke-width" class="vstyle-num-input" min="0" max="24" step="0.05" value="2.5">
+          </div>
+        </div>
+        <div class="vstyle-grid-row">
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-align">Alignment</label>
+            <select id="style-stroke-align" class="vstyle-num-input">
+              <option value="center">Center</option>
+              <option value="outside">Outside</option>
+              <option value="inside">Inside</option>
+            </select>
+          </div>
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-join">Corner Join</label>
+            <select id="style-stroke-join" class="vstyle-num-input">
+              <option value="round">Round</option>
+              <option value="miter">Miter</option>
+              <option value="bevel">Bevel</option>
+            </select>
+          </div>
+        </div>
+        <div class="vstyle-grid-row">
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-cap">Line Cap</label>
+            <select id="style-stroke-cap" class="vstyle-num-input">
+              <option value="round">Round</option>
+              <option value="butt">Butt</option>
+              <option value="projecting">Projecting</option>
+            </select>
+          </div>
+          <div>
+            <label class="vstyle-field-label" for="style-line-style">Line Style</label>
+            <select id="style-line-style" class="vstyle-num-input">
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+            </select>
           </div>
         </div>
         <div class="vstyle-grid-row">
@@ -1206,6 +1319,7 @@
           <div class="vstyle-checks-col">
             <label class="geojson-checkbox-label"><input type="checkbox" id="style-show-label" checked><span>Show 3D Label</span></label>
             <label class="geojson-checkbox-label" title="Stand 3D label vertically at 90° facing the camera from every angle"><input type="checkbox" id="style-stand-upright"><span>Stand Upright (90°)</span></label>
+            <label class="geojson-checkbox-label" title="Proportionally thin borders when zooming out to prevent dense polygon clumping"><input type="checkbox" id="style-scale-stroke-zoom"><span>Scale Stroke with Zoom</span></label>
           </div>
         </div>
         <div class="vstyle-reveal-row">
@@ -1578,7 +1692,7 @@
                   </div>
                   <div class="og-studio-field">
                     <label for="route-width-input">Width</label>
-                    <input type="number" id="route-width-input" class="og-studio-input" min="1" max="24" value="4">
+                    <input type="number" id="route-width-input" class="og-studio-input" min="0.25" max="24" step="0.25" value="4">
                   </div>
                   <div class="og-studio-field">
                     <label for="route-line-style">Line</label>
@@ -1586,6 +1700,24 @@
                       <option value="solid" selected>Solid</option>
                       <option value="dashed">Dashed</option>
                       <option value="dotted">Dotted</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
+                    <label for="route-stroke-cap">Line Cap</label>
+                    <select id="route-stroke-cap" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="butt">Butt</option>
+                      <option value="projecting">Projecting</option>
+                    </select>
+                  </div>
+                  <div class="og-studio-field">
+                    <label for="route-stroke-join">Corner Join</label>
+                    <select id="route-stroke-join" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="miter">Miter</option>
+                      <option value="bevel">Bevel</option>
                     </select>
                   </div>
                 </div>
@@ -2048,7 +2180,7 @@
                   </div>
                   <div class="og-studio-field">
                     <label for="path-width-input">Width</label>
-                    <input type="number" id="path-width-input" class="og-studio-input" min="1" max="32" value="6">
+                    <input type="number" id="path-width-input" class="og-studio-input" min="0.25" max="32" step="0.25" value="6">
                   </div>
                   <div class="og-studio-field">
                     <label for="path-line-style">Style</label>
@@ -2057,6 +2189,24 @@
                       <option value="solid">Solid</option>
                       <option value="dashed">Dashed</option>
                       <option value="dotted">Dotted</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="og-studio-field-row">
+                  <div class="og-studio-field">
+                    <label for="path-stroke-cap">Line Cap</label>
+                    <select id="path-stroke-cap" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="butt">Butt</option>
+                      <option value="projecting">Projecting</option>
+                    </select>
+                  </div>
+                  <div class="og-studio-field">
+                    <label for="path-stroke-join">Corner Join</label>
+                    <select id="path-stroke-join" class="og-studio-select">
+                      <option value="round" selected>Round</option>
+                      <option value="miter">Miter</option>
+                      <option value="bevel">Bevel</option>
                     </select>
                   </div>
                 </div>
@@ -2258,23 +2408,31 @@
             <i data-lucide="plus"></i>
             <span>New Custom</span>
           </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-sync-ae-btn" title="Pull color edits made directly on OpenGeo Theme Controller inside After Effects">
-            <i data-lucide="refresh-cw"></i>
-            <span>Pull AE</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-import-btn" title="Import an OpenGeo theme JSON or template bundle">
-            <i data-lucide="upload"></i>
-            <span>Import</span>
-          </button>
+          <details class="og-pal-tools-menu">
+            <summary class="og-studio-topbar-btn" title="Sync with AE, Import, or Export themes">
+              <i data-lucide="sliders-horizontal"></i>
+              <span>Tools</span>
+            </summary>
+            <div class="og-pal-tools-popover">
+              <button type="button" class="og-pal-tool-item" id="og-pal-sync-ae-btn" title="Pull color edits made directly on OpenGeo Theme Controller inside After Effects">
+                <i data-lucide="refresh-cw"></i>
+                <span>Pull from AE</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-import-btn" title="Import an OpenGeo theme JSON or template bundle">
+                <i data-lucide="upload"></i>
+                <span>Import JSON</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-export-btn" title="Export selected theme template as JSON">
+                <i data-lucide="download"></i>
+                <span>Export Theme</span>
+              </button>
+              <button type="button" class="og-pal-tool-item" id="og-pal-export-bundle-btn" title="Export custom themes pack as a shareable JSON bundle">
+                <i data-lucide="package"></i>
+                <span>Export Pack</span>
+              </button>
+            </div>
+          </details>
           <input type="file" id="og-pal-import-input" accept=".json,application/json" style="display: none;">
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-export-btn" title="Export selected theme template as JSON">
-            <i data-lucide="download"></i>
-            <span>Export</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-pal-export-bundle-btn" title="Export custom themes pack as a shareable JSON bundle">
-            <i data-lucide="package"></i>
-            <span>Pack</span>
-          </button>
           <button type="button" class="og-studio-close-btn" id="og-pal-close-btn" title="Close Theme & Color Studio" aria-label="Close Theme & Color Studio">
             <i data-lucide="x"></i>
           </button>
@@ -2286,16 +2444,13 @@
         <aside class="og-pal-sidebar" aria-label="Theme template library">
           <div class="og-pal-sidebar-head">
             <span class="og-studio-manager-head-title">Templates</span>
-            <span class="og-pal-count" id="og-pal-count">12</span>
+            <span class="og-pal-count" id="og-pal-count">14</span>
           </div>
           <div class="og-pal-cat-filters" id="og-pal-cat-filters" role="tablist" aria-label="Filter themes by category">
             <button type="button" class="og-pal-cat-pill active" data-cat="all" title="Show all templates" aria-label="Show all templates">All</button>
             <button type="button" class="og-pal-cat-pill" data-cat="favorites" title="Show starred favorite templates" aria-label="Show starred favorite templates">&#9733;</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="broadcast" title="Broadcast news templates" aria-label="Broadcast news templates">News</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="documentary" title="Documentary templates" aria-label="Documentary templates">Doc</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="editorial" title="Light editorial atlas templates" aria-label="Light editorial atlas templates">Edit</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="tactical" title="Tactical HUD templates" aria-label="Tactical HUD templates">Tac</button>
-            <button type="button" class="og-pal-cat-pill" data-cat="cinema" title="Cinema & tech templates" aria-label="Cinema & tech templates">Cine</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="minimal" title="Monochrome Black & White templates" aria-label="Monochrome Black and White templates">B&amp;W</button>
+            <button type="button" class="og-pal-cat-pill" data-cat="color" title="Curated Color broadcast, documentary & editorial templates" aria-label="Curated Color templates">Color</button>
             <button type="button" class="og-pal-cat-pill" data-cat="custom" title="Your custom templates" aria-label="Your custom templates">Custom</button>
           </div>
           <div class="og-pal-list" id="og-pal-list"></div>
@@ -2330,23 +2485,29 @@
             </div>
           </div>
 
-          <!-- Smart Pro Harmony Generator Strip -->
-          <div class="og-pal-gen-bar">
-            <span class="og-pal-gen-label">Smart Generator</span>
-            <input type="color" class="og-pal-color-input og-pal-seed-picker" id="og-pal-seed-color" value="#10b981" title="Pick a Brand Seed color">
-            <input type="text" class="og-studio-input og-pal-hex-input og-pal-seed-hex" id="og-pal-seed-hex" value="#10B981" maxlength="7" title="Enter Brand Seed #HEX color">
-            <select class="og-studio-select og-pal-harmony-select" id="og-pal-harmony-rule" title="Color harmony rule">
-              <option value="broadcast-contrast">Broadcast Contrast</option>
-              <option value="complementary">Complementary</option>
-              <option value="analogous">Analogous</option>
-              <option value="triadic">Triadic</option>
-              <option value="split-complementary">Split-Comp</option>
-              <option value="monochromatic">Monochrome</option>
-            </select>
-            <button type="button" class="og-studio-tiny-btn og-pal-gen-btn" id="og-pal-generate-btn" title="Generate complete 9 tokens, 8 swatches, and choropleth ramp from seed color">Generate</button>
-            <button type="button" class="og-studio-tiny-btn" id="og-pal-invert-btn" title="Invert template tone between Dark Studio and Light Editorial">Dark &#8596; Light</button>
-            <button type="button" class="og-studio-tiny-btn" id="og-pal-rec709-btn" title="Clamp all colors to Rec.709 Broadcast Safe legal luma/chroma">Rec.709 Safe</button>
-          </div>
+          <!-- Collapsible Smart Pro Harmony Generator (tucked away to keep workspace clean) -->
+          <details class="og-pal-collapsible">
+            <summary class="og-pal-collapsible-head">
+              <span>Auto-Generate from Seed Color &amp; Tone Tools</span>
+              <span class="og-pal-collapsible-hint">Optional</span>
+            </summary>
+            <div class="og-pal-gen-bar">
+              <span class="og-pal-gen-label">Seed</span>
+              <input type="color" class="og-pal-color-input og-pal-seed-picker" id="og-pal-seed-color" value="#10b981" title="Pick a Brand Seed color">
+              <input type="text" class="og-studio-input og-pal-hex-input og-pal-seed-hex" id="og-pal-seed-hex" value="#10B981" maxlength="7" title="Enter Brand Seed #HEX color">
+              <select class="og-studio-select og-pal-harmony-select" id="og-pal-harmony-rule" title="Color harmony rule">
+                <option value="broadcast-contrast">Broadcast Contrast</option>
+                <option value="complementary">Complementary</option>
+                <option value="analogous">Analogous</option>
+                <option value="triadic">Triadic</option>
+                <option value="split-complementary">Split-Comp</option>
+                <option value="monochromatic">Monochrome</option>
+              </select>
+              <button type="button" class="og-studio-tiny-btn og-pal-gen-btn" id="og-pal-generate-btn" title="Generate complete tokens, swatches, and choropleth ramp from seed color">Generate</button>
+              <button type="button" class="og-studio-tiny-btn" id="og-pal-invert-btn" title="Invert template tone between Dark Studio and Light Editorial">Dark &#8596; Light</button>
+              <button type="button" class="og-studio-tiny-btn" id="og-pal-rec709-btn" title="Clamp all colors to Rec.709 Broadcast Safe legal luma/chroma">Rec.709 Safe</button>
+            </div>
+          </details>
 
           <div class="og-pal-readonly-note" id="og-pal-readonly-note" style="display: none;">
             Built-in template — any edit or Smart Generator action automatically forks an editable custom copy.
@@ -2359,23 +2520,32 @@
             <button type="button" class="og-pal-tab" data-pal-tab="map" role="tab" aria-selected="false" title="Configure paired basemap style and After Effects Map Grade expressions">Map &amp; AE Grade</button>
           </div>
 
-          <!-- Pane 1: Colors & Ramps -->
+          <!-- Pane 1: Essential 5 Colors (Clean) + Collapsible Advanced Roles & Ramps -->
           <div class="og-pal-pane active" data-pal-pane="colors">
             <div class="og-pal-section">
-              <div class="og-pal-section-title">Semantic Roles (Color + Direct #HEX)</div>
-              <div class="og-pal-token-grid" id="og-pal-token-grid"></div>
+              <div class="og-pal-section-title">Core Theme Colors (All Scene Elements)</div>
+              <div class="og-pal-token-grid og-pal-core-grid" id="og-pal-token-grid"></div>
             </div>
-            <div class="og-pal-section">
-              <div class="og-pal-section-title">Categorical Swatches (GeoJSON Regions, Pins &amp; Pickers)</div>
-              <div class="og-pal-swatch-row" id="og-pal-cat-row"></div>
-            </div>
-            <div class="og-pal-section">
-              <div class="og-pal-section-title">Choropleth Ramp (Low to High + No Data)</div>
-              <div class="og-pal-swatch-row" id="og-pal-choro-row"></div>
-            </div>
+            <details class="og-pal-collapsible">
+              <summary class="og-pal-collapsible-head">
+                <span>Advanced Roles (Origin / Dest / Stops) &amp; Swatch Ramps</span>
+                <span class="og-pal-collapsible-hint">Optional</span>
+              </summary>
+              <div class="og-pal-adv-body">
+                <div class="og-pal-token-grid" id="og-pal-adv-token-grid"></div>
+                <div class="og-pal-section">
+                  <div class="og-pal-section-title">Categorical Swatches (GeoJSON Regions, Pins &amp; Pickers)</div>
+                  <div class="og-pal-swatch-row" id="og-pal-cat-row"></div>
+                </div>
+                <div class="og-pal-section">
+                  <div class="og-pal-section-title">Choropleth Ramp (Low to High + No Data)</div>
+                  <div class="og-pal-swatch-row" id="og-pal-choro-row"></div>
+                </div>
+              </div>
+            </details>
           </div>
 
-          <!-- Pane 2: Style DNA -->
+          <!-- Pane 2: Style DNA (Geometry & Strokes; Label plates cleanly delegated to Label Studio) -->
           <div class="og-pal-pane" data-pal-pane="dna">
             <div class="og-pal-dna-grid">
               <div class="og-pal-field">
@@ -2384,27 +2554,27 @@
               </div>
               <div class="og-pal-field">
                 <label class="og-studio-label" for="og-pal-dna-stroke-w">Region Stroke Width (<span id="og-pal-dna-stroke-w-val">2.5px</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-stroke-w" min="0.5" max="12" step="0.5" value="2.5">
+                <input type="range" class="og-studio-slider" id="og-pal-dna-stroke-w" min="0.05" max="12" step="0.05" value="2.5">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-pal-dna-stroke-align">Region Stroke Align</label>
+                <select class="og-studio-select" id="og-pal-dna-stroke-align">
+                  <option value="center">Center</option>
+                  <option value="outside">Outside</option>
+                  <option value="inside">Inside</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-pal-dna-stroke-join">Region Corner Join</label>
+                <select class="og-studio-select" id="og-pal-dna-stroke-join">
+                  <option value="round">Round</option>
+                  <option value="miter">Miter</option>
+                  <option value="bevel">Bevel</option>
+                </select>
               </div>
               <div class="og-pal-field">
                 <label class="og-studio-label" for="og-pal-dna-route-w">Route / Path Width (<span id="og-pal-dna-route-w-val">4.5px</span>)</label>
                 <input type="range" class="og-studio-slider" id="og-pal-dna-route-w" min="1" max="16" step="0.5" value="4.5">
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-label-style">Callout Plate Shape</label>
-                <select class="og-studio-select" id="og-pal-dna-label-style">
-                  <option value="tag">Sharp Broadcast Tag (0px)</option>
-                  <option value="pill">Rounded Pill</option>
-                  <option value="plain">Plain Text Only</option>
-                </select>
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-corner-r">Plate Corner Radius (<span id="og-pal-dna-corner-r-val">12px</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-corner-r" min="0" max="28" step="1" value="12">
-              </div>
-              <div class="og-pal-field">
-                <label class="og-studio-label" for="og-pal-dna-plate-op">Plate BG Opacity (<span id="og-pal-dna-plate-op-val">88%</span>)</label>
-                <input type="range" class="og-studio-slider" id="og-pal-dna-plate-op" min="0" max="100" step="1" value="88">
               </div>
             </div>
             <div class="og-pal-dna-checks">
@@ -2417,6 +2587,30 @@
                 <span>Dark Route Casing</span>
               </label>
             </div>
+            <details class="og-pal-collapsible">
+              <summary class="og-pal-collapsible-head">
+                <span>Fallback Label Plate Defaults</span>
+                <span class="og-pal-collapsible-hint">Managed in Label Studio</span>
+              </summary>
+              <div class="og-pal-dna-grid og-pal-adv-body">
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-label-style">Callout Plate Shape</label>
+                  <select class="og-studio-select" id="og-pal-dna-label-style">
+                    <option value="tag">Sharp Broadcast Tag (0px)</option>
+                    <option value="pill">Rounded Pill</option>
+                    <option value="plain">Plain Text Only</option>
+                  </select>
+                </div>
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-corner-r">Plate Corner Radius (<span id="og-pal-dna-corner-r-val">12px</span>)</label>
+                  <input type="range" class="og-studio-slider" id="og-pal-dna-corner-r" min="0" max="28" step="1" value="12">
+                </div>
+                <div class="og-pal-field">
+                  <label class="og-studio-label" for="og-pal-dna-plate-op">Plate BG Opacity (<span id="og-pal-dna-plate-op-val">88%</span>)</label>
+                  <input type="range" class="og-studio-slider" id="og-pal-dna-plate-op" min="0" max="100" step="1" value="88">
+                </div>
+              </div>
+            </details>
           </div>
 
           <!-- Pane 3: Map & AE Grade -->
@@ -2469,15 +2663,23 @@
         <div class="og-studio-footer-left og-pal-scope-group">
           <label class="og-studio-check og-pal-strict-check" title="Automatically enforce theme changes onto OpenGeo Theme Controller & all unlocked layers (locked layers stay protected)">
             <input type="checkbox" id="og-pal-strict-toggle" checked>
-            <span>Strict Enforce</span>
+            <span>Auto-Enforce</span>
           </label>
-          <span class="og-pal-scope-sep">|</span>
-          <label class="og-studio-check" title="Re-theme Countries, Continents & GeoJSON"><input type="checkbox" id="og-pal-scope-regions" checked><span>Regions</span></label>
-          <label class="og-studio-check" title="Re-theme Route Arcs"><input type="checkbox" id="og-pal-scope-routes" checked><span>Routes</span></label>
-          <label class="og-studio-check" title="Re-theme Ground Paths"><input type="checkbox" id="og-pal-scope-paths" checked><span>Paths</span></label>
-          <label class="og-studio-check" title="Re-theme Spatial Pins"><input type="checkbox" id="og-pal-scope-pins" checked><span>Pins</span></label>
-          <label class="og-studio-check" title="Also apply Style DNA (opacity, stroke width, plate radius)"><input type="checkbox" id="og-pal-scope-dna" checked><span>DNA</span></label>
-          <label class="og-studio-check og-pal-map-scope-check" title="Optional: also switch basemap style and apply AE Map Grade expressions"><input type="checkbox" id="og-pal-scope-map"><span>Map &amp; Grade</span></label>
+          <label class="og-studio-check og-pal-map-scope-check" title="Also switch basemap style and apply AE Map Grade expressions (e.g. Monochrome B&W map)">
+            <input type="checkbox" id="og-pal-scope-map">
+            <span>+ Map Grade</span>
+          </label>
+          <details class="og-pal-scope-menu">
+            <summary class="og-studio-tiny-btn" title="Choose which layer categories to update">Scope &#9662;</summary>
+            <div class="og-pal-scope-popover">
+              <label class="og-studio-check" title="Re-theme Countries, Continents & GeoJSON"><input type="checkbox" id="og-pal-scope-regions" checked><span>Regions</span></label>
+              <label class="og-studio-check" title="Re-theme Route Arcs"><input type="checkbox" id="og-pal-scope-routes" checked><span>Routes</span></label>
+              <label class="og-studio-check" title="Re-theme Ground Paths"><input type="checkbox" id="og-pal-scope-paths" checked><span>Paths</span></label>
+              <label class="og-studio-check" title="Re-theme Spatial Pins"><input type="checkbox" id="og-pal-scope-pins" checked><span>Pins</span></label>
+              <label class="og-studio-check" title="Re-theme Callout Labels"><input type="checkbox" id="og-pal-scope-labels" checked><span>Labels</span></label>
+              <label class="og-studio-check" title="Also apply Style DNA (opacity, stroke width)"><input type="checkbox" id="og-pal-scope-dna" checked><span>Style DNA</span></label>
+            </div>
+          </details>
         </div>
         <div class="og-studio-footer-actions">
           <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-pal-cancel-btn" title="Close Theme & Color Studio">Close</button>
@@ -2489,210 +2691,289 @@
       </div>
     </div>
   </div>
-  <!-- Modal: Centralized Label & Callout Studio (Ring 0: 00-platform-kernel) -->
-  <div class="og-studio-overlay og-lbl-overlay" id="og-label-studio-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="og-lbl-modal-title">
-    <div class="og-lbl-dialog">
-      <div class="og-studio-topbar">
-        <div class="og-studio-title-group">
-          <div class="og-studio-badge"><i data-lucide="tag"></i></div>
-          <h3 class="og-studio-title" id="og-lbl-modal-title">Label &amp; Callout Studio</h3>
-          <span class="og-studio-metrics" id="og-lbl-active-badge">Regions &amp; GeoJSON</span>
-        </div>
-        <div class="og-studio-topbar-actions">
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-reset-btn" title="Reset active label category to default broadcast style">
-            <i data-lucide="rotate-ccw"></i>
-            <span>Reset Type</span>
-          </button>
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-import-btn" title="Import OpenGeo label profiles JSON">
-            <i data-lucide="upload"></i>
-            <span>Import</span>
-          </button>
-          <input type="file" id="og-lbl-import-input" accept=".json,application/json" style="display: none;">
-          <button type="button" class="og-studio-topbar-btn" id="og-lbl-export-btn" title="Export all 5 label category profiles as JSON">
-            <i data-lucide="download"></i>
-            <span>Export</span>
-          </button>
-          <button type="button" class="og-studio-close-btn" id="og-lbl-close-btn" title="Close Label & Callout Studio" aria-label="Close Label & Callout Studio">
-            <i data-lucide="x"></i>
-          </button>
-        </div>
+<!-- Modal: Centralized Label & Callout Studio (Ring 0: 00-platform-kernel) -->
+<div class="og-studio-overlay og-lbl-overlay" id="og-label-studio-modal" style="display: none;" role="dialog"
+  aria-modal="true" aria-labelledby="og-lbl-modal-title">
+  <div class="og-lbl-dialog">
+    <div class="og-studio-topbar">
+      <div class="og-studio-title-group">
+        <div class="og-studio-badge"><i data-lucide="tag"></i></div>
+        <h3 class="og-studio-title" id="og-lbl-modal-title">Label &amp; Callout Studio</h3>
+        <span class="og-studio-metrics" id="og-lbl-active-badge">Regions &amp; GeoJSON</span>
       </div>
-
-      <!-- 5 Independent Label Category Tabs -->
-      <div class="og-lbl-cat-bar" id="og-lbl-cat-tabs" role="tablist" aria-label="Label categories">
-        <button type="button" class="og-lbl-cat-tab active" data-lbl-cat="region" role="tab" aria-selected="true" title="Style labels for Countries, Continents & GeoJSON polygons">
-          <i data-lucide="map"></i>
-          <span class="og-lbl-cat-name">Regions</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="region">Accent Bar</span>
+      <div class="og-studio-topbar-actions">
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-reset-btn"
+          title="Reset active label category to default broadcast style">
+          <i data-lucide="rotate-ccw"></i>
+          <span>Reset Type</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="location" role="tab" aria-selected="false" title="Style labels for Spatial Pins & georeferenced landmarks">
-          <i data-lucide="map-pin"></i>
-          <span class="og-lbl-cat-name">Locations</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="location">Pointer</span>
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-import-btn"
+          title="Import OpenGeo label profiles JSON">
+          <i data-lucide="upload"></i>
+          <span>Import</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeEndpoint" role="tab" aria-selected="false" title="Style labels for Route Arc Origin (A) & Destination (B)">
-          <i data-lucide="navigation"></i>
-          <span class="og-lbl-cat-name">Endpoints</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="routeEndpoint">Box</span>
+        <input type="file" id="og-lbl-import-input" accept=".json,application/json" style="display: none;">
+        <button type="button" class="og-studio-topbar-btn" id="og-lbl-export-btn"
+          title="Export all 5 label category profiles as JSON">
+          <i data-lucide="download"></i>
+          <span>Export</span>
         </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="pathStop" role="tab" aria-selected="false" title="Style labels for Ground Path stops & waypoints">
-          <i data-lucide="route"></i>
-          <span class="og-lbl-cat-name">Path Stops</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="pathStop">Box</span>
-        </button>
-        <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeHud" role="tab" aria-selected="false" title="Style live KM distance counter & route info HUD badges">
-          <i data-lucide="gauge"></i>
-          <span class="og-lbl-cat-name">Info HUD</span>
-          <span class="og-lbl-cat-sub" data-lbl-sub="routeHud">Box</span>
+        <button type="button" class="og-studio-close-btn" id="og-lbl-close-btn" title="Close Label & Callout Studio"
+          aria-label="Close Label & Callout Studio">
+          <i data-lucide="x"></i>
         </button>
       </div>
+    </div>
 
-      <div class="og-lbl-workspace">
-        <!-- Live Animated Preview Stage -->
-        <div class="og-lbl-preview-wrap">
-          <div class="og-lbl-preview-toolbar">
-            <div class="og-pal-bg-switcher" id="og-lbl-bg-switcher" role="group" aria-label="Preview map backdrop">
-              <button type="button" class="og-pal-bg-btn active" data-bg="auto" title="Match active Theme Studio backdrop">Auto</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="satellite" title="Preview callout over satellite imagery">Satellite</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="dark" title="Preview callout over dark map">Dark</button>
-              <button type="button" class="og-pal-bg-btn" data-bg="light" title="Preview callout over light editorial map">Light</button>
-            </div>
-            <div class="og-lbl-preview-controls">
-              <input type="text" class="og-studio-input og-lbl-sample-input" id="og-lbl-sample-text" value="ALGERIA / الجزائر" maxlength="42" title="Test live callout sizing and RTL/LTR auto-alignment with any Arabic or English text" placeholder="Preview text...">
-              <button type="button" class="og-studio-tiny-btn" id="og-lbl-rtl-sample-btn" title="Toggle sample text between Arabic (RTL) and English (LTR)">AR / EN</button>
-              <button type="button" class="og-studio-tiny-btn og-lbl-play-btn" id="og-lbl-play-btn" title="Replay IN motion preset animation in preview">
-                <i data-lucide="play"></i>
-                <span>Play Motion</span>
-              </button>
-            </div>
+    <!-- 5 Independent Label Category Tabs -->
+    <div class="og-lbl-cat-bar" id="og-lbl-cat-tabs" role="tablist" aria-label="Label categories">
+      <button type="button" class="og-lbl-cat-tab active" data-lbl-cat="region" role="tab" aria-selected="true"
+        title="Style labels for Countries, Continents & GeoJSON polygons">
+        <i data-lucide="map"></i>
+        <span class="og-lbl-cat-name">Regions</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="region">Accent Bar</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="location" role="tab" aria-selected="false"
+        title="Style labels for Spatial Pins & georeferenced landmarks">
+        <i data-lucide="map-pin"></i>
+        <span class="og-lbl-cat-name">Locations</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="location">Pointer</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeEndpoint" role="tab" aria-selected="false"
+        title="Style labels for Route Arc Origin (A) & Destination (B)">
+        <i data-lucide="navigation"></i>
+        <span class="og-lbl-cat-name">Endpoints</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="routeEndpoint">Box</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="pathStop" role="tab" aria-selected="false"
+        title="Style labels for Ground Path stops & waypoints">
+        <i data-lucide="route"></i>
+        <span class="og-lbl-cat-name">Path Stops</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="pathStop">Box</span>
+      </button>
+      <button type="button" class="og-lbl-cat-tab" data-lbl-cat="routeHud" role="tab" aria-selected="false"
+        title="Style live KM distance counter & route info HUD badges">
+        <i data-lucide="gauge"></i>
+        <span class="og-lbl-cat-name">Info HUD</span>
+        <span class="og-lbl-cat-sub" data-lbl-sub="routeHud">Box</span>
+      </button>
+    </div>
+
+    <div class="og-lbl-workspace">
+      <!-- Live Animated Preview Stage -->
+      <div class="og-lbl-preview-wrap">
+        <div class="og-lbl-preview-toolbar">
+          <div class="og-pal-bg-switcher" id="og-lbl-bg-switcher" role="group" aria-label="Preview map backdrop">
+            <button type="button" class="og-pal-bg-btn active" data-bg="auto"
+              title="Match active Theme Studio backdrop">Auto</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="satellite"
+              title="Preview callout over satellite imagery">Satellite</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="dark"
+              title="Preview callout over dark map">Dark</button>
+            <button type="button" class="og-pal-bg-btn" data-bg="light"
+              title="Preview callout over light editorial map">Light</button>
           </div>
-          <canvas class="og-lbl-preview-canvas" id="og-lbl-preview-canvas" width="640" height="156"></canvas>
-          <div class="og-lbl-cat-desc" id="og-lbl-cat-desc">Countries, continents, states &amp; GeoJSON polygons — dynamic AE sourceRectAtTime vector callout + IN/OUT markers.</div>
+          <div class="og-lbl-preview-controls">
+            <input type="text" class="og-studio-input og-lbl-sample-input" id="og-lbl-sample-text" dir="auto"
+              value="ALGERIA / الجزائر" maxlength="42"
+              title="Test live callout sizing and RTL/LTR auto-alignment with any Arabic or English text"
+              placeholder="Preview text...">
+            <button type="button" class="og-studio-tiny-btn" id="og-lbl-rtl-sample-btn"
+              title="Toggle sample text between Arabic (RTL) and English (LTR)">AR / EN</button>
+            <button type="button" class="og-studio-tiny-btn og-lbl-play-btn" id="og-lbl-play-btn"
+              title="Replay IN motion preset animation in preview">
+              <i data-lucide="play"></i>
+              <span>Play Motion</span>
+            </button>
+          </div>
         </div>
+        <canvas class="og-lbl-preview-canvas" id="og-lbl-preview-canvas" width="640" height="156"></canvas>
+        <div class="og-lbl-cat-desc" id="og-lbl-cat-desc">Countries, continents, states &amp; GeoJSON polygons — dynamic
+          AE sourceRectAtTime vector callout + IN/OUT markers.</div>
+      </div>
 
-        <!-- Body: Left Plate Picker + Right Motion, Typography & Geometry -->
-        <div class="og-lbl-body">
+      <!-- Body: Left Plate Picker + Right Motion, Typography & Geometry -->
+      <div class="og-lbl-body">
+        <section class="og-lbl-section">
+          <div class="og-pal-section-title">Callout Plate Shape (Dynamic AE Vector Rig)</div>
+          <div class="og-lbl-plate-grid" id="og-lbl-plate-grid"></div>
+        </section>
+
+        <div class="og-lbl-columns">
+          <!-- Column 1: Motion & 3D -->
           <section class="og-lbl-section">
-            <div class="og-pal-section-title">Callout Plate Shape (Dynamic AE Vector Rig)</div>
-            <div class="og-lbl-plate-grid" id="og-lbl-plate-grid"></div>
+            <div class="og-pal-section-title">Motion &amp; 3D Behavior (IN / OUT Markers)</div>
+            <div class="og-lbl-form-grid">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-motion-select">Entrance / Exit Preset</label>
+                <select class="og-studio-select" id="og-lbl-motion-select"
+                  title="Select IN/OUT animation preset driven by layer markers in After Effects">
+                  <option value="none">Static (None)</option>
+                  <option value="fade">Smooth Fade</option>
+                  <option value="pop">Overshoot Pop</option>
+                  <option value="slide-up">Slide Up Reveal</option>
+                  <option value="wipe-box">Broadcast Box Wipe</option>
+                  <option value="leader-draw">Leader Draw + Reveal</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-motion-dur">Motion Duration (<span
+                    id="og-lbl-motion-dur-val">0.45s</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-motion-dur" min="0.1" max="2.0" step="0.05"
+                  value="0.45">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-display-dur">Display Duration (<span
+                    id="og-lbl-display-dur-val">4.0s</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-display-dur" min="0.5" max="60" step="0.5"
+                  value="4">
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check"
+                  title="Control label appear &amp; disappear timing via IN / OUT markers on the label layer">
+                  <input type="checkbox" id="og-lbl-use-markers" checked>
+                  <span>Enable IN / OUT Markers</span>
+                </label>
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check" title="Automatically fade/hide the label when reaching its OUT marker">
+                  <input type="checkbox" id="og-lbl-fade-out" checked>
+                  <span>Auto-Hide at OUT Marker</span>
+                </label>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-orient-select">3D Orientation Mode</label>
+                <select class="og-studio-select" id="og-lbl-orient-select"
+                  title="How the 3D callout faces the After Effects map camera">
+                  <option value="auto-orient">Auto-Orient to Camera</option>
+                  <option value="upright-90">Stand Upright (90°)</option>
+                  <option value="flat">Flat on Map Surface</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-accent-side">Accent Bar Side</label>
+                <select class="og-studio-select" id="og-lbl-accent-side"
+                  title="Automatic RTL/LTR detection places the accent bar on the right for Arabic text">
+                  <option value="auto">Auto (RTL Right / LTR Left)</option>
+                  <option value="left">Force Left</option>
+                  <option value="right">Force Right</option>
+                </select>
+              </div>
+            </div>
           </section>
 
-          <div class="og-lbl-columns">
-            <!-- Column 1: Motion & 3D -->
-            <section class="og-lbl-section">
-              <div class="og-pal-section-title">Motion &amp; 3D Behavior (IN / OUT Markers)</div>
-              <div class="og-lbl-form-grid">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-motion-select">Entrance / Exit Preset</label>
-                  <select class="og-studio-select" id="og-lbl-motion-select" title="Select IN/OUT animation preset driven by layer markers in After Effects">
-                    <option value="none">Static (None)</option>
-                    <option value="fade">Smooth Fade</option>
-                    <option value="pop">Overshoot Pop</option>
-                    <option value="slide-up">Slide Up Reveal</option>
-                    <option value="wipe-box">Broadcast Box Wipe</option>
-                    <option value="leader-draw">Leader Draw + Reveal</option>
-                  </select>
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-motion-dur">Motion Duration (<span id="og-lbl-motion-dur-val">0.45s</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-motion-dur" min="0.1" max="2.0" step="0.05" value="0.45">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-orient-select">3D Orientation Mode</label>
-                  <select class="og-studio-select" id="og-lbl-orient-select" title="How the 3D callout faces the After Effects map camera">
-                    <option value="auto-orient">Auto-Orient to Camera</option>
-                    <option value="upright-90">Stand Upright (90°)</option>
-                    <option value="flat">Flat on Map Surface</option>
-                  </select>
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-accent-side">Accent Bar Side</label>
-                  <select class="og-studio-select" id="og-lbl-accent-side" title="Automatic RTL/LTR detection places the accent bar on the right for Arabic text">
-                    <option value="auto">Auto (RTL Right / LTR Left)</option>
-                    <option value="left">Force Left</option>
-                    <option value="right">Force Right</option>
-                  </select>
-                </div>
+          <!-- Column 2: Typography & Box Geometry -->
+          <section class="og-lbl-section">
+            <div class="og-pal-section-title">Typography &amp; Plate Geometry</div>
+            <div class="og-lbl-form-grid">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-font-size">Font Size (<span
+                    id="og-lbl-font-size-val">28px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-font-size" min="12" max="72" step="1"
+                  value="28">
               </div>
-            </section>
-
-            <!-- Column 2: Typography & Box Geometry -->
-            <section class="og-lbl-section">
-              <div class="og-pal-section-title">Typography &amp; Plate Geometry</div>
-              <div class="og-lbl-form-grid">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-font-size">Font Size (<span id="og-lbl-font-size-val">28px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-font-size" min="12" max="72" step="1" value="28">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-tracking">Letter Tracking (<span id="og-lbl-tracking-val">40</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-tracking" min="-30" max="200" step="5" value="40">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-pad-x">Padding X (<span id="og-lbl-pad-x-val">16px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-pad-x" min="4" max="48" step="1" value="16">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-pad-y">Padding Y (<span id="og-lbl-pad-y-val">9px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-pad-y" min="2" max="32" step="1" value="9">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-corner-r">Corner Radius (<span id="og-lbl-corner-r-val">0px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-corner-r" min="0" max="30" step="1" value="0">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-bg-opacity">Plate BG Opacity (<span id="og-lbl-bg-opacity-val">88%</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-bg-opacity" min="0" max="100" step="1" value="88">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-border-w">Border Width (<span id="og-lbl-border-w-val">1.5px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-border-w" min="0" max="6" step="0.5" value="1.5">
-                </div>
-                <div class="og-pal-field og-pal-field-inline">
-                  <label class="og-studio-check" title="Force uppercase letters for English/Latin labels">
-                    <input type="checkbox" id="og-lbl-uppercase">
-                    <span>UPPERCASE Text</span>
-                  </label>
-                </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-tracking">Letter Tracking (<span
+                    id="og-lbl-tracking-val">40</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-tracking" min="-30" max="200" step="5"
+                  value="40">
               </div>
-              <div class="og-lbl-leader-row" id="og-lbl-leader-row">
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-leader-x">Leader Offset X (<span id="og-lbl-leader-x-val">48px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-leader-x" min="-180" max="180" step="2" value="48">
-                </div>
-                <div class="og-pal-field">
-                  <label class="og-studio-label" for="og-lbl-leader-y">Leader Offset Y (<span id="og-lbl-leader-y-val">-44px</span>)</label>
-                  <input type="range" class="og-studio-slider" id="og-lbl-leader-y" min="-180" max="180" step="2" value="-44">
-                </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-pad-x">Padding X (<span
+                    id="og-lbl-pad-x-val">16px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-pad-x" min="4" max="48" step="1" value="16">
               </div>
-            </section>
-          </div>
-        </div>
-      </div>
-
-      <div class="og-studio-footer og-lbl-footer">
-        <div class="og-studio-footer-left">
-          <label class="og-studio-check og-pal-strict-check" title="When switching themes in Theme Studio, automatically apply the matching curated label plate & motion pairing">
-            <input type="checkbox" id="og-lbl-sync-theme" checked>
-            <span>Sync with Theme Studio</span>
-          </label>
-          <span class="og-lbl-theme-note" id="og-lbl-theme-note">Colors follow active Theme Studio palette</span>
-        </div>
-        <div class="og-studio-footer-actions">
-          <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-lbl-cancel-btn" title="Close Label & Callout Studio">Close</button>
-          <button type="button" class="og-studio-btn og-studio-btn-secondary og-lbl-apply-cat-btn" id="og-lbl-apply-cat-btn" title="Live-update all unlocked labels of this category in the active AE composition">
-            <i data-lucide="wand-2"></i>
-            <span id="og-lbl-apply-cat-label">Apply This Type</span>
-          </button>
-          <button type="button" class="og-studio-btn og-studio-btn-primary" id="og-lbl-apply-all-btn" title="Live-update all 5 unlocked label categories across the active AE composition">
-            <i data-lucide="check"></i>
-            <span id="og-lbl-apply-all-label">Apply All Types to Comp</span>
-          </button>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-pad-y">Padding Y (<span
+                    id="og-lbl-pad-y-val">9px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-pad-y" min="2" max="32" step="1" value="9">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-corner-r">Corner Radius (<span
+                    id="og-lbl-corner-r-val">0px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-corner-r" min="0" max="30" step="1" value="0">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-bg-opacity">Plate BG Opacity (<span
+                    id="og-lbl-bg-opacity-val">88%</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-bg-opacity" min="0" max="100" step="1"
+                  value="88">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-w">Border Width (<span
+                    id="og-lbl-border-w-val">1.5px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-border-w" min="0" max="6" step="0.1"
+                  value="1.5">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-align">Border Align</label>
+                <select class="og-studio-select" id="og-lbl-border-align">
+                  <option value="center">Center</option>
+                  <option value="outside">Outside</option>
+                  <option value="inside">Inside</option>
+                </select>
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-border-join">Border Join</label>
+                <select class="og-studio-select" id="og-lbl-border-join">
+                  <option value="round">Round</option>
+                  <option value="miter">Miter</option>
+                  <option value="bevel">Bevel</option>
+                </select>
+              </div>
+              <div class="og-pal-field og-pal-field-inline">
+                <label class="og-studio-check" title="Force uppercase letters for English/Latin labels">
+                  <input type="checkbox" id="og-lbl-uppercase">
+                  <span>UPPERCASE Text</span>
+                </label>
+              </div>
+            </div>
+            <div class="og-lbl-leader-row" id="og-lbl-leader-row">
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-leader-x">Leader Offset X (<span
+                    id="og-lbl-leader-x-val">48px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-leader-x" min="-180" max="180" step="2"
+                  value="48">
+              </div>
+              <div class="og-pal-field">
+                <label class="og-studio-label" for="og-lbl-leader-y">Leader Offset Y (<span
+                    id="og-lbl-leader-y-val">-44px</span>)</label>
+                <input type="range" class="og-studio-slider" id="og-lbl-leader-y" min="-180" max="180" step="2"
+                  value="-44">
+              </div>
+            </div>
+          </section>
         </div>
       </div>
     </div>
-  </div>
 
+    <div class="og-studio-footer og-lbl-footer">
+      <div class="og-studio-footer-left">
+        <label class="og-studio-check og-pal-strict-check"
+          title="When switching themes in Theme Studio, automatically apply the matching curated label plate & motion pairing">
+          <input type="checkbox" id="og-lbl-sync-theme" checked>
+          <span>Sync with Theme Studio</span>
+        </label>
+        <span class="og-lbl-theme-note" id="og-lbl-theme-note">Colors follow active Theme Studio palette</span>
+      </div>
+      <div class="og-studio-footer-actions">
+        <button type="button" class="og-studio-btn og-studio-btn-secondary" id="og-lbl-cancel-btn"
+          title="Close Label & Callout Studio">Close</button>
+        <button type="button" class="og-studio-btn og-studio-btn-secondary og-lbl-apply-cat-btn"
+          id="og-lbl-apply-cat-btn"
+          title="Live-update all unlocked labels of this category in the active AE composition">
+          <i data-lucide="wand-2"></i>
+          <span id="og-lbl-apply-cat-label">Apply This Type</span>
+        </button>
+        <button type="button" class="og-studio-btn og-studio-btn-primary" id="og-lbl-apply-all-btn"
+          title="Live-update all 5 unlocked label categories across the active AE composition">
+          <i data-lucide="check"></i>
+          <span id="og-lbl-apply-all-label">Apply All Types to Comp</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
   <div id="camera-motion-modal" class="cm-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="cm-modal-title">
     <section class="cm-panel" id="cm-panel" tabindex="-1">
       <div class="cm-accent" aria-hidden="true"></div>
@@ -2987,6 +3268,8 @@
   <script src="js/overlays/MarkerLayer.js?v=2"></script>
   <script src="js/core/GeoJSONEngine.js?v=2"></script>
   <script src="js/core/GeoJSONValidator.js?v=2"></script>
+  <script src="js/core/GeoJSONLibraryService.js?v=1"></script>
+  <script src="js/core/AdminBoundaryService.js?v=1"></script>
   <script src="js/overlays/GeoJSONLayer.js?v=5"></script>
   <script src="js/overlays/FeatureOverlayLayer.js?v=7"></script>
   <script src="js/overlays/SceneContextRenderer.js?v=1"></script>
@@ -3013,7 +3296,8 @@
   <script src="js/ui/ColorPaletteModal.js?v=1"></script>
   <script src="js/ui/LabelStudioModal.js?v=1"></script>
   <script src="js/ui/StudioWorkspaceController.js?v=1"></script>
-  <script src="js/ui/LayersPanel.js?v=7"></script>
+  <script src="js/ui/LayersPanelInteractions.js?v=1"></script>
+  <script src="js/ui/LayersPanel.js?v=8"></script>
   <script src="js/core/ThumbnailProcessor.js?v=5"></script>
   <script src="js/ui/ProjectMapsPanel.js?v=10"></script>
   <script src="js/ui/ProviderSettingsModal.js?v=1"></script>
@@ -3024,6 +3308,8 @@
   <script src="js/ui/geojson-studio/GeoJSONCanvasView.js?v=1"></script>
   <script src="js/ui/geojson-studio/GeoJSONSidebarChoropleth.js?v=1"></script>
   <script src="js/ui/geojson-studio/GeoJSONTableView.js?v=1"></script>
+  <script src="js/ui/geojson-studio/GeoJSONLibraryView.js?v=1"></script>
+  <script src="js/ui/geojson-studio/GeoJSONAdminRegionsView.js?v=1"></script>
   <script src="js/ui/GeoJSONImportModal.js?v=9"></script>
   <script src="js/ui/route-studio/RouteDomBinder.js?v=1"></script>
   <script src="js/ui/route-studio/RouteManagerView.js?v=1"></script>

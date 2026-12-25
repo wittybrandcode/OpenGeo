@@ -12,10 +12,14 @@
   "domRootId": "geojson-import-modal",
   "globals": [
     "GeoJSONValidator",
+    "GeoJSONLibraryService",
+    "AdminBoundaryService",
     "GeoJSONLayer",
     "GeoJSONSceneMatcher",
     "GeoJSONCanvasView",
     "GeoJSONTableView",
+    "GeoJSONLibraryView",
+    "GeoJSONAdminRegionsView",
     "GeoJSONImportModal",
     "GeoJSONSidebarChoropleth"
   ],
@@ -28,11 +32,15 @@
     ],
     "scripts": [
       "js/core/GeoJSONValidator.js",
+      "js/core/GeoJSONLibraryService.js",
+      "js/core/AdminBoundaryService.js",
       "js/overlays/GeoJSONLayer.js",
       "js/ui/geojson-studio/GeoJSONSceneMatcher.js",
       "js/ui/geojson-studio/GeoJSONCanvasView.js",
       "js/ui/geojson-studio/GeoJSONSidebarChoropleth.js",
       "js/ui/geojson-studio/GeoJSONTableView.js",
+      "js/ui/geojson-studio/GeoJSONLibraryView.js",
+      "js/ui/geojson-studio/GeoJSONAdminRegionsView.js",
       "js/ui/GeoJSONImportModal.js"
     ]
   },
@@ -41,11 +49,15 @@
     "commands": []
   },
   "capabilities": {
-    "networkFetch": [],
+    "networkFetch": [
+      "client/js/core/AdminBoundaryService.js"
+    ],
     "networkXhr": []
   },
   "tests": [
     "systems/09-geojson-studio/tests/geojson-studio.isolation.test.js",
-    "scripts/tests/vector/geojson-elevation.test.js"
+    "scripts/tests/vector/geojson-elevation.test.js",
+    "scripts/tests/vector/geojson-library.test.js",
+    "scripts/tests/vector/admin-boundary-service.test.js"
   ]
 }

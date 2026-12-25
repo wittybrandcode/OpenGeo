@@ -118,7 +118,7 @@
       0,
       100
     );
-    const strokeWidth = clampNumber(props['stroke-width'] !== undefined ? props['stroke-width'] : 2.5, 0.5, 20);
+    const strokeWidth = clampNumber(props['stroke-width'] !== undefined ? props['stroke-width'] : 2.5, 0.01, 20);
 
     return {
       id: (feature && feature.id !== undefined && feature.id !== null && feature.id !== '')
@@ -783,7 +783,8 @@
       const safeLat = Math.max(-85.05112878, Math.min(85.05112878, Number(lat)));
       const rad = (safeLat * Math.PI) / 180;
       const mN = Math.log(Math.tan(Math.PI / 4 + rad / 2));
-      const normLon = ((((Number(lon) + 180) % 360) + 360) % 360) - 180;
+      const numLon = Number(lon);
+      const normLon = Math.abs(numLon - 180) <= 1e-9 ? 180 : ((((numLon + 180) % 360) + 360) % 360) - 180;
       const wx = ((normLon + 180) / 360) * MAP_SIZE;
       const wy = ((1 - mN / Math.PI) / 2) * MAP_SIZE;
       const shiftedWX = wx < halfWorld ? (wx + MAP_SIZE) : wx;

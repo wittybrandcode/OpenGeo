@@ -32,7 +32,43 @@
           </div>
           <div>
             <label class="vstyle-field-label" for="style-stroke-width">Stroke Width (px)</label>
-            <input type="number" id="style-stroke-width" class="vstyle-num-input" min="0" max="24" step="0.5" value="3">
+            <input type="number" id="style-stroke-width" class="vstyle-num-input" min="0" max="24" step="0.05" value="2.5">
+          </div>
+        </div>
+        <div class="vstyle-grid-row">
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-align">Alignment</label>
+            <select id="style-stroke-align" class="vstyle-num-input">
+              <option value="center">Center</option>
+              <option value="outside">Outside</option>
+              <option value="inside">Inside</option>
+            </select>
+          </div>
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-join">Corner Join</label>
+            <select id="style-stroke-join" class="vstyle-num-input">
+              <option value="round">Round</option>
+              <option value="miter">Miter</option>
+              <option value="bevel">Bevel</option>
+            </select>
+          </div>
+        </div>
+        <div class="vstyle-grid-row">
+          <div>
+            <label class="vstyle-field-label" for="style-stroke-cap">Line Cap</label>
+            <select id="style-stroke-cap" class="vstyle-num-input">
+              <option value="round">Round</option>
+              <option value="butt">Butt</option>
+              <option value="projecting">Projecting</option>
+            </select>
+          </div>
+          <div>
+            <label class="vstyle-field-label" for="style-line-style">Line Style</label>
+            <select id="style-line-style" class="vstyle-num-input">
+              <option value="solid">Solid</option>
+              <option value="dashed">Dashed</option>
+              <option value="dotted">Dotted</option>
+            </select>
           </div>
         </div>
         <div class="vstyle-grid-row">
@@ -43,6 +79,7 @@
           <div class="vstyle-checks-col">
             <label class="geojson-checkbox-label"><input type="checkbox" id="style-show-label" checked><span>Show 3D Label</span></label>
             <label class="geojson-checkbox-label" title="Stand 3D label vertically at 90° facing the camera from every angle"><input type="checkbox" id="style-stand-upright"><span>Stand Upright (90°)</span></label>
+            <label class="geojson-checkbox-label" title="Proportionally thin borders when zooming out to prevent dense polygon clumping"><input type="checkbox" id="style-scale-stroke-zoom"><span>Scale Stroke with Zoom</span></label>
           </div>
         </div>
         <div class="vstyle-reveal-row">

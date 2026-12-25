@@ -452,7 +452,7 @@ function opengeoSetCameraDof(compId, opts) {
     if (!comp || !opengeoIsValidObject(comp)) {
       return 'error: [NO_ACTIVE_COMP] No active OpenGeo map composition found. Create or open a map first.';
     }
-    var controller = typeof findOpenGeoControllerLayer === 'function' ? findOpenGeoControllerLayer(comp) : null;
+    var controller = typeof findLayerByComment === 'function' ? findLayerByComment(comp, 'opengeo:controller') : null;
     var cameraLayer = findLayerByComment(comp, 'opengeo:camera') || findLayerByName(comp, 'OpenGeo Camera');
     var newlyCreated = false;
     if (!cameraLayer && comp.layers && typeof comp.layers.addCamera === 'function') {

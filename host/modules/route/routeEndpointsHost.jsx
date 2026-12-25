@@ -90,6 +90,10 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
 
         var dContents = disc.property('ADBE Root Vectors Group') || disc.property('Contents') || disc.property(2);
         if (dContents) {
+          var discRoleProp = isStart ? 'Theme Origin' : 'Theme Destination';
+          var discColorExpr = typeof opengeoThemeFollowOnLayerExpr === 'function'
+            ? opengeoThemeFollowOnLayerExpr(discRoleProp, 'Disc Color', 'thisComp.layer("' + safePrimaryName + '")')
+            : 'try { effect("Disc Color")(1).value; } catch(e) { value; }';
           // Optional Pulse / Target outer ring
           if (discStyle === 'pulse' || discStyle === 'target') {
             var pGrp = dContents.addProperty('ADBE Vector Group');
@@ -99,7 +103,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
             pEll.property('ADBE Vector Ellipse Size').setValue([discSize * 1.9, discSize * 1.9]);
             var pStr = pC.addProperty('ADBE Vector Graphic - Stroke');
             var pCol = pStr.property('ADBE Vector Stroke Color') || pStr.property(3);
-            if (pCol) pCol.expression = 'try { effect("Disc Color")(1).value; } catch(e) { value; }';
+            if (pCol) pCol.expression = discColorExpr;
             var pW = pStr.property('ADBE Vector Stroke Width') || pStr.property(5);
             if (pW) pW.setValue(2);
             if (discStyle === 'pulse') {
@@ -128,8 +132,13 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           if (cStr) {
             var csCol = cStr.property('ADBE Vector Stroke Color') || cStr.property(3);
             if (csCol) {
-              if (discStyle === 'ring') csCol.expression = 'try { effect("Disc Color")(1).value; } catch(e) { value; }';
-              else csCol.setValue(discRimInit);
+              if (discStyle === 'ring') csCol.expression = discColorExpr;
+              else {
+                csCol.setValue(discRimInit);
+                if (typeof opengeoThemeContrastRimExpr === 'function') {
+                  csCol.expression = opengeoThemeContrastRimExpr('effect("Disc Color")(1).value', 'thisComp.layer("' + safePrimaryName + '")');
+                }
+              }
             }
             var csW = cStr.property('ADBE Vector Stroke Width') || cStr.property(5);
             if (csW) csW.setValue(discStyle === 'ring' ? 3.5 : 2.5);
@@ -140,7 +149,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
             var cfCol = cFill.property('ADBE Vector Fill Color') || cFill.property(4);
             if (cfCol) {
               if (discStyle === 'ring') cfCol.setValue([0.05, 0.08, 0.12, 1]);
-              else cfCol.expression = 'try { effect("Disc Color")(1).value; } catch(e) { value; }';
+              else cfCol.expression = discColorExpr;
             }
           }
         }
@@ -158,6 +167,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
             lonVar: 'lonEff',
             zoomVar: 'zoomEff',
             timeVar: 'myTime',
+            ctrlVar: 'map',
             mapSizeValue: 262144
           }) +
           '    var zoom = Math.max(0, Math.min(' + maxZ + ', currentZoom));\n' +
@@ -169,7 +179,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           '    else if (dx < -mapSize / 2) dx += mapSize;\n' +
           '    var mapPos = map.transform.position;\n' +
           '    var mapZ = (mapPos && mapPos.length > 2) ? mapPos[2] : 0;\n' +
-          '    [mapPos[0] + dx * s, mapPos[1] + (' + ptY + ' - camY) * s, mapZ - 3];\n' +
+          '    [mapPos[0] + dx * s, mapPos[1] + (' + ptY + ' - camY) * s, mapZ - ' + ((typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.ROUTE_ENDPOINT_DISC) ? OPENGEO_Z_TIERS.ROUTE_ENDPOINT_DISC : 2.9) + '];\n' +
           '  } catch(e) { value; }\n' +
           '}';
 
@@ -260,6 +270,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
             lonVar: 'lonEff',
             zoomVar: 'zoomEff',
             timeVar: 'myTime',
+            ctrlVar: 'map',
             mapSizeValue: 262144
           }) +
           '    var zoom = Math.max(0, Math.min(' + maxZ + ', currentZoom));\n' +
@@ -282,8 +293,8 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
           '      try { var _ao = shp.effect("Auto-Orient Label to Camera")(1); autoOrient = ((_ao && _ao.value !== undefined) ? _ao.value : _ao) == 1 ? 1 : 0; } catch(eAO) {}\n' +
           '      try { var _su = shp.effect("Stand Upright 90")(1); standUp = ((_su && _su.value !== undefined) ? _su.value : _su) == 1 ? 1 : 0; } catch(eSU) {}\n' +
           '    }\n' +
-          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox + nox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy + noy, mapZ - 4];\n' +
-          opengeoVectorBuildAntiSinkPositionSuffix(resolveMapPreamble) + '\n' +
+          '    var basePos = [mapPos[0] + dx * s + ' + offX + ' + lox + nox, mapPos[1] + (' + ptY + ' - camY) * s + ' + offY + ' + loy + noy, mapZ - ' + ((typeof OPENGEO_Z_TIERS !== 'undefined' && OPENGEO_Z_TIERS.LABEL_ROUTE_ENDPOINT) ? OPENGEO_Z_TIERS.LABEL_ROUTE_ENDPOINT : 7.5) + '];\n' +
+          opengeoVectorBuildAntiSinkPositionSuffix('') + '\n' +
           '  } catch(e) { value; }\n' +
           '}';
 
@@ -333,12 +344,18 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
               plateText: payload.plateText,
               accentColor: discColor,
               borderColor: discColor,
-              addMarkers: false,
-              applyOwnMotion: false
+              addMarkers: true,
+              applyOwnMotion: true,
+              markerStartTime: triggerTime,
+              markerDuration: Number(payload.labelProfile.displayDuration) || 4.0
             });
             if (rEngBg) added++;
           } catch (rEngErr) {}
-        } else if (lblStyle === 'pill' || lblStyle === 'tag') {
+        } else {
+          if (typeof opengeoLabelEnsureMarkers === 'function') {
+            opengeoLabelEnsureMarkers(lbl, outerComp, 4.0, triggerTime, false);
+          }
+          if (lblStyle === 'pill' || lblStyle === 'tag') {
           try {
             var bg = outerComp.layers.addShape();
             if (bg) {
@@ -419,6 +436,7 @@ function opengeoRouteCreateEndpointNode(outerComp, mapLayerName, primaryShape, p
             }
           } catch (bgErr) {}
         }
+        }
 
         added++;
       }
@@ -438,6 +456,7 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
   var updated = 0;
 
   return withUndoGroup('OpenGeo: Live Patch Route Arc', function() {
+    var refs = { primaryShape: null, shadow: null, tracker: null, head: null, counter: null, counterBg: null, startDisc: null, endDisc: null, startLbl: null, endLbl: null };
     for (var index = 1; index <= comp.numLayers; index++) {
       var layer = comp.layer(index);
       if (!layer) continue;
@@ -445,6 +464,16 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
       if (cmt.indexOf(prefix) !== 0) continue;
       var role = cmt.substring(prefix.length);
       var fx = layer.property('ADBE Effect Parade');
+      if (role.indexOf('shape:') === 0 && !refs.primaryShape) refs.primaryShape = layer;
+      else if (role === 'shadow') refs.shadow = layer;
+      else if (role === 'tracker') refs.tracker = layer;
+      else if (role === 'head') refs.head = layer;
+      else if (role === 'counter') refs.counter = layer;
+      else if (role === 'counter_bg') refs.counterBg = layer;
+      else if (role === 'start_disc') refs.startDisc = layer;
+      else if (role === 'end_disc') refs.endDisc = layer;
+      else if (role === 'start_label') refs.startLbl = layer;
+      else if (role === 'end_label') refs.endLbl = layer;
 
       if (role === 'controller' && p.routeState && typeof p.routeState === 'object') {
         try {
@@ -591,18 +620,27 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyH) {} }
         updated++;
       } else if (role === 'counter') {
-        if (((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
+        if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) {
           try {
             var cntSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (cntSrc) {
               var cntDoc = cntSrc.value;
-              if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { cntDoc.applyFill = true; cntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-              if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) { cntDoc.applyStroke = true; cntDoc.strokeColor = [p.plateBg[0], p.plateBg[1], p.plateBg[2]]; }
+              cntDoc.applyFill = true;
+              cntDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]];
               opengeoSetPropValueSafe(cntSrc, comp, cntDoc);
             }
           } catch (eCnt) {}
         }
+        if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+          opengeoLabelPatchTextColorsInPlace(layer, comp, p.plateText, p.plateBg, p.strokeColor, p.strokeColor);
+        }
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyC) {} }
+        updated++;
+      } else if (role === 'counter_bg') {
+        if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+          opengeoLabelPatchPlateColorsInPlace(layer, comp, p.plateBg, p.strokeColor, p.strokeColor);
+        }
+        if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyCBg) {} }
         updated++;
       } else if ((role === 'start_disc' || role === 'end_disc') && fx) {
         var isStart = role === 'start_disc';
@@ -641,22 +679,25 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         try {
           if (showLbl !== undefined) layer.enabled = showLbl !== false;
         } catch (eShowL) {}
-        if ((typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) || ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) || ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3)) {
+        if ((typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) || ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3)) {
           try {
             var lblSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (lblSrc) {
               var lblDoc = lblSrc.value;
               if (typeof nextLblText === 'string' && nextLblText.replace(/^\s+|\s+$/g, '')) lblDoc.text = nextLblText.replace(/^\s+|\s+$/g, '');
               if ((Object.prototype.toString.call(p.plateText) === '[object Array]') && p.plateText.length >= 3) { lblDoc.applyFill = true; lblDoc.fillColor = [p.plateText[0], p.plateText[1], p.plateText[2]]; }
-              if ((Object.prototype.toString.call(p.plateBg) === '[object Array]') && p.plateBg.length >= 3) {
-                var rLight = (0.299 * p.plateBg[0] + 0.587 * p.plateBg[1] + 0.114 * p.plateBg[2]) > 0.65;
-                lblDoc.applyStroke = !rLight;
-                lblDoc.strokeWidth = rLight ? 0 : 4;
-                if (!rLight) lblDoc.strokeColor = [0.06, 0.09, 0.14];
-              }
               opengeoSetPropValueSafe(lblSrc, comp, lblDoc);
             }
           } catch (eLblTxt) {}
+        }
+        if (fx) {
+          try { if (p.labelCornerRadius !== undefined && fx.property('Label Corner Radius')) opengeoSetPropValueSafe(fx.property('Label Corner Radius').property(1), comp, Math.max(0, Math.min(40, Number(p.labelCornerRadius)))); } catch (eRlcr) {}
+          try { if (p.labelPaddingX !== undefined && fx.property('Label Padding X')) opengeoSetPropValueSafe(fx.property('Label Padding X').property(1), comp, Math.max(2, Math.min(48, Number(p.labelPaddingX)))); } catch (eRlpx) {}
+          try { if (p.labelPaddingY !== undefined && fx.property('Label Padding Y')) opengeoSetPropValueSafe(fx.property('Label Padding Y').property(1), comp, Math.max(2, Math.min(32, Number(p.labelPaddingY)))); } catch (eRlpy) {}
+          try { if (p.labelBgOpacity !== undefined && fx.property('Label BG Opacity')) opengeoSetPropValueSafe(fx.property('Label BG Opacity').property(1), comp, Math.max(0, Math.min(100, Number(p.labelBgOpacity)))); } catch (eRlbo) {}
+        }
+        if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+          opengeoLabelPatchTextColorsInPlace(layer, comp, p.plateText, p.plateBg, isStartLbl ? p.startDiscColor : p.endDiscColor, isStartLbl ? p.startDiscColor : p.endDiscColor);
         }
         if (p.autoShy !== undefined) { try { layer.shy = p.autoShy !== false; } catch (eShyL) {} }
         updated++;
@@ -665,6 +706,9 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
         var bgBorderCol = isStartBg ? p.startDiscColor : p.endDiscColor;
         var bgShow = isStartBg ? p.showStartLabel : p.showEndLabel;
         try { if (bgShow !== undefined) layer.enabled = bgShow !== false; } catch (eRbgEn) {}
+        if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+          opengeoLabelPatchPlateColorsInPlace(layer, comp, p.plateBg, bgBorderCol, bgBorderCol);
+        }
         try {
           var rbgC = layer.property('ADBE Root Vectors Group') || layer.property('Contents');
           var rbgG = rbgC && (rbgC.property('Callout Plate') || rbgC.property(1));
@@ -687,6 +731,16 @@ function opengeoRoutePatchLive(compId, featureId, patch) {
       } else if (p.autoShy !== undefined && role !== 'tracker') {
         try { layer.shy = p.autoShy !== false; } catch (eShyO) {}
       }
+    }
+    if (refs.primaryShape) {
+      var mapCtrl = typeof findLayerByComment === 'function' ? findLayerByComment(comp, 'opengeo:controller') : null;
+      var mapLayerName = mapCtrl ? mapCtrl.name : 'Map';
+      if (typeof opengeoRoutePatchStrokeDecorations === 'function') opengeoRoutePatchStrokeDecorations(refs.primaryShape, comp, p);
+      if (p.geometryChanged === true && typeof opengeoRoutePatchGeometryInPlace === 'function') opengeoRoutePatchGeometryInPlace(comp, refs.primaryShape, refs, mapLayerName, p);
+      if (typeof opengeoRoutePatchTimingInPlace === 'function') opengeoRoutePatchTimingInPlace(refs.primaryShape, comp, p);
+      if (p.startDiscStyleChanged === true && refs.startDisc && typeof opengeoRoutePatchDiscStyleInPlace === 'function') opengeoRoutePatchDiscStyleInPlace(refs.startDisc, p, 'start');
+      if (p.endDiscStyleChanged === true && refs.endDisc && typeof opengeoRoutePatchDiscStyleInPlace === 'function') opengeoRoutePatchDiscStyleInPlace(refs.endDisc, p, 'end');
+      if (typeof opengeoRoutePatchOptionalSubLayers === 'function') opengeoRoutePatchOptionalSubLayers(comp, mapLayerName, refs.primaryShape, refs, prefix, p);
     }
     if (p.autoShy === true) { try { comp.hideShyLayers = true; } catch (eCompShyR) {} }
     return JSON.stringify({ featureId: cleanId, updated: updated });

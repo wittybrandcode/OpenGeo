@@ -37,7 +37,7 @@ function opengeoVectorOrderShapeControls(layer) {
     'Visible', 'Position Offset', 'Altitude (Z Offset)', 'Scale Multiplier %', 'Rotation Offset',
     'Anchor Latitude', 'Anchor Longitude',
     'Show Fill', 'Fill Color', 'Fill Opacity',
-    'Show Stroke', 'Stroke Color', 'Stroke Width', 'Stroke Opacity',
+    'Show Stroke', 'Stroke Color', 'Stroke Width', 'Stroke Scale %', 'Stroke Align', 'Stroke Opacity', 'Scale Stroke with Zoom',
     'Trim Start', 'Trim End', 'Trim Offset',
     'Show Label', 'Auto-Orient Label to Camera', 'Stand Upright 90', 'Label Size', 'Label Offset X', 'Label Offset Y',
     'Scale with Zoom', 'Reference Zoom', 'Min Zoom Scale', 'Max Zoom Scale'
@@ -108,7 +108,10 @@ function opengeoNormalizeVectorFeatureControls(compId) {
   for (key in groups) {
     if (groups.hasOwnProperty(key) && opengeoVectorFeatureNeedsControlNormalization(groups[key])) pending.push(groups[key]);
   }
-  if (!pending.length) return JSON.stringify({ normalized: 0, controlsVersion: 2 });
+  if (!pending.length) {
+    if (typeof opengeoOrganizeCompStack === 'function') opengeoOrganizeCompStack(comp);
+    return JSON.stringify({ normalized: 0, controlsVersion: 2 });
+  }
 
   return withUndoGroup('OpenGeo: Consolidate Vector Controls', function() {
     var normalized = 0;
@@ -145,7 +148,10 @@ function opengeoNormalizeVectorFeatureControls(compId) {
         opengeoVectorEnsureShapeControl(shape, 'Show Stroke', 'checkbox', 1);
         opengeoVectorEnsureShapeControl(shape, 'Stroke Color', 'color', strokeColor);
         opengeoVectorEnsureShapeControl(shape, 'Stroke Width', 'slider', strokeWidth);
+        opengeoVectorEnsureShapeControl(shape, 'Stroke Scale %', 'slider', 100);
+        opengeoVectorEnsureShapeControl(shape, 'Stroke Align', 'slider', 0);
         opengeoVectorEnsureShapeControl(shape, 'Stroke Opacity', 'slider', 100);
+        opengeoVectorEnsureShapeControl(shape, 'Scale Stroke with Zoom', 'checkbox', 0);
         opengeoVectorEnsureShapeControl(shape, 'Trim Start', 'slider', 0);
         opengeoVectorEnsureShapeControl(shape, 'Trim End', 'slider', 100);
         opengeoVectorEnsureShapeControl(shape, 'Trim Offset', 'slider', 0);
@@ -263,6 +269,7 @@ function opengeoNormalizeVectorFeatureControls(compId) {
       }
       normalized++;
     }
+    if (typeof opengeoOrganizeCompStack === 'function') opengeoOrganizeCompStack(comp);
     return JSON.stringify({ normalized: normalized, controlsVersion: 2 });
   });
 }
@@ -283,6 +290,17 @@ function opengeoFeatureList(compId) {
         features[pinId].layerCount++;
         features[pinId].controllerId = layer.index;
         features[pinId].visible = layer.enabled === true;
+        try {
+          var pFxL = layer.property('ADBE Effect Parade');
+          if (pFxL) {
+            if (pFxL.property('Follow Theme Palette') && pFxL.property('Follow Theme Palette').property(1)) {
+              features[pinId].followTheme = pFxL.property('Follow Theme Palette').property(1).value == 1;
+            }
+            if (pFxL.property('Marker Color') && pFxL.property('Marker Color').property(1) && typeof opengeoThemeRgbToHex === 'function') {
+              features[pinId].livePinColor = opengeoThemeRgbToHex(pFxL.property('Marker Color').property(1).value, null);
+            }
+          }
+        } catch (pinMetaReadErr) {}
       }
       continue;
     }
@@ -309,9 +327,25 @@ function opengeoFeatureList(compId) {
       }
     } else if (role.indexOf('shape:') === 0) {
       try {
-        var shapeVisible = layer.property('ADBE Effect Parade').property('Visible').property(1).value === 1;
+        var shapeFxL = layer.property('ADBE Effect Parade');
+        var shapeVisible = shapeFxL.property('Visible').property(1).value === 1;
         features[id].visible = features[id].shapeVisibilityFound ? features[id].visible && shapeVisible : shapeVisible;
         features[id].shapeVisibilityFound = true;
+        if (shapeFxL && !features[id].liveStyle) {
+          var readArr = function(nm) { try { var ef = shapeFxL.property(nm); return ef && ef.property(1) ? ef.property(1).value : null; } catch (eR) { return null; } };
+          var ftVal = readArr('Follow Theme Palette');
+          if (ftVal !== null) features[id].followTheme = Number(ftVal) === 1;
+          var fcVal = readArr('Fill Color');
+          var scVal = readArr('Stroke Color');
+          var foVal = readArr('Fill Opacity');
+          var swVal = readArr('Stroke Width');
+          features[id].liveStyle = {
+            fillColor: (Object.prototype.toString.call(fcVal) === '[object Array]' && fcVal.length >= 3) ? [fcVal[0], fcVal[1], fcVal[2], 1] : null,
+            strokeColor: (Object.prototype.toString.call(scVal) === '[object Array]' && scVal.length >= 3) ? [scVal[0], scVal[1], scVal[2], 1] : null,
+            fillOpacity: foVal !== null && isFinite(Number(foVal)) ? Number(foVal) : null,
+            strokeWidth: swVal !== null && isFinite(Number(swVal)) ? Number(swVal) : null
+          };
+        }
       } catch (shapeVisibilityError) { features[id].visible = features[id].visible && layer.enabled === true; }
       if (extractor && typeof extractor.onShape === 'function') {
         try { extractor.onShape(features[id], layer, id); } catch (extShpErr) {}
@@ -401,17 +435,39 @@ function opengeoFeatureUpdateStyle(compId, featureId, style) {
           var fo = ls.fillOpacity !== undefined ? ls.fillOpacity : s.fillOpacity;
           var sc = ((Object.prototype.toString.call(ls.strokeColor) === '[object Array]')) ? ls.strokeColor : ((Object.prototype.toString.call(s.strokeColor) === '[object Array]') ? s.strokeColor : null);
           var sw = ls.strokeWidth !== undefined ? ls.strokeWidth : s.strokeWidth;
+          var sAlign = ls.strokeAlign !== undefined ? ls.strokeAlign : s.strokeAlign;
+          var sJoin = ls.strokeJoin !== undefined ? ls.strokeJoin : s.strokeJoin;
+          var sCap = ls.strokeCap !== undefined ? ls.strokeCap : s.strokeCap;
+          var sLine = ls.lineStyle !== undefined ? ls.lineStyle : s.lineStyle;
+          var sswz = ls.scaleStrokeWithZoom !== undefined ? ls.scaleStrokeWithZoom : s.scaleStrokeWithZoom;
           var sl = ls.showLabel !== undefined ? ls.showLabel : s.showLabel;
           var su = ls.standUpright !== undefined ? ls.standUpright : s.standUpright;
           var alt = ls.altitude !== undefined ? ls.altitude : s.altitude;
           var setFx = function(nm, val) { try { if (fx.property(nm) && fx.property(nm).property(1)) opengeoSetPropValueSafe(fx.property(nm).property(1), comp, val); } catch (eF) {} };
+          if (s.followTheme !== undefined) {
+            try { opengeoVectorEnsureShapeControl(layer, 'Follow Theme Palette', 'checkbox', s.followTheme === true ? 1 : 0, true); } catch (eFt) {}
+          }
           if (fc) setFx('Fill Color', fc);
           if (fo !== undefined) { setFx('Fill Opacity', Number(fo)); setFx('Show Fill', Number(fo) > 0 ? 1 : 0); }
           if (sc) setFx('Stroke Color', sc);
           if (sw !== undefined) setFx('Stroke Width', Math.max(0, Number(sw)));
+          try { opengeoVectorEnsureShapeControl(layer, 'Stroke Scale %', 'slider', 100, false); } catch (eSsc) {}
+          var sEng = ($._opengeo && $._opengeo.vector && $._opengeo.vector.styleEngine) ? $._opengeo.vector.styleEngine : null;
+          var alignCode = sEng && typeof sEng.resolveStrokeAlignCode === 'function' ? sEng.resolveStrokeAlignCode(sAlign) : 0;
+          try { opengeoVectorEnsureShapeControl(layer, 'Stroke Align', 'slider', alignCode, sAlign !== undefined); } catch (eSAl) {}
+          if (sswz !== undefined) { try { opengeoVectorEnsureShapeControl(layer, 'Scale Stroke with Zoom', 'checkbox', sswz ? 1 : 0, true); } catch (eSswz) {} }
           if (sl !== undefined) setFx('Show Label', sl ? 1 : 0);
           if (su !== undefined) { try { opengeoVectorEnsureShapeControl(layer, 'Stand Upright 90', 'checkbox', su ? 1 : 0, true); } catch (eSu) {} }
           if (alt !== undefined) setFx('Altitude (Z Offset)', Number(alt) || 0);
+          if (sEng && typeof sEng.healLayerStrokes === 'function') {
+            sEng.healLayerStrokes(layer, {
+              strokeWidth: sw !== undefined ? Math.max(0, Number(sw)) : undefined,
+              strokeAlign: sAlign,
+              strokeJoin: sJoin,
+              strokeCap: sCap,
+              lineStyle: sLine
+            });
+          }
           if (s.animateReveal === true) {
             try {
               var ts = fx.property('Trim Start'), te = fx.property('Trim End');
@@ -428,7 +484,9 @@ function opengeoFeatureUpdateStyle(compId, featureId, style) {
         }
       } else if (role.indexOf('label:') === 0) {
         if (s.showLabel !== undefined) layer.enabled = !!s.showLabel;
-        if ((Object.prototype.toString.call(s.labelColor) === '[object Array]') && s.labelColor.length >= 3) {
+        if (typeof opengeoLabelPatchTextColorsInPlace === 'function') {
+          opengeoLabelPatchTextColorsInPlace(layer, comp, s.labelColor || s.plateText, s.plateBg, s.accentColor || s.fillColor, s.borderColor || s.accentColor || s.fillColor);
+        } else if ((Object.prototype.toString.call(s.labelColor) === '[object Array]') && s.labelColor.length >= 3) {
           try {
             var vTxtSrc = opengeoProp(opengeoProp(layer, 'ADBE Text Properties', 'Text'), 'ADBE Text Document', 'Source Text') || layer.property('Source Text');
             if (vTxtSrc) {
@@ -439,9 +497,46 @@ function opengeoFeatureUpdateStyle(compId, featureId, style) {
           } catch (eLblCol) {}
         }
         updated++;
+      } else if (role.indexOf('label_bg:') === 0) {
+        if (s.showLabel !== undefined) layer.enabled = !!s.showLabel;
+        if (typeof opengeoLabelPatchPlateColorsInPlace === 'function') {
+          opengeoLabelPatchPlateColorsInPlace(layer, comp, s.plateBg, s.accentColor || s.fillColor, s.borderColor || s.accentColor || s.fillColor);
+        }
+        updated++;
       }
     }
     return JSON.stringify({ featureId: cleanId, updated: updated });
+  });
+}
+
+function opengeoFeatureSetColorLock(compId, featureId, locked) {
+  var comp = typeof opengeoResolveOuterComp === 'function' ? opengeoResolveOuterComp(compId) : ensureComp(compId);
+  if (!comp) return 'error: target composition was not found.';
+  var cleanId = opengeoVectorNormalizeFeatureId(featureId);
+  if (!cleanId) return 'error: invalid featureId.';
+  var prefix = opengeoVectorFeaturePrefix(cleanId);
+  var followVal = locked === true ? 0 : 1;
+  var changed = 0;
+  return withUndoGroup('OpenGeo: Toggle Layer Theme Link', function() {
+    for (var i = 1; i <= comp.numLayers; i++) {
+      var lyr = comp.layer(i);
+      if (!lyr) continue;
+      var cmt = String(lyr.comment || '');
+      var matchesPin = typeof opengeoVectorCommentMatchesPinId === 'function' && opengeoVectorCommentMatchesPinId(cmt, cleanId);
+      var matchesFeat = cmt.indexOf(prefix) === 0;
+      if (!matchesPin && !matchesFeat) continue;
+      try {
+        var fx = lyr.property('ADBE Effect Parade');
+        if (fx && fx.property('Follow Theme Palette') && fx.property('Follow Theme Palette').property(1)) {
+          opengeoSetPropValueSafe(fx.property('Follow Theme Palette').property(1), comp, followVal);
+          changed++;
+        } else if (matchesFeat && cmt.substring(prefix.length).indexOf('shape:') === 0) {
+          opengeoVectorEnsureShapeControl(lyr, 'Follow Theme Palette', 'checkbox', followVal, true);
+          changed++;
+        }
+      } catch (eLock) {}
+    }
+    return JSON.stringify({ featureId: cleanId, colorLocked: locked === true, followTheme: followVal === 1, changed: changed });
   });
 }
 

@@ -287,7 +287,9 @@
 
         if (state.lineStyle === 'double-road') {
           traceVis();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+          const roadLum = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.getLuminance === 'function')
+            ? ColorPaletteCatalog.getLuminance(state.color || '#f59e0b') : 0.4;
+          ctx.strokeStyle = roadLum > 0.72 ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.88)';
           ctx.lineWidth = Math.max(1.2, strokeW * 0.24);
           ctx.setLineDash([8, 8]);
           ctx.stroke();
@@ -334,19 +336,33 @@
 
       this._labelBoxes.push({ nodeIndex: stop.nodeIndex, x: bx, y: by, w: bw, h: bh });
 
+      const toHex = (v, fb) => (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.rgb01ToHex === 'function')
+        ? ColorPaletteCatalog.rgb01ToHex(v, fb) : (typeof v === 'string' ? v : fb);
+      const appRef = typeof window !== 'undefined' ? (window.app || window.openGeoApp) : null;
+      const pal = appRef && (appRef.colorPaletteService || (appRef.systemContext && appRef.systemContext.palette));
+      const palT = pal && typeof pal.getTokens === 'function' ? pal.getTokens() : {};
+      const bgHex = toHex(state.plateBg || palT.plateBg, '#0b0f17');
+      const txtHex = toHex(state.plateText || palT.plateText, '#ffffff');
+      const safeBorder = (typeof ColorPaletteCatalog !== 'undefined' && typeof ColorPaletteCatalog.resolveContrastingAccent === 'function')
+        ? ColorPaletteCatalog.resolveContrastingAccent(stop.color || palT.waypoint || '#38bdf8', bgHex, txtHex)
+        : (stop.color || '#38bdf8');
+
       const style = state.labelStyle || 'pill';
       if (style !== 'plain') {
         const alpha = Math.max(0, Math.min(1, (Number(state.labelBgOpacity) || 88) / 100));
         const radius = state.labelRounded === false ? 0 : Math.max(0, Math.min(20, Number(state.labelCornerRadius) || 10));
         drawRoundedRectPath(ctx, bx, by, bw, bh, style === 'tag' ? Math.min(radius, 4) : radius);
-        ctx.fillStyle = `rgba(15, 23, 42, ${alpha})`;
+        ctx.save();
+        ctx.globalAlpha = (reached ? 1 : 0.35) * alpha;
+        ctx.fillStyle = bgHex;
         ctx.fill();
-        ctx.strokeStyle = stop.color || '#38bdf8';
+        ctx.restore();
+        ctx.strokeStyle = safeBorder;
         ctx.lineWidth = 1.4;
         ctx.stroke();
       }
 
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = txtHex;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, bx + bw / 2, by + bh / 2 + 0.5);

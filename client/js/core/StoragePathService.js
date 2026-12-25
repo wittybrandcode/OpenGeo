@@ -66,7 +66,7 @@ class StoragePathService {
         }
       }
     } catch (_cepErr) {}
-    const { env, os } = StoragePathService._getNodeEnv();
+    const { env, os, platform } = StoragePathService._getNodeEnv();
     if (env.APPDATA) {
       StoragePathService._cachedUserData = StoragePathService._normalizeSlash(env.APPDATA);
       return StoragePathService._cachedUserData;
@@ -74,8 +74,11 @@ class StoragePathService {
     if (os && typeof os.homedir === 'function') {
       const home = StoragePathService._normalizeSlash(os.homedir());
       if (home) {
-        StoragePathService._cachedUserData = home;
-        return home;
+        const resolved = platform === 'darwin'
+          ? StoragePathService._join(home, 'Library', 'Application Support')
+          : (platform === 'linux' ? (StoragePathService._normalizeSlash(env.XDG_DATA_HOME) || StoragePathService._join(home, '.local', 'share')) : home);
+        StoragePathService._cachedUserData = resolved;
+        return resolved;
       }
     }
     return '';
@@ -140,12 +143,24 @@ class StoragePathService {
     return StoragePathService._join(StoragePathService.getMachineCacheRoot(), 'osm-cache');
   }
 
+  static getAdminBoundaryCacheDir() {
+    return StoragePathService._join(StoragePathService.getMachineCacheRoot(), 'admin-boundaries');
+  }
+
   static getFallbackFeaturesDir() {
     return StoragePathService._join(StoragePathService.getMachineCacheRoot(), 'features');
   }
 
   static getUnsavedPreviewMegaTilesDir() {
     return StoragePathService._join(StoragePathService.getMachineCacheRoot(), 'unsaved-previews');
+  }
+
+  static getGeoJSONLibraryDir() {
+    const userData = StoragePathService.getUserDataDir();
+    if (userData) {
+      return StoragePathService._join(userData, 'OpenGeo', 'Library', 'geojson');
+    }
+    return StoragePathService._join(StoragePathService.getMachineCacheRoot(), 'library-geojson');
   }
 
   static setActiveProjectPath(projectPath) {

@@ -44,7 +44,7 @@ function auditSecurity() {
   let nodeRequireCount = 0;
   const xhrOwners = [];
   const fetchOwners = [];
-  const forbiddenSinkPattern = /\b(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(|document\.write\s*\(|\beval\s*\(|new\s+Function\s*\(|window\.open\s*\(|\blocation\s*=/;
+  const forbiddenSinkPattern = /\b(?:innerHTML|outerHTML|srcdoc)\s*\+?=|insertAdjacentHTML\s*\(|createContextualFragment\s*\(|document\.writeln?\s*\(|\beval\s*\(|new\s+Function\s*\(|window\.open\s*\(|\blocation(?:\.href)?\s*=/;
   for (const file of firstPartyFiles) {
     const source = fs.readFileSync(file, 'utf8');
     const relPath = path.relative(root, file).replace(/\\/g, '/');
@@ -87,11 +87,15 @@ function auditSecurity() {
   if (!/NetworkPolicy/.test(geoParser) || !/validateFinalUrl/.test(geoParser) || !/AbortController/.test(geoParser)) {
     failures.push('UniversalGeoParser fetch() must enforce NetworkPolicy, redirect validation, and AbortController timeout.');
   }
-  if (!/NetworkPolicy/.test(locationHud) || !/AbortController/.test(locationHud)) {
-    failures.push('LocationHudController fetch() must enforce NetworkPolicy and AbortController timeout.');
+  if (!/NetworkPolicy/.test(locationHud) || !/validateFinalUrl/.test(locationHud) || !/maxBytes/.test(locationHud) || !/AbortController/.test(locationHud)) {
+    failures.push('LocationHudController fetch() must enforce NetworkPolicy, redirect validation, maxBytes, and AbortController timeout.');
   }
   if (!/NetworkPolicy/.test(roadRouting) || !/validateHttpsUrl/.test(roadRouting) || !/validateFinalUrl/.test(roadRouting) || !/AbortController/.test(roadRouting)) {
     failures.push('RoadRoutingService fetch() must enforce NetworkPolicy, HTTPS/redirect validation, and AbortController timeout.');
+  }
+  const adminBoundary = fs.readFileSync(path.join(clientDir, 'js', 'core', 'AdminBoundaryService.js'), 'utf8');
+  if (!/NetworkPolicy/.test(adminBoundary) || !/validateHttpsUrl/.test(adminBoundary) || !/validateFinalUrl/.test(adminBoundary) || !/AbortController/.test(adminBoundary) || !/maxBytes/.test(adminBoundary)) {
+    failures.push('AdminBoundaryService fetch() must enforce NetworkPolicy, HTTPS/redirect validation, AbortController timeout, and maxBytes.');
   }
   const tileTransport = fs.readFileSync(path.join(clientDir, 'js', 'tiles', 'TileTransport.js'), 'utf8');
   const searchPanel = fs.readFileSync(path.join(clientDir, 'js', 'ui', 'SearchPanel.js'), 'utf8');

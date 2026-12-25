@@ -332,6 +332,9 @@ class AESyncEngine {
       const state = await this.aeBridge.invoke('camera.getActive', {}, { timeoutMs: 10000 });
       this._markPollSuccess(Date.now() - startedAt);
       if (!state || !this.isRunning || pollEpoch !== this._pollEpoch || this._suspendActiveCompPolling) return;
+      if (typeof state.projectPath === 'string' && typeof StoragePathService !== 'undefined' && typeof StoragePathService.setActiveProjectPath === 'function') {
+        StoragePathService.setActiveProjectPath(state.projectPath || null);
+      }
 
       const activeCompId = this.getActiveCompId();
       if (!state.compId && activeCompId) {

@@ -181,7 +181,8 @@
       if (!this.modal) return;
       this._previousFocus = document.activeElement;
       const compId = this.ctx && this.ctx.comp && this.ctx.comp.getActiveId();
-      if (compId !== this._lastCompId) { this._shotASet = false; this._shotBSet = false; this._lastCompId = compId; this.state.thumbA = ''; this.state.thumbB = ''; this._stageMode = 'frameA'; }
+      const compChanged = compId !== this._lastCompId;
+      if (compChanged) { this._shotASet = false; this._shotBSet = false; this._lastCompId = compId; this.state.thumbA = ''; this.state.thumbB = ''; this._stageMode = 'frameA'; }
       if (!this._shotASet) this._readMainCameraIntoShotA();
       this._refreshSceneFeatures();
       const sz = this.ctx && this.ctx.comp && typeof this.ctx.comp.getSize === 'function' ? this.ctx.comp.getSize() : null;
@@ -189,7 +190,10 @@
       if (this.canvasView) this.canvasView.setCompSize(cw, ch);
       const gen = getGenerator();
       if (!this._shotBSet && gen && typeof gen.createDefaultShotB === 'function') this.state.shotB = gen.createDefaultShotB(this.state.shotA, this._features, cw, ch);
-      this._applyPresetDefaults((options && options.presetId) || this.state.presetId);
+      if (!this._hasOpenedOnce || compChanged || (options && options.presetId)) {
+        this._applyPresetDefaults((options && options.presetId) || this.state.presetId);
+        this._hasOpenedOnce = true;
+      }
       if (this.getAnchorMode() === 'single') { this._stageMode = 'frameA'; this._activeShot = 'A'; }
       this.isOpen = true;
       this.modal.classList.add('visible');

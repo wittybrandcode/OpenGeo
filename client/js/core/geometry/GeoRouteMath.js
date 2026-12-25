@@ -354,6 +354,10 @@ class GeoRouteMath {
     const lineStyle = ['solid', 'dashed', 'dotted'].includes(String(options.lineStyle || '').toLowerCase())
       ? String(options.lineStyle).toLowerCase()
       : 'solid';
+    const strokeCap = ['round', 'butt', 'projecting'].includes(String(options.strokeCap || '').toLowerCase())
+      ? String(options.strokeCap).toLowerCase() : 'round';
+    const strokeJoin = ['round', 'miter', 'bevel'].includes(String(options.strokeJoin || '').toLowerCase())
+      ? String(options.strokeJoin).toLowerCase() : 'round';
     const dashLength = this.clamp(options.dashLength, 2, 80, lineStyle === 'dotted' ? 2 : 16);
     const dashGap = this.clamp(options.dashGap, 2, 80, lineStyle === 'dotted' ? 10 : 10);
     const taperEnabled = options.taperEnabled === true;
@@ -407,23 +411,18 @@ class GeoRouteMath {
       ? String(rawEnd.discStyle || options.endDiscStyle)
       : 'pulse';
 
-    const plateBgColor = Array.isArray(options.plateBg)
-      ? options.plateBg
-      : (typeof options.plateBg === 'string' ? this.hexToRgb01Alpha(options.plateBg, '#0b0f17') : undefined);
-    const plateTextHex = typeof options.plateText === 'string' ? this.normalizeHex(options.plateText, '#ffffff') : '#ffffff';
-    const plateTextColor = Array.isArray(options.plateText)
-      ? options.plateText
-      : (typeof options.plateText === 'string' ? this.hexToRgb01Alpha(plateTextHex, '#ffffff') : undefined);
-    const actorColor = Array.isArray(options.actorColor)
-      ? options.actorColor
-      : (typeof options.actorColor === 'string' ? this.hexToRgb01Alpha(options.actorColor, colorHex) : undefined);
-    const rimStrokeColor = Array.isArray(options.rimStrokeColor)
-      ? options.rimStrokeColor
-      : (typeof options.rimStrokeColor === 'string' ? this.hexToRgb01Alpha(options.rimStrokeColor, '#ffffff') : undefined);
+    const rgbArrToHex = (v, fb) => typeof v === 'string' ? this.normalizeHex(v, fb) : (Array.isArray(v) && v.length >= 3 ? `#${v.slice(0, 3).map(x => Math.max(0, Math.min(255, Math.round((Number(x) || 0) * 255))).toString(16).padStart(2, '0')).join('')}` : fb);
+    const toRgbaOpt = (v, fb) => Array.isArray(v) ? v.slice(0, 4) : (typeof v === 'string' ? this.hexToRgb01Alpha(v, fb) : undefined);
+    const plateBgColor = toRgbaOpt(options.plateBg, '#0b0f17');
+    const hasExplicitPlateText = options.plateText !== undefined && options.plateText !== null;
+    const plateTextHex = hasExplicitPlateText ? rgbArrToHex(options.plateText, '#ffffff') : '#ffffff';
+    const plateTextColor = toRgbaOpt(options.plateText, '#ffffff');
+    const actorColor = toRgbaOpt(options.actorColor, colorHex);
+    const rimStrokeColor = toRgbaOpt(options.rimStrokeColor, '#ffffff');
     const startDiscHex = this.normalizeHex(rawStart.discColorHex || options.startDiscColor, '#10b981');
     const endDiscHex = this.normalizeHex(rawEnd.discColorHex || options.endDiscColor, colorHex);
-    const startLabelHex = this.normalizeHex(rawStart.labelColorHex || options.startLabelColor || plateTextHex, '#ffffff');
-    const endLabelHex = this.normalizeHex(rawEnd.labelColorHex || options.endLabelColor || plateTextHex, '#ffffff');
+    const startLabelHex = hasExplicitPlateText && !options.preserveNodeLabelColors ? plateTextHex : this.normalizeHex(rawStart.labelColorHex || options.startLabelColor || plateTextHex, '#ffffff');
+    const endLabelHex = hasExplicitPlateText && !options.preserveNodeLabelColors ? plateTextHex : this.normalizeHex(rawEnd.labelColorHex || options.endLabelColor || plateTextHex, '#ffffff');
     const startDiscSize = this.clamp(rawStart.discSize !== undefined ? rawStart.discSize : options.startDiscSize, 6, 64, 18);
     const endDiscSize = this.clamp(rawEnd.discSize !== undefined ? rawEnd.discSize : options.endDiscSize, 6, 64, 18);
     const startLabelPos = String(rawStart.labelPosition || options.startLabelPosition || 'auto');
@@ -544,7 +543,7 @@ class GeoRouteMath {
       color: colorHex,
       strokeWidth,
       strokeOpacity,
-      lineStyle,
+      lineStyle, strokeCap, strokeJoin,
       dashLength,
       dashGap,
       taperEnabled,
@@ -633,7 +632,7 @@ class GeoRouteMath {
       strokeWidth,
       strokeColor,
       strokeOpacity,
-      lineStyle,
+      lineStyle, strokeCap, strokeJoin,
       dashLength,
       dashGap,
       taperEnabled,
@@ -845,6 +844,14 @@ class GeoRouteMath {
     const fitZoom = this.clamp(Math.log2(26000 / Math.max(40, distKm)), 1.8, 12.5, 4.5);
     const closeZoom = this.clamp(fitZoom + 1.65, 2.5, 14.0, 6.0);
     const midPt = this.greatCirclePoints(sLat, sLng, eLat, eLng, 8)[4] || { lat: (sLat + eLat) / 2, lng: (sLng + eLng) / 2 };
+    let endLngUnwrapped = eLng;
+    while (endLngUnwrapped - sLng > 180) endLngUnwrapped -= 360;
+    while (endLngUnwrapped - sLng < -180) endLngUnwrapped += 360;
+    const targetMidLng = (sLng + endLngUnwrapped) * 0.5;
+    let midLngUnwrapped = Number(midPt.lng);
+    if (!Number.isFinite(midLngUnwrapped)) midLngUnwrapped = targetMidLng;
+    while (midLngUnwrapped - targetMidLng > 180) midLngUnwrapped -= 360;
+    while (midLngUnwrapped - targetMidLng < -180) midLngUnwrapped += 360;
     const is3D = routeState.arcMode === 'arch3d';
 
     return [
@@ -859,7 +866,7 @@ class GeoRouteMath {
       {
         time: startTime + duration * 0.5,
         lat: Number(midPt.lat.toFixed(4)),
-        lng: Number(midPt.lng.toFixed(4)),
+        lng: Number(midLngUnwrapped.toFixed(4)),
         zoom: Number(fitZoom.toFixed(2)),
         pitch: is3D ? 38 : 15,
         bearing: 0
@@ -867,7 +874,7 @@ class GeoRouteMath {
       {
         time: startTime + duration + 0.25,
         lat: eLat,
-        lng: eLng,
+        lng: Number(endLngUnwrapped.toFixed(4)),
         zoom: Number(closeZoom.toFixed(2)),
         pitch: is3D ? 28 : 10,
         bearing: 0

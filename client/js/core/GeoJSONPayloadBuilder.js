@@ -32,6 +32,25 @@
     return Math.abs(sum / 2);
   },
 
+  _isContinentGeoJSON(fileName, features) {
+    const rawName = String(fileName || '').trim().toLowerCase();
+    if (/(^|[\s—_\-/\\])(continent_[a-z]{2,4}|world_continents)(\.|$|[\s—_\-])/.test(rawName)) {
+      return true;
+    }
+    if (!Array.isArray(features) || !features.length) return false;
+    let continentHits = 0;
+    for (let i = 0; i < features.length; i++) {
+      const p = features[i] && features[i].properties ? features[i].properties : null;
+      if (!p) continue;
+      if (String(p.category || '').toLowerCase() === 'continent' || p.continentCode) {
+        continentHits++;
+      } else {
+        return false;
+      }
+    }
+    return continentHits > 0;
+  },
+
   _buildGeoJSONPayload(validation, fileName, options = {}) {
     const importConfig = options && options.importConfig;
     if (!importConfig) {
@@ -54,11 +73,13 @@
     }
 
     const palC = this._getActivePaletteColors();
+    const isContinentGeo = this._isContinentGeoJSON(fileName, validation.features);
+    const polyLayerId = isContinentGeo ? 'continent-polygons' : 'geojson-polygons';
     const layers = [];
     if (groups.polygons.length) {
       layers.push({
-        id: 'geojson-polygons', title: 'POLYGONS', isClosed: true,
-        features: [{ id: 'geojson-polygons', name: 'Polygons', isClosed: true, rings: groups.polygons }],
+        id: polyLayerId, title: 'POLYGONS', isClosed: true,
+        features: [{ id: polyLayerId, name: 'Polygons', isClosed: true, rings: groups.polygons }],
         fillColor: palC.fill.slice(),
         fillOpacity: palC.fillOpacity,
         strokeColor: palC.stroke.slice(),
@@ -110,6 +131,7 @@
       layers,
       labels: []
     };
+    if (isContinentGeo) payload.elevationRole = 'continent';
     payload.anchor = this._getPayloadAnchor(payload);
     return payload;
   },
@@ -165,6 +187,8 @@
       ? importConfig.editingFeatureId.trim()
       : null;
     const featureSignature = editingId || `geojson-${this._hashText(identityMaterial)}`;
+    const isContinentGeo = this._isContinentGeoJSON(fileName, selectedFeatures);
+    const polyPrefix = isContinentGeo ? 'continent' : 'geojson';
     const layers = [];
     const labels = [];
 
@@ -267,10 +291,10 @@
 
       if (groups.polygons.length) {
         layers.push({
-          id: 'geojson-bloc-poly',
+          id: `${polyPrefix}-bloc-poly`,
           title: blocName.toUpperCase(),
           isClosed: true,
-          features: [{ id: 'geojson-bloc-poly', name: blocName, isClosed: true, rings: groups.polygons }],
+          features: [{ id: `${polyPrefix}-bloc-poly`, name: blocName, isClosed: true, rings: groups.polygons }],
           fillColor: [blocColor[0], blocColor[1], blocColor[2], 1.0],
           fillOpacity: palC.fillOpacity,
           strokeColor: palC.stroke.slice(),
@@ -303,7 +327,7 @@
 
       if (importConfig.createLabels && engine && typeof engine.computeFeatureVisualLabelPosition === 'function') {
         const geom = merged ? merged.geometry : (selectedFeatures[0] && selectedFeatures[0].geometry);
-        const blocLayerId = layers.length ? layers[0].id : 'geojson-bloc-poly';
+        const blocLayerId = layers.length ? layers[0].id : `${polyPrefix}-bloc-poly`;
         const labelEntry = this._buildGeoJSONLabel(blocName, engine.computeFeatureVisualLabelPosition(geom), blocLayerId, palC);
         if (labelEntry) labels.push(labelEntry);
       }
@@ -402,7 +426,7 @@
       if (rawLayerCount <= 18) {
         for (let li = 0; li < labels.length; li++) {
           const lbl = labels[li];
-          if (lbl._targetKind === 'poly') lbl.layerId = `geojson-poly-${lbl._featureIdx}`;
+          if (lbl._targetKind === 'poly') lbl.layerId = `${polyPrefix}-poly-${lbl._featureIdx}`;
           else if (lbl._targetKind === 'line') lbl.layerId = `geojson-line-${lbl._featureIdx}`;
           else if (lbl._targetKind === 'pt') lbl.layerId = `geojson-pt-${lbl._featureIdx}`;
           delete lbl._featureIdx;
@@ -411,7 +435,7 @@
         for (let k = 0; k < polyEntries.length; k++) {
           const e = polyEntries[k];
           layers.push({
-            id: `geojson-poly-${e.idx}`,
+            id: `${polyPrefix}-poly-${e.idx}`,
             title: e.name.toUpperCase(),
             isClosed: true,
             features: [{ id: `feat-${e.idx}`, name: e.name, isClosed: true, rings: e.rings }],
@@ -450,7 +474,7 @@
         // Group large Separate selections into typed layers with per-feature style metadata to stay well under AE's 20-layer cap
         for (let li = 0; li < labels.length; li++) {
           const lbl = labels[li];
-          if (lbl._targetKind === 'poly') lbl.layerId = 'geojson-sep-polys';
+          if (lbl._targetKind === 'poly') lbl.layerId = `${polyPrefix}-sep-polys`;
           else if (lbl._targetKind === 'line') lbl.layerId = 'geojson-sep-lines';
           else if (lbl._targetKind === 'pt') lbl.layerId = 'geojson-sep-pts';
           delete lbl._featureIdx;
@@ -458,7 +482,7 @@
         }
         if (polyEntries.length) {
           layers.push({
-            id: 'geojson-sep-polys',
+            id: `${polyPrefix}-sep-polys`,
             title: `${layerName} (Polygons)`.toUpperCase(),
             isClosed: true,
             perFeatureStyle: true,
@@ -532,6 +556,12 @@
 
     const currentZoom = (this.app && this.app.session && this.app.session.mapState && Number.isFinite(this.app.session.mapState.compZoom))
       ? this.app.session.mapState.compZoom : 6;
+    const featLen = selectedFeatures.length;
+    const baseSW = Number.isFinite(Number(palC.strokeWidth)) ? Math.max(0, Number(palC.strokeWidth)) : 2.5;
+    const smartStrokeWidth = !isBloc && featLen > 80
+      ? Math.min(baseSW, 0.5)
+      : (!isBloc && featLen > 12 ? Math.min(baseSW, 1.0) : baseSW);
+    const smartScaleStroke = !isBloc && featLen > 12;
     const payload = {
       dataset: 'uploaded-geojson',
       selectionRule: 'custom GeoJSON selection projected to OpenGeo Web Mercator',
@@ -543,8 +573,11 @@
       featureSignature,
       referenceZoom: currentZoom,
       standUpright: Boolean(importConfig.standUpright),
+      scaleStrokeWithZoom: smartScaleStroke,
       studioState: importConfig && importConfig.studioState ? importConfig.studioState : null,
-      strokeWidth: palC.strokeWidth,
+      strokeWidth: smartStrokeWidth,
+      strokeJoin: palC.strokeJoin || 'round',
+      strokeAlign: palC.strokeAlign || 'center',
       strokeColor: palC.stroke.slice(),
       fillColor: palC.fill.slice(),
       fillOpacity: palC.fillOpacity,
@@ -552,6 +585,7 @@
       layers,
       labels
     };
+    if (isContinentGeo) payload.elevationRole = 'continent';
     if (labels.length === 1 && labels[0].point && Number.isFinite(labels[0].lat) && Number.isFinite(labels[0].lng)) {
       payload.anchor = { lat: labels[0].lat, lng: labels[0].lng, point: labels[0].point.slice() };
     } else {
@@ -631,7 +665,20 @@
       const last = projected[projected.length - 1];
       if (first[0] === last[0] && first[1] === last[1]) projected.pop();
     }
-    if (projected.length >= (closed ? 3 : 2)) target.push(this._alignGeoJSONPathToCamera(projected, worldSize));
+    if (projected.length >= (closed ? 3 : 2)) {
+      if (target.length > 0 && Array.isArray(target[0]) && target[0].length > 0) {
+        let refX = 0;
+        for (let ri = 0; ri < target[0].length; ri++) refX += target[0][ri][0];
+        refX /= target[0].length;
+        let avgX = 0;
+        for (let pi = 0; pi < projected.length; pi++) avgX += projected[pi][0];
+        avgX /= projected.length;
+        const shift = Math.round((refX - avgX) / worldSize) * worldSize;
+        target.push(shift ? projected.map(pt => [pt[0] + shift, pt[1]]) : projected);
+      } else {
+        target.push(this._alignGeoJSONPathToCamera(projected, worldSize));
+      }
+    }
   },
 
   _addGeoJSONPointMarker(coordinate, target) {
@@ -649,14 +696,15 @@
     const lng = Number(coordinate[0]);
     const lat = Number(coordinate[1]);
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    const isPos180 = Math.abs(lng - 180) <= 1e-9;
     if (typeof MercatorProjection !== 'undefined') {
       const point = MercatorProjection.latLngToWorldPoint(lat, lng, 10, 256);
-      return [point.x, point.y];
+      return [isPos180 ? 262144 : point.x, point.y];
     }
     const safeLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
     const sinLat = Math.sin(safeLat * Math.PI / 180);
     return [
-      ((lng + 180) / 360) * 262144,
+      isPos180 ? 262144 : (((lng + 180) / 360) * 262144),
       ((1 - Math.log((1 + sinLat) / (1 - sinLat)) / (2 * Math.PI)) / 2) * 262144
     ];
   },
